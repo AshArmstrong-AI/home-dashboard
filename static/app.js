@@ -203,7 +203,8 @@
       var bri = lit.length ? Math.round(lit.reduce(function (a, l) { return a + l.brightness; }, 0) / lit.length) : 0;
       var dimEnts = (lit.length ? lit : dimmable).map(function (l) { return l.entity; });
       var off = list.filter(function (l) { return l.unavailable; }).length;
-      html += '<section class="card room' + (r.any_on ? ' lit' : '') + '">' +
+      // Rooms with three or more lights (like the kitchen) get a full row.
+      html += '<section class="card room' + (r.any_on ? ' lit' : '') + (list.length >= 3 ? ' wide' : '') + '">' +
         '<div class="room-h"><span class="rbulb' + (r.any_on ? ' on' : '') + '">' + ic('lights', 22) + '</span><div style="flex:1;min-width:0"><h2>' + esc(r.name) + '</h2><div class="small">' +
         (r.any_on ? r.on + ' of ' + r.count + ' on' + (bri ? ' · ' + bri + '%' : '') : 'Off') + (off ? ' · ' + off + ' offline' : '') + '</div></div>' +
         '<button class="sw big' + (r.any_on ? ' on' : '') + '" data-act="room" data-on="' + (r.any_on ? 0 : 1) + '" data-ents="' + esc(r.entities.join(',')) + '" aria-label="' + esc(r.name) + ' all lights" aria-pressed="' + r.any_on + '"></button></div>' +
