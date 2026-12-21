@@ -246,7 +246,8 @@ def history_last_game(e, states):
     sensors = [x for x in states if x.startswith('sensor.') and x.endswith('_now_playing')]
     best = None
     for ent in [e] + sensors:
-        q = '/api/history/period/' + urllib.parse.quote(start) + '?' + urllib.parse.urlencode({'filter_entity_id': ent})
+        # Without end_time Home Assistant returns only the first day after start.
+        q = '/api/history/period/' + urllib.parse.quote(start) + '?' + urllib.parse.urlencode({'filter_entity_id': ent, 'end_time': now().isoformat(timespec='seconds')})
         rows = ha('GET', q, timeout=40) or []
         rows = rows[0] if rows and isinstance(rows[0], list) else rows
         print('last game: %s has %d history rows' % (ent, len(rows)), flush=True)
