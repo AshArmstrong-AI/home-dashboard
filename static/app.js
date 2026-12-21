@@ -376,7 +376,7 @@
     if (tv) html += '<section class="card msec"><h2>' + ic('media', 20) + 'Watch</h2>' + playerCard(tv, 'video', {}) +
       '<div class="apps four">' + APPS_WATCH.map(function (a) {
         var cur = isOn(tv) && tv.app === a[1];
-        return '<button class="appt' + (cur ? ' cur' : '') + '" style="--c:' + a[2] + '" data-act="' + (isOn(tv) ? 'm_launch' : 'm_toggle') + '" data-e="' + tv.entity + '" data-app="' + a[0] + '"><span>' + esc(a[1]) + '</span>' + (cur ? '<i class="small">On now</i>' : '') + '</button>';
+        return '<button class="appt' + (cur ? ' cur' : '') + '" style="--c:' + a[2] + '"' + (cur ? ' disabled' : ' data-act="' + (isOn(tv) ? 'm_launch' : 'm_toggle') + '" data-e="' + tv.entity + '" data-app="' + a[0] + '"') + '><span>' + esc(a[1]) + '</span>' + (cur ? '<i class="small">On now</i>' : '') + '</button>';
       }).join('') + '</div></section>';
     // Listen: Spotify (or YouTube Music) playing on the TV, or any speaker Home Assistant knows
     var musicOnTv = tv && isOn(tv) && (tv.app === 'Spotify' || tv.app === 'YouTube Music');

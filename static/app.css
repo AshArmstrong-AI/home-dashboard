@@ -434,3 +434,4 @@ select { background: var(--card2); color: var(--ink); border: 1px solid var(--li
 .hb-txt { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .hb-pics { display: flex; gap: 4px; flex: none; }
 .hb-pics .can { filter: drop-shadow(0 4px 8px rgba(0,0,0,.4)); }
+.appt:disabled { cursor: default; opacity: 1; }

@@ -181,6 +181,11 @@ APP_NAMES = {
     'uk.co.uktv.dave': 'U', 'com.google.android.apps.youtube.music': 'YouTube Music', 'com.amazon.avod.thirdpartyclient': 'Prime Video',
     'com.tcl.tv': 'TV', 'com.tcl.tvinput': 'Live TV', 'com.google.android.tv': 'Live TV',
 }
+APP_LINKS = {
+    'com.netflix.ninja': 'netflix://', 'com.amazon.amazonvideo.livingroom': 'https://app.primevideo.com',
+    'com.disney.disneyplus': 'https://www.disneyplus.com', 'com.google.android.youtube.tv': 'https://www.youtube.com',
+    'com.spotify.tv.android': 'spotify://', 'com.google.android.apps.youtube.music': 'https://music.youtube.com',
+}
 LAUNCHERS = ('launcher', 'tvlauncher', 'launcherx', 'settings', 'screensaver', 'backdrop')
 
 def app_label(x):
@@ -602,6 +607,10 @@ def do_action(b):
             app = str(b.get('value', ''))
             if app not in APP_NAMES or 'app_id' not in S[e]['attributes']:
                 raise ValueError('not allowed')
+            # Open apps by their web link: launching by package name sent the TV to the Play Store page instead.
+            link = APP_LINKS.get(app)
+            if link:
+                return call('media_player', 'play_media', {'entity_id': e, 'media_content_type': 'url', 'media_content_id': link})
             return call('media_player', 'play_media', {'entity_id': e, 'media_content_type': 'app', 'media_content_id': app})
     if d == 'switch' and 'adguard' in e and 'dhcp' not in e and act == 'toggle':
         return call('switch', 'toggle', {'entity_id': e})
