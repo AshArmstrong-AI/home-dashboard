@@ -145,8 +145,7 @@
     return header('Home', dateText(true)) + notConnected() +
       '<section class="hero wx-hero" style="background:' + skyCss(wk, nt) + '">' + fxCanvas(wk, nt) +
       (w ? '<button class="hero-wx" data-go="weather">' + wxIcon(w.state, 96, nt) + '<span class="num">' + Math.round(w.temp) + '°</span><span class="small">' + esc(wxText(w.state)) + (hiLo ? '<br>' + hiLo : '') + '</span></button>' : '') +
-      '<div><h2>' + greet + '</h2><div class="line">' + esc(summaryLine()) + '</div></div>' +
-      '<div class="chips">' + chips.map(function (c) { return '<button class="chip" data-go="' + c[0] + '"><i style="background:' + c[2] + '"></i>' + c[1] + '</button>'; }).join('') + '</div></section>' +
+      '<div><h2>' + greet + '</h2><div class="line">' + esc(summaryLine()) + '</div></div></section>' +
       // Energy in one card: now, today, tomorrow's sun
       '<button class="card hen" data-go="energy">' +
         '<div><span class="lbl">Using now</span><span class="num">' + (P && P.home != null ? k1(P.home) + '<span class="unit"> kW</span>' : '–') + '</span><span class="small">' + (V.elec.current_rate ? pence(V.elec.current_rate) + '/kWh' : '') + '</span></div>' +
@@ -187,7 +186,6 @@
     var parts = [];
     var b = V.bins[0]; if (b && b.days === 1) parts.push('Bins go out tonight');
     var t = todayCount(); if (t) parts.push(t + ' thing' + (t > 1 ? 's' : '') + ' in the calendar today');
-    if (V.weather && V.weather.temp != null) parts.push(Math.round(V.weather.temp) + '° and ' + wxText(V.weather.state));
     return parts.join(' · ') || dateText(true);
   }
   function tile(go, label, value, colour, sub) { return '<button class="card tile" data-go="' + go + '"><span class="lbl">' + label + '</span><span class="num big" style="color:' + colour + '">' + value + '</span><span class="small">' + (sub || '') + '</span></button>'; }
