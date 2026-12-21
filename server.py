@@ -229,8 +229,8 @@ def remember_game(m, when=None):
             with open(os.path.join(DATA_DIR, 'lastgame', name), 'wb') as f:
                 f.write(data)
             rec['file'] = name + '?v=' + str(int(time.time()))
-        except Exception:
-            pass
+        except Exception as ex:
+            print('game picture failed: %r' % ex, flush=True)
     LAST_GAMES[m['entity']] = rec
     try:
         with open(LAST_FILE + '.tmp', 'w') as f:
@@ -302,6 +302,8 @@ def track_darts(states):
     for k in range(n - prev):         # one or more new darts (the newest carries the reading)
         newest = k == n - prev - 1
         DARTS['visit'].append({'seg': last['state'] if newest else '?', 'score': int(num(score_s.get('state'), 0) or 0) if newest else 0})
+        if newest and last['state'] not in ('unknown', 'unavailable', ''):
+            hits = DARTS.setdefault('hits', {}); hits[last['state']] = hits.get(last['state'], 0) + 1
     if len(DARTS['visit']) >= 3:
         close_visit()
     save_darts()
@@ -423,6 +425,8 @@ def build():
         if m['state'] in ('playing', 'on', 'paused') and m['title'] and (not last or last.get('title') != m['title'] or time.time() - last.get('t', 0) > 300):
             remember_game(m)
             last = LAST_GAMES.get(m['entity'])
+        cover = next((st['attributes'].get('entity_picture') for e2, st in S.items() if e2.startswith('image.') and e2.endswith('_now_playing') and st['attributes'].get('entity_picture')), '')
+        m['cover'] = cover
         if last:
             m['last_title'] = last.get('title'); m['last_when'] = last.get('when')
             m['last_picture'] = '/lastgame/' + last['file'] if last.get('file') else ''
@@ -556,7 +560,7 @@ def build():
             'media': media, 'bins': bins, 'calendars': cals, 'agenda': agenda, 'elec': elec, 'gas': gas, 'rates': rates, 'points': points,
             'solar': solar, 'battery': battery, 'system': system, 'weather': weather, 'power': power, 'house': house, 'darts': darts,
             'dart_day': {'visit': DARTS.get('visit', []), 'last': DARTS.get('last_visit'), 'visits': len(DARTS.get('visits', [])),
-                         'best': max(DARTS.get('visits') or [0]), 'avg': round(sum(DARTS['visits']) / len(DARTS['visits']), 1) if DARTS.get('visits') else None,
+                         'best': max(DARTS.get('visits') or [0]), 'hits': DARTS.get('hits', {}), 'avg': round(sum(DARTS['visits']) / len(DARTS['visits']), 1) if DARTS.get('visits') else None,
                          'tons': sum(1 for v in DARTS.get('visits', []) if v >= 100), 'max': sum(1 for v in DARTS.get('visits', []) if v == 180)} if darts else None}
 
 # ---------------------------------------------------------------- actions
