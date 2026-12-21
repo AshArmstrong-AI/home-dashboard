@@ -70,7 +70,7 @@ AREA_TPL_SIMPLE = ("{% for d in ['light','media_player','scene','switch'] %}{% f
 FLOOR_WORD = re.compile(r'down|ground|up|first|1st|loft|attic|basement|outbuilding|garden|outside', re.I)
 
 def poll_loop():
-    last_area = last_cal = last_wx = 0
+    last_area = last_cal = last_wx = last_hist = 0
     while True:
         if not CFG.get('token'):
             STATE.update(ok=False, error='No Home Assistant token yet. Open /setup on this dashboard.')
@@ -116,6 +116,14 @@ def poll_loop():
                         except Exception: ev[e] = []
                 with LOCK: STATE['events'] = ev
                 last_cal = t
+            if t - last_hist > 1800:
+                for e, st in states.items():
+                    if e.startswith('media_player.') and re.search(r'playstation|ps5|ps4|xbox|nintendo|switch_|steam', (e + ' ' + st['attributes'].get('friendly_name', '')).lower()):
+                        try:
+                            history_last_game(e)
+                        except Exception:
+                            pass
+                last_hist = t
             if t - last_wx > 900:
                 wx = sorted((e for e in states if e.startswith('weather.')), key=lambda e: e != 'weather.home')
                 if wx:
@@ -200,8 +208,8 @@ try:
 except (OSError, ValueError):
     LAST_GAMES = {}
 
-def remember_game(m):
-    rec = {'title': m['title'], 'when': now().isoformat(timespec='minutes'), 't': time.time(), 'file': ''}
+def remember_game(m, when=None):
+    rec = {'title': m['title'], 'when': (when or now().isoformat())[:16], 't': time.time(), 'file': ''}
     old = LAST_GAMES.get(m['entity'], {})
     if old.get('title') == m['title']:
         rec['file'] = old.get('file', '')
@@ -226,6 +234,23 @@ def remember_game(m):
         os.replace(LAST_FILE + '.tmp', LAST_FILE)
     except OSError:
         pass
+
+def history_last_game(e):
+    """Look back through Home Assistant's history (it keeps about 10 days) for the last game played."""
+    start = (now() - datetime.timedelta(days=10)).isoformat(timespec='seconds')
+    q = '/api/history/period/' + urllib.parse.quote(start) + '?' + urllib.parse.urlencode({'filter_entity_id': e})
+    rows = ha('GET', q) or []
+    rows = rows[0] if rows and isinstance(rows[0], list) else rows
+    for r in reversed(rows):
+        a = r.get('attributes') or {}
+        title = a.get('media_title')
+        if title and r.get('state') not in ('unavailable', 'unknown'):
+            when = r.get('last_changed') or r.get('last_updated') or ''
+            old = LAST_GAMES.get(e)
+            if old and old.get('when', '') >= when[:16]:
+                return
+            remember_game({'entity': e, 'title': title, 'picture': a.get('entity_picture') or ''}, when)
+            return
 
 def build():
     with LOCK:
@@ -332,6 +357,14 @@ def build():
         if last:
             m['last_title'] = last.get('title'); m['last_when'] = last.get('when')
             m['last_picture'] = '/lastgame/' + last['file'] if last.get('file') else ''
+
+    # Autodarts board, from the HomeDarts integration: whatever sensors it has.
+    darts = []
+    for e, st in sorted(S.items()):
+        nm = (e + ' ' + st['attributes'].get('friendly_name', '')).lower()
+        if ('autodarts' in nm or 'homedarts' in nm) and e.split('.')[0] in ('sensor', 'binary_sensor') and st['state'] not in ('unknown', ''):
+            darts.append({'entity': e, 'name': tidy_name(st['attributes'].get('friendly_name', e)), 'state': st['state'],
+                          'unit': st['attributes'].get('unit_of_measurement', '')})
 
     # Bins: from the waste collection calendar, else its sensors.
     bins = []
@@ -447,7 +480,7 @@ def build():
 
     return {'ok': ok, 'error': err, 'updated': upd, 'now': now().isoformat(timespec='seconds'), 'rooms': room_list, 'lights_on': lights_on,
             'media': media, 'bins': bins, 'calendars': cals, 'agenda': agenda, 'elec': elec, 'gas': gas, 'rates': rates, 'points': points,
-            'solar': solar, 'battery': battery, 'system': system, 'weather': weather, 'power': power, 'house': house}
+            'solar': solar, 'battery': battery, 'system': system, 'weather': weather, 'power': power, 'house': house, 'darts': darts}
 
 # ---------------------------------------------------------------- actions
 

@@ -24,7 +24,7 @@
     power: 'M12 3v9M6.3 6.3a8 8 0 1 0 11.4 0',
     play: 'M7 5l12 7-12 7z', prev: 'M6 5v14M18 5L8 12l10 7z', next: 'M18 5v14M6 5l10 7-10 7z',
     volup: 'M4 9h4l5-4v14l-5-4H4zM17 9v6M14 12h6', voldn: 'M4 9h4l5-4v14l-5-4H4zM15 12h5', mute: 'M4 9h4l5-4v14l-5-4H4zM16 9l5 6M21 9l-5 6',
-    pause: 'M8 5v14M16 5v14', game: 'M6 9h12a4 4 0 0 1 3.9 4.9l-.8 3.4a2.3 2.3 0 0 1-4 1L15 16H9l-2.1 2.3a2.3 2.3 0 0 1-4-1l-.8-3.4A4 4 0 0 1 6 9zM8 11v4M6 13h4M15.5 12.5h.01M17.5 14.5h.01', music: 'M9 18V5l12-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM21 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z',
+    pause: 'M8 5v14M16 5v14', darts: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10zM12 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2zM14 10l7-7M18 3h3v3', game: 'M6 9h12a4 4 0 0 1 3.9 4.9l-.8 3.4a2.3 2.3 0 0 1-4 1L15 16H9l-2.1 2.3a2.3 2.3 0 0 1-4-1l-.8-3.4A4 4 0 0 1 6 9zM8 11v4M6 13h4M15.5 12.5h.01M17.5 14.5h.01', music: 'M9 18V5l12-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM21 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z',
     off: 'M3 3l18 18M9 18h6M10 21h4M8.2 8.2A6 6 0 0 0 8.5 13.9c.6.5 1 1.2 1 2.1h5c0-.4.1-.8.2-1.1M17.6 13.5A6 6 0 0 0 9.4 3.6'
   };
   function ic(n, s) { return '<svg width="' + (s || 20) + '" height="' + (s || 20) + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + I[n] + '"/></svg>'; }
@@ -291,6 +291,17 @@
       '<div class="np-sub">' + esc(on ? ([m.artist, m.album].filter(Boolean).join(' · ') || (m.title && m.app && m.app !== m.title ? m.app : '')) : '') + '</div>' +
       (on ? ctrlRow(m) : '<button class="btn pri" data-act="m_toggle" data-e="' + m.entity + '" style="align-self:flex-start">Turn on</button>') + '</div></div>';
   }
+  function dartsCard(d) {
+    var nice = function (n) { return String(n).replace(/^(home)?darts?\s*|^autodarts\s*/i, '').replace(/^board\s+/i, 'Board ') || n; };
+    var st = d.find(function (x) { return /status|state|board/i.test(x.name + x.entity); }) || d[0];
+    var rest = d.filter(function (x) { return x !== st; }).slice(0, 4);
+    var live = !/off|unavail|disconn|stopp|idle|false/i.test(st.state);
+    return '<div class="mcard game darts"><div class="art mc-art dart-art' + (live ? ' on' : '') + '">' + ic('darts', 52) + '</div><div class="mc-main">' +
+      '<div class="np-dev"><span class="small">Autodarts · ' + esc(nice(st.name)) + '</span></div>' +
+      '<div class="mc-title">' + esc(st.state.replace(/_/g, ' ')) + '</div>' +
+      (rest.length ? '<div class="dchips">' + rest.map(function (x) { return '<span><b>' + esc(x.state + (x.unit ? ' ' + x.unit : '')) + '</b>' + esc(nice(x.name)) + '</span>'; }).join('') + '</div>' : '') +
+      '</div></div>';
+  }
   function pgMedia() {
     var by = function (c) { return V.media.filter(function (x) { return x.cat === c; }); };
     var tvs = by('video'), music = by('music'), games = by('game');
@@ -314,12 +325,13 @@
       (tv ? '<button class="btn pri" data-act="' + (isOn(tv) ? 'm_launch' : 'm_toggle') + '" data-e="' + tv.entity + '" data-app="com.spotify.tv.android" style="align-self:flex-start">Open Spotify on the TV</button>' : '') + '</div></div>';
     html += '</section>';
     // Play: the console, with the game now or the last one played
-    if (games.length) html += '<section class="card msec"><h2>' + ic('game', 20) + 'Play</h2>' + games.map(function (g) {
+    var darts = V.darts || [];
+    if (games.length || darts.length) html += '<section class="card msec"><h2>' + ic('game', 20) + 'Play</h2>' + games.map(function (g) {
       var gon = isOn(g), now = gon && g.title, pic = now && g.picture ? '/media' + g.picture : g.last_picture;
       return '<div class="mcard game"><div class="art mc-art gart"' + (pic ? ' style="background-image:url(\'' + esc(pic) + '\')"' : '') + '>' + (pic ? '' : ic('game', 40)) + '</div>' +
         '<div class="mc-main"><div class="np-dev"><span class="small">' + esc(g.name) + ' · ' + (gon ? 'on' : 'off') + '</span><button class="ib' + (gon ? ' on' : '') + '" data-act="m_toggle" data-e="' + g.entity + '" aria-label="Power">' + ic('power') + '</button></div>' +
         '<div class="mc-title">' + esc(now ? g.title : g.last_title || 'No games yet') + '</div><div class="np-sub">' + (now ? 'Playing now' : g.last_title ? 'Last played ' + ago(g.last_when) : 'The last game played will show here') + '</div></div></div>';
-    }).join('') + '</section>';
+    }).join('') + (darts.length ? dartsCard(darts) : '') + '</section>';
     return html;
   }
 

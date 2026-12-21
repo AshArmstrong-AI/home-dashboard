@@ -381,3 +381,9 @@ select { background: var(--card2); color: var(--ink); border: 1px solid var(--li
 .apps.four .appt { height: 58px; }
 .game .gart { background-size: cover; background-position: center; }
 @media (max-width: 600px) { .mcard { grid-template-columns: 96px minmax(0, 1fr); } .mc-art { width: 96px; height: 96px; } .apps.four { grid-template-columns: repeat(2, minmax(0, 1fr)); } .mc-ctrls { grid-template-columns: auto auto auto 1fr; } .mc-ctrls .ib:not(.xl):nth-child(4), .mc-ctrls .vol { display: none; } }
+.dart-art { background: #1C222A; display: grid; place-items: center; color: var(--dim); }
+.dart-art.on { background: linear-gradient(150deg, rgba(0,0,0,.1), rgba(0,0,0,.55)), #1E7A46; color: #fff; }
+.dchips { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 4px; }
+.dchips span { display: flex; flex-direction: column; font-size: 12px; color: var(--mute); }
+.dchips b { font-size: 16px; color: var(--ink); font-weight: 600; text-transform: capitalize; }
+.darts .mc-title { text-transform: capitalize; }
