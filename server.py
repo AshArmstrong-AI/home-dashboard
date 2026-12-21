@@ -1,0 +1,425 @@
+"""Home dashboard: a dark wall/tablet app that shows and controls Home Assistant.
+
+Python standard library only. The Home Assistant token stays on this server; browsers
+only talk to this server. Devices are found automatically (lights by area, media
+players, bins, Octopus, solar forecast, calendars, AdGuard), so nothing personal is
+kept in the code.
+"""
+import datetime, json, os, re, subprocess, threading, time, urllib.error, urllib.parse, urllib.request
+from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
+from urllib.parse import urlparse
+
+APP_DIR = os.path.dirname(os.path.abspath(__file__))
+STATIC = os.path.join(APP_DIR, 'static')
+DATA_DIR = os.environ.get('HOMEDASH_DATA', os.path.join(APP_DIR, 'data'))
+CONF = os.path.join(DATA_DIR, 'config.json')
+PORT = int(os.environ.get('HOMEDASH_PORT', '8090'))
+try:
+    from zoneinfo import ZoneInfo
+    TZ = ZoneInfo(os.environ.get('HOMEDASH_TZ', 'Europe/London'))
+except Exception:
+    TZ = None
+
+def now():
+    return datetime.datetime.now(TZ) if TZ else datetime.datetime.now()
+
+os.makedirs(DATA_DIR, exist_ok=True)
+LOCK = threading.Lock()
+CFG = {'ha_url': 'http://192.168.0.20', 'token': ''}
+if os.path.exists(CONF):
+    try:
+        with open(CONF) as f:
+            CFG.update(json.load(f))
+    except (OSError, ValueError):
+        pass
+
+def save_conf():
+    tmp = CONF + '.tmp'
+    with open(tmp, 'w') as f:
+        json.dump(CFG, f, indent=1)
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, CONF)
+
+# ---------------------------------------------------------------- Home Assistant
+
+def ha(method, path, body=None, timeout=10):
+    url = CFG['ha_url'].rstrip('/') + path
+    data = json.dumps(body).encode() if body is not None else None
+    req = urllib.request.Request(url, data=data, method=method, headers={
+        'Authorization': 'Bearer ' + CFG['token'], 'Content-Type': 'application/json'})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        raw = r.read()
+        ctype = r.headers.get('Content-Type', '')
+    return json.loads(raw) if 'json' in ctype else raw.decode()
+
+STATE = {'states': {}, 'areas': {}, 'events': {}, 'weather': None, 'ok': False, 'error': 'not connected yet',
+         'updated': 0, 'version': 0}
+
+AREA_TPL = ("{% for d in ['light','media_player','scene','switch'] %}{% for s in states[d] %}"
+            "{{ s.entity_id }}\t{{ area_name(s.entity_id) or '' }}\n{% endfor %}{% endfor %}")
+
+def poll_loop():
+    last_area = last_cal = last_wx = 0
+    while True:
+        if not CFG.get('token'):
+            STATE.update(ok=False, error='No Home Assistant token yet. Open /setup on this dashboard.')
+            time.sleep(3); continue
+        t = time.time()
+        try:
+            states = {s['entity_id']: s for s in ha('GET', '/api/states')}
+            with LOCK:
+                STATE['states'] = states; STATE['ok'] = True; STATE['error'] = ''; STATE['updated'] = t
+                STATE['version'] += 1
+            if t - last_area > 600:
+                txt = ha('POST', '/api/template', {'template': AREA_TPL})
+                areas = {}
+                for line in str(txt).splitlines():
+                    if '\t' in line:
+                        e, a = line.split('\t', 1); areas[e.strip()] = a.strip()
+                with LOCK: STATE['areas'] = areas
+                last_area = t
+            if t - last_cal > 300:
+                start = now().replace(hour=0, minute=0, second=0, microsecond=0)
+                end = start + datetime.timedelta(days=35)
+                q = '?' + urllib.parse.urlencode({'start': start.isoformat(), 'end': end.isoformat()})
+                ev = {}
+                for e in states:
+                    if e.startswith('calendar.'):
+                        try: ev[e] = ha('GET', '/api/calendars/' + e + q)
+                        except Exception: ev[e] = []
+                with LOCK: STATE['events'] = ev
+                last_cal = t
+            if t - last_wx > 900:
+                wx = [e for e in states if e.startswith('weather.')]
+                if wx:
+                    try:
+                        r = ha('POST', '/api/services/weather/get_forecasts?return_response', {'entity_id': wx[0], 'type': 'hourly'})
+                        fc = (r.get('service_response') or {}).get(wx[0], {}).get('forecast', [])
+                        with LOCK: STATE['weather'] = {'entity': wx[0], 'hourly': fc[:12]}
+                    except Exception:
+                        pass
+                last_wx = t
+        except urllib.error.HTTPError as e:
+            STATE.update(ok=False, error='Home Assistant refused the token (HTTP %d). Open /setup to enter a new one.' % e.code if e.code == 401 else 'Home Assistant error %d' % e.code)
+        except Exception as e:
+            STATE.update(ok=False, error='Cannot reach Home Assistant at %s (%s)' % (CFG['ha_url'], e.__class__.__name__))
+        time.sleep(2)
+
+# ---------------------------------------------------------------- building the view
+
+def num(s, default=None):
+    try:
+        return float(s)
+    except (TypeError, ValueError):
+        return default
+
+def tidy_name(n):
+    return re.sub(r'\s*\([^)]*\)\s*$', '', n or '').strip()
+
+def find(states, pattern):
+    for e in sorted(states):
+        if re.search(pattern, e):
+            return states[e]
+    return None
+
+def sensor(states, pattern):
+    s = find(states, pattern)
+    if not s:
+        return None
+    return {'entity': s['entity_id'], 'value': num(s['state']), 'raw': s['state'], 'unit': s['attributes'].get('unit_of_measurement', '')}
+
+BIN_COLOURS = [('food', '#B07A4F'), ('garden', '#4FD18B'), ('recycl', '#5AA9FF'), ('glass', '#4FD1C5'), ('rubbish', '#9AA4B2'), ('refuse', '#9AA4B2'), ('general', '#9AA4B2')]
+CAL_COLOURS = ['#5AA9FF', '#FF9F5A', '#4FD18B', '#C792EA', '#F5B841', '#FF8A9A']
+
+def ev_date(v):
+    if isinstance(v, dict):
+        v = v.get('dateTime') or v.get('date')
+    return str(v or '')
+
+def build():
+    with LOCK:
+        S = dict(STATE['states']); A = dict(STATE['areas']); EV = dict(STATE['events']); WX = STATE['weather']
+        ok, err, upd = STATE['ok'], STATE['error'], STATE['updated']
+    today = now().date()
+
+    # Lights, grouped into rooms by area. Light groups (Hue rooms, HA groups) become the room's master switch.
+    rooms = {}
+    lights = [s for e, s in S.items() if e.startswith('light.')]
+    members = set()
+    for s in lights:
+        m = s['attributes'].get('entity_id')
+        if isinstance(m, list) and m:
+            members.update(m)
+    for s in sorted(lights, key=lambda s: s['attributes'].get('friendly_name', s['entity_id'])):
+        e = s['entity_id']; a = s['attributes']; area = A.get(e) or 'Other'
+        r = rooms.setdefault(area, {'name': area, 'group': None, 'lights': [], 'scenes': []})
+        modes = a.get('supported_color_modes') or []
+        item = {'entity': e, 'name': a.get('friendly_name', e), 'on': s['state'] == 'on', 'unavailable': s['state'] == 'unavailable',
+                'dim': any(m not in ('onoff',) for m in modes), 'brightness': round((a.get('brightness') or 0) / 2.55)}
+        if isinstance(a.get('entity_id'), list) and a.get('entity_id') or a.get('is_hue_group'):
+            if not r['group']:
+                r['group'] = item; continue
+        r['lights'].append(item)
+    for e, s in S.items():
+        if e.startswith('scene.') and A.get(e) in rooms:
+            rooms[A[e]]['scenes'].append({'entity': e, 'name': tidy_name(s['attributes'].get('friendly_name', e)).replace(A[e], '').strip() or 'Scene'})
+    for r in rooms.values():
+        r['name'] = r['name']
+        if r['group']:
+            r['group']['name'] = 'Whole room'
+        for l in r['lights']:
+            if l['name'].lower().startswith(r['name'].lower() + ' '):
+                l['name'] = l['name'][len(r['name']) + 1:]
+        all_l = r['lights'] + ([r['group']] if r['group'] else [])
+        r['on'] = sum(1 for l in r['lights'] if l['on']) or (1 if r['group'] and r['group']['on'] else 0)
+        r['count'] = len(r['lights']) or 1
+        r['any_on'] = any(l['on'] for l in all_l)
+        r['entities'] = [l['entity'] for l in all_l]
+    room_list = sorted(rooms.values(), key=lambda r: (r['name'] == 'Other', r['name']))
+    lights_on = sum(1 for s in lights if s['state'] == 'on' and s['entity_id'] not in [r['group']['entity'] for r in rooms.values() if r['group']])
+
+    # Media players
+    media = []
+    for e, s in sorted(S.items()):
+        if not e.startswith('media_player.'):
+            continue
+        a = s['attributes']
+        media.append({'entity': e, 'name': a.get('friendly_name', e), 'state': s['state'], 'area': A.get(e, ''),
+                      'title': a.get('media_title') or a.get('app_name') or a.get('source') or '', 'artist': a.get('media_artist') or a.get('media_series_title') or '',
+                      'volume': round((a.get('volume_level') or 0) * 100) if a.get('volume_level') is not None else None,
+                      'muted': bool(a.get('is_volume_muted')), 'source': a.get('source'), 'sources': (a.get('source_list') or [])[:30],
+                      'picture': a.get('entity_picture') or ''})
+
+    # Bins: from the waste collection calendar, else its sensors.
+    bins = []
+    bincal = next((e for e in S if e.startswith('calendar.') and 'waste' in e), None)
+    seen = set()
+    for ev in sorted(EV.get(bincal, []) if bincal else [], key=lambda v: ev_date(v.get('start'))):
+        d = ev_date(ev.get('start'))[:10]; name = ev.get('summary', 'Bin')
+        try:
+            dd = datetime.date.fromisoformat(d)
+        except ValueError:
+            continue
+        if dd < today or name in seen:
+            continue
+        seen.add(name)
+        bins.append({'name': name, 'date': d, 'days': (dd - today).days})
+    if not bins:
+        for e, s in S.items():
+            if e.startswith('sensor.waste_collection_schedule_'):
+                bins.append({'name': tidy_name(s['attributes'].get('friendly_name', e)).replace('Waste Collection Schedule ', ''), 'date': '', 'days': None, 'text': s['state']})
+    for b in bins:
+        b['colour'] = next((c for k, c in BIN_COLOURS if k in b['name'].lower()), '#9AA4B2')
+    bins.sort(key=lambda b: (b['days'] is None, b['days'] or 0))
+
+    # Calendars
+    cals = []; i = 0
+    for e in sorted(S):
+        if not e.startswith('calendar.') or 'octopus' in e or e == bincal:
+            continue
+        name = tidy_name(S[e]['attributes'].get('friendly_name', e))
+        if name.lower().startswith('holidays in'):
+            name = 'Bank holidays'
+        cals.append({'entity': e, 'name': name, 'colour': CAL_COLOURS[i % len(CAL_COLOURS)]}); i += 1
+    agenda = []
+    for c in cals:
+        for ev in EV.get(c['entity'], []):
+            st, en = ev_date(ev.get('start')), ev_date(ev.get('end'))
+            agenda.append({'cal': c['name'], 'colour': c['colour'], 'summary': ev.get('summary', ''), 'start': st, 'end': en,
+                           'allday': len(st) == 10, 'location': ev.get('location') or ''})
+    for b in bins:
+        if b.get('date'):
+            agenda.append({'cal': 'Bins', 'colour': b['colour'], 'summary': 'Bins: ' + b['name'], 'start': b['date'], 'end': b['date'], 'allday': True, 'location': ''})
+    agenda.sort(key=lambda v: (v['start'][:10], not v['allday'], v['start']))
+    agenda = [v for v in agenda if v['start'][:10] <= (today + datetime.timedelta(days=13)).isoformat() and (v['end'] or v['start'])[:10] >= today.isoformat()]
+
+    # Energy (Octopus)
+    E = 'octopus_energy_electricity_'; G = 'octopus_energy_gas_'
+    elec = {k: sensor(S, '^sensor\\.' + E + '.*_' + k + '$') for k in ('current_rate', 'next_rate', 'previous_rate', 'current_standing_charge',
+            'current_accumulative_consumption', 'current_accumulative_cost', 'previous_accumulative_consumption', 'previous_accumulative_cost', 'current_demand')}
+    gas = {k: sensor(S, '^sensor\\.' + G + '.*_' + k + '$') for k in ('current_rate', 'current_standing_charge', 'current_accumulative_consumption_kwh',
+           'current_accumulative_cost', 'previous_accumulative_consumption_kwh', 'previous_accumulative_cost')}
+    rates = []
+    ev_rates = find(S, '^event\\.' + E + '.*_current_day_rates$')
+    if ev_rates:
+        for r in ev_rates['attributes'].get('rates', []) or []:
+            rates.append({'start': r.get('start'), 'end': r.get('end'), 'value': r.get('value_inc_vat')})
+    points = sensor(S, 'octoplus_points$')
+
+    # Solar forecast (Forecast.Solar), one entry per roof.
+    roofs = []
+    for e, s in sorted(S.items()):
+        m = re.match(r'^sensor\.(.+)_estimated_energy_production_today$', e)
+        if not m:
+            continue
+        p = m.group(1)
+        name = re.sub(r'\s*Estimated energy production.*$', '', s['attributes'].get('friendly_name', p)).strip() or p
+        g = lambda k: num(S.get('sensor.%s_%s' % (p, k), {}).get('state'))
+        roofs.append({'name': name, 'today': g('estimated_energy_production_today'), 'remaining': g('estimated_energy_production_remaining_today'),
+                      'tomorrow': g('estimated_energy_production_tomorrow'), 'now': g('estimated_power_production_now'),
+                      'peak': S.get('sensor.%s_highest_power_peak_time_today' % p, {}).get('state'),
+                      'peak_tomorrow': S.get('sensor.%s_highest_power_peak_time_tomorrow' % p, {}).get('state')})
+    tot = lambda k: round(sum((r[k] or 0) for r in roofs), 1) if roofs else None
+    solar = {'roofs': roofs, 'today': tot('today'), 'tomorrow': tot('tomorrow'), 'remaining': tot('remaining'),
+             'now': round(sum((r['now'] or 0) for r in roofs)) if roofs else None}
+
+    # Battery: appears automatically once a Sigenergy integration is added.
+    soc = sensor(S, '^sensor\\..*(sigen|battery).*(state_of_charge|_soc)$')
+    battery = {'soc': soc} if soc else None
+
+    # System
+    system = []
+    for e, s in sorted(S.items()):
+        if e.startswith('switch.') and 'adguard' in e and 'dhcp' not in e and 'query_log' not in e:
+            system.append({'entity': e, 'name': s['attributes'].get('friendly_name', e).replace('AdGuard Home ', ''), 'on': s['state'] == 'on'})
+
+    weather = None
+    if WX and WX['entity'] in S:
+        w = S[WX['entity']]
+        weather = {'state': w['state'], 'temp': w['attributes'].get('temperature'), 'unit': w['attributes'].get('temperature_unit', '°C'),
+                   'wind': w['attributes'].get('wind_speed'), 'humidity': w['attributes'].get('humidity'), 'hourly': WX['hourly']}
+
+    return {'ok': ok, 'error': err, 'updated': upd, 'now': now().isoformat(timespec='seconds'), 'rooms': room_list, 'lights_on': lights_on,
+            'media': media, 'bins': bins, 'calendars': cals, 'agenda': agenda, 'elec': elec, 'gas': gas, 'rates': rates, 'points': points,
+            'solar': solar, 'battery': battery, 'system': system, 'weather': weather}
+
+# ---------------------------------------------------------------- actions
+
+def do_action(b):
+    e = str(b.get('entity', '')); act = b.get('action'); S = STATE['states']
+    def call(domain, service, data):
+        return ha('POST', '/api/services/%s/%s' % (domain, service), data)
+    if act == 'all_lights_off':
+        return call('light', 'turn_off', {'entity_id': 'all'})
+    if act == 'room':
+        ents = [x for x in b.get('entities', []) if str(x).startswith('light.') and x in S]
+        return call('light', 'turn_on' if b.get('on') else 'turn_off', {'entity_id': ents})
+    if e not in S:
+        raise ValueError('unknown device')
+    d = e.split('.')[0]
+    if d == 'light':
+        if act == 'toggle': return call('light', 'toggle', {'entity_id': e})
+        if act == 'brightness':
+            v = max(0, min(100, int(b.get('value', 0))))
+            return call('light', 'turn_off', {'entity_id': e}) if v == 0 else call('light', 'turn_on', {'entity_id': e, 'brightness_pct': v})
+    if d == 'scene' and act == 'on':
+        return call('scene', 'turn_on', {'entity_id': e})
+    if d == 'media_player':
+        simple = {'toggle': 'toggle', 'play_pause': 'media_play_pause', 'next': 'media_next_track', 'previous': 'media_previous_track',
+                  'volume_up': 'volume_up', 'volume_down': 'volume_down'}
+        if act in simple: return call('media_player', simple[act], {'entity_id': e})
+        if act == 'mute': return call('media_player', 'volume_mute', {'entity_id': e, 'is_volume_muted': bool(b.get('value'))})
+        if act == 'volume': return call('media_player', 'volume_set', {'entity_id': e, 'volume_level': max(0, min(100, int(b.get('value', 0)))) / 100})
+        if act == 'source': return call('media_player', 'select_source', {'entity_id': e, 'source': str(b.get('value', ''))})
+    if d == 'switch' and 'adguard' in e and 'dhcp' not in e and act == 'toggle':
+        return call('switch', 'toggle', {'entity_id': e})
+    raise ValueError('not allowed')
+
+# ---------------------------------------------------------------- web
+
+MIME = {'.html': 'text/html; charset=utf-8', '.js': 'application/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
+        '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json'}
+
+SETUP = '''<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Dashboard setup</title>
+<body style="background:#07090C;color:#E6EAF0;font:16px system-ui;max-width:560px;margin:40px auto;padding:0 20px">
+<h1 style="font-weight:600">Connect to Home Assistant</h1>
+<p style="color:#8D97A5">In Home Assistant open your <b>profile</b> (bottom left) &rarr; <b>Security</b> &rarr; <b>Long-lived access tokens</b> &rarr; <b>Create token</b>. Call it <i>Dashboard</i>, copy it, and paste it here.</p>
+<form method="post" action="/setup">
+<label>Home Assistant address<br><input name="ha_url" value="%s" style="width:100%%;padding:12px;margin:6px 0 16px;border-radius:10px;border:1px solid #2C333C;background:#12161C;color:#E6EAF0"></label>
+<label>Token<br><textarea name="token" rows="5" style="width:100%%;padding:12px;margin:6px 0 16px;border-radius:10px;border:1px solid #2C333C;background:#12161C;color:#E6EAF0"></textarea></label>
+<button style="padding:14px 22px;border-radius:12px;border:0;background:#4FD18B;color:#07090C;font-weight:600">Save and connect</button></form>%s</body>'''
+
+class H(BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def send(self, code, body, ctype='application/json', extra=None):
+        if isinstance(body, (dict, list)):
+            body = json.dumps(body).encode()
+        elif isinstance(body, str):
+            body = body.encode()
+        self.send_response(code)
+        self.send_header('Content-Type', ctype)
+        self.send_header('Content-Length', str(len(body)))
+        self.send_header('Cache-Control', 'no-store')
+        for k, v in (extra or {}).items():
+            self.send_header(k, v)
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        p = urlparse(self.path).path
+        if p in ('/', '/index.html'):
+            if not CFG.get('token'):
+                return self.send(302, '', extra={'Location': '/setup'})
+            return self.static('index.html')
+        if p == '/setup':
+            if CFG.get('token'):
+                return self.send(200, SETUP % (CFG['ha_url'], '<p style="color:#F5B841">A token is already saved. Saving a new one replaces it.</p>'), MIME['.html'])
+            return self.send(200, SETUP % (CFG['ha_url'], ''), MIME['.html'])
+        if p.startswith('/static/'):
+            return self.static(os.path.basename(p))
+        if p == '/api/view':
+            return self.send(200, build())
+        if p == '/health':
+            return self.send(200, {'ok': True, 'ha': STATE['ok']})
+        if p == '/api/version':
+            info = {}
+            try:
+                with open(os.path.join(APP_DIR, 'VERSION')) as f:
+                    info = dict(l.strip().split('=', 1) for l in f if '=' in l)
+            except OSError:
+                pass
+            return self.send(200, info)
+        if p.startswith('/media/'):
+            # Album art and TV pictures come from Home Assistant; fetch them with the token.
+            q = self.path[len('/media'):]
+            if not q.startswith('/api/'):
+                return self.send(404, {'error': 'not found'})
+            try:
+                req = urllib.request.Request(CFG['ha_url'].rstrip('/') + q, headers={'Authorization': 'Bearer ' + CFG['token']})
+                with urllib.request.urlopen(req, timeout=8) as r:
+                    return self.send(200, r.read(), r.headers.get('Content-Type', 'image/jpeg'))
+            except Exception:
+                return self.send(404, {'error': 'no picture'})
+        self.send(404, {'error': 'not found'})
+
+    def static(self, name):
+        path = os.path.join(STATIC, name)
+        if not os.path.isfile(path):
+            return self.send(404, {'error': 'not found'})
+        with open(path, 'rb') as f:
+            self.send(200, f.read(), MIME.get(os.path.splitext(name)[1], 'application/octet-stream'))
+
+    def do_POST(self):
+        p = urlparse(self.path).path
+        n = int(self.headers.get('Content-Length') or 0)
+        raw = self.rfile.read(n) if n else b''
+        if p == '/setup':
+            f = urllib.parse.parse_qs(raw.decode())
+            tok = (f.get('token') or [''])[0].strip(); url = (f.get('ha_url') or [CFG['ha_url']])[0].strip()
+            if not tok:
+                return self.send(400, SETUP % (url, '<p style="color:#FF8A65">Paste the token first.</p>'), MIME['.html'])
+            CFG['token'] = tok; CFG['ha_url'] = url.rstrip('/') or CFG['ha_url']; save_conf()
+            return self.send(302, '', extra={'Location': '/'})
+        try:
+            b = json.loads(raw or b'{}')
+        except ValueError:
+            return self.send(400, {'error': 'bad request'})
+        if p == '/api/do':
+            try:
+                do_action(b)
+                return self.send(200, {'ok': True})
+            except ValueError as e:
+                return self.send(400, {'error': str(e)})
+            except Exception as e:
+                return self.send(502, {'error': 'Home Assistant did not accept that (%s)' % e.__class__.__name__})
+        if p == '/api/admin/update':
+            subprocess.Popen(['systemctl', 'start', '--no-block', 'homedash-update.service'])
+            return self.send(200, {'ok': True, 'started': True})
+        self.send(404, {'error': 'not found'})
+
+if __name__ == '__main__':
+    threading.Thread(target=poll_loop, daemon=True).start()
+    print('Home dashboard on port %d, data in %s' % (PORT, DATA_DIR), flush=True)
+    ThreadingHTTPServer(('0.0.0.0', PORT), H).serve_forever()

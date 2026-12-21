@@ -1,0 +1,19 @@
+# Home dashboard
+
+A dark tablet and wall-screen app for Home Assistant: Home, Lights (by room, with brightness), Media (power, play, volume, input), Bins, Calendar, Energy and Tariff (Octopus), Solar forecast, Weather, System (AdGuard switches). Battery appears by itself when a Sigenergy integration is added.
+
+- Python 3 standard library only. The Home Assistant token stays on the dashboard server; browsers never see it.
+- Devices are found automatically: lights grouped by Home Assistant area, media players, the waste collection calendar, Octopus Energy and Forecast.Solar sensors, calendars, AdGuard switches. Nothing personal is kept in this repository.
+- Landscape screens get the sidebar layout. Portrait screens get a big clock and the pages along the bottom; screens 900px wide or more (the 32-inch wall screen) are scaled up 1.5x.
+
+## Install (inside a Debian container, as root)
+
+```
+curl -fsSL https://raw.githubusercontent.com/AshArmstrong-AI/visual-timetable/main/dashboard/install.sh | bash -s AshArmstrong-AI
+```
+
+Then open `http://<address>/` and paste a Home Assistant long-lived access token.
+
+## Updates
+
+Checks GitHub at about 3:20am and installs a new commit, with the same health check and automatic rollback as the timetable. Update now: `pct exec 105 -- /usr/local/bin/homedash-update`. Settings and token live in `/var/lib/homedash/config.json` and are never touched by updates.
