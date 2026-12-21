@@ -292,14 +292,19 @@
       (on ? ctrlRow(m) : '<button class="btn pri" data-act="m_toggle" data-e="' + m.entity + '" style="align-self:flex-start">Turn on</button>') + '</div></div>';
   }
   function dartsCard(d) {
-    var nice = function (n) { return String(n).replace(/^(home)?darts?\s*|^autodarts\s*/i, '').replace(/^board\s+/i, 'Board ') || n; };
-    var st = d.find(function (x) { return /status|state|board/i.test(x.name + x.entity); }) || d[0];
-    var rest = d.filter(function (x) { return x !== st; }).slice(0, 4);
-    var live = !/off|unavail|disconn|stopp|idle|false/i.test(st.state);
+    var first = function (n) { return String(n).split(' ')[0]; };
+    var board = d.every(function (x) { return first(x.name) === first(d[0].name); }) ? first(d[0].name) : 'Dartboard';
+    var nice = function (n) { var t = String(n).slice(board === 'Dartboard' ? 0 : board.length).trim(); return t.charAt(0).toUpperCase() + t.slice(1); };
+    var val = function (x) { return /^(unknown|unavailable)$/.test(x.state) ? '–' : x.binary ? x.state : x.state.replace(/_/g, ' ') + (x.unit ? ' ' + x.unit : ''); };
+    var st = d.find(function (x) { return /status|state|connect|online/i.test(x.name); });
+    var order = ['score', 'last dart', 'in visit', 'player', 'mode', 'checkout'];
+    var rest = d.filter(function (x) { return x !== st && !/^binary_sensor\./.test(x.entity); })
+      .sort(function (a, b) { var r = function (x) { var k = order.findIndex(function (o) { return x.name.toLowerCase().indexOf(o) >= 0; }); return k < 0 ? 99 : k; }; return r(a) - r(b); }).slice(0, 4);
+    var live = st ? !/off|unavail|disconn|stopp|idle|false|unknown/i.test(st.state) : d.some(function (x) { return !/^binary_sensor\./.test(x.entity) && !/^(unknown|unavailable|0)$/.test(x.state); });
     return '<div class="mcard game darts"><div class="art mc-art dart-art' + (live ? ' on' : '') + '">' + ic('darts', 52) + '</div><div class="mc-main">' +
-      '<div class="np-dev"><span class="small">Autodarts · ' + esc(nice(st.name)) + '</span></div>' +
-      '<div class="mc-title">' + esc(st.state.replace(/_/g, ' ')) + '</div>' +
-      (rest.length ? '<div class="dchips">' + rest.map(function (x) { return '<span><b>' + esc(x.state + (x.unit ? ' ' + x.unit : '')) + '</b>' + esc(nice(x.name)) + '</span>'; }).join('') + '</div>' : '') +
+      '<div class="np-dev"><span class="small">Autodarts · ' + esc(board) + ' board</span></div>' +
+      '<div class="mc-title">' + esc(st ? val(st) : live ? 'In play' : 'Ready') + '</div>' +
+      (rest.length ? '<div class="dchips">' + rest.map(function (x) { return '<span><b>' + esc(val(x)) + '</b>' + esc(nice(x.name)) + '</span>'; }).join('') + '</div>' : '') +
       '</div></div>';
   }
   function pgMedia() {

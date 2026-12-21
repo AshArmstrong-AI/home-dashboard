@@ -120,7 +120,7 @@ def poll_loop():
                 for e, st in states.items():
                     if e.startswith('media_player.') and re.search(r'playstation|ps5|ps4|xbox|nintendo|switch_|steam', (e + ' ' + st['attributes'].get('friendly_name', '')).lower()):
                         try:
-                            history_last_game(e)
+                            history_last_game(e, states)
                         except Exception:
                             pass
                 last_hist = t
@@ -235,22 +235,34 @@ def remember_game(m, when=None):
     except OSError:
         pass
 
-def history_last_game(e):
-    """Look back through Home Assistant's history (it keeps about 10 days) for the last game played."""
+def history_last_game(e, states):
+    """Find the last game played: the console's own history, plus the PlayStation Network "Now playing" sensor.
+    Home Assistant keeps about 10 days of history."""
     start = (now() - datetime.timedelta(days=10)).isoformat(timespec='seconds')
-    q = '/api/history/period/' + urllib.parse.quote(start) + '?' + urllib.parse.urlencode({'filter_entity_id': e})
-    rows = ha('GET', q) or []
-    rows = rows[0] if rows and isinstance(rows[0], list) else rows
-    for r in reversed(rows):
-        a = r.get('attributes') or {}
-        title = a.get('media_title')
-        if title and r.get('state') not in ('unavailable', 'unknown'):
-            when = r.get('last_changed') or r.get('last_updated') or ''
-            old = LAST_GAMES.get(e)
-            if old and old.get('when', '') >= when[:16]:
-                return
-            remember_game({'entity': e, 'title': title, 'picture': a.get('entity_picture') or ''}, when)
-            return
+    sensors = [x for x in states if x.startswith('sensor.') and x.endswith('_now_playing')]
+    best = None
+    for ent in [e] + sensors:
+        q = '/api/history/period/' + urllib.parse.quote(start) + '?' + urllib.parse.urlencode({'filter_entity_id': ent})
+        rows = ha('GET', q) or []
+        rows = rows[0] if rows and isinstance(rows[0], list) else rows
+        for r in reversed(rows):
+            a = r.get('attributes') or {}
+            title = a.get('media_title') if ent == e else r.get('state')
+            if title and title not in ('unavailable', 'unknown', '') and r.get('state') not in ('unavailable', 'unknown'):
+                when = r.get('last_changed') or r.get('last_updated') or ''
+                pic = a.get('entity_picture') or ''
+                if ent != e:
+                    img = states.get('image.' + ent.split('.', 1)[1], {})
+                    pic = img.get('attributes', {}).get('entity_picture', '') or pic
+                if not best or when > best[1]:
+                    best = (title, when, pic)
+                break
+    if not best:
+        return
+    old = LAST_GAMES.get(e)
+    if old and old.get('when', '') >= best[1][:16]:
+        return
+    remember_game({'entity': e, 'title': best[0], 'picture': best[2]}, best[1])
 
 def build():
     with LOCK:
@@ -358,11 +370,16 @@ def build():
             m['last_title'] = last.get('title'); m['last_when'] = last.get('when')
             m['last_picture'] = '/lastgame/' + last['file'] if last.get('file') else ''
 
-    # Autodarts board, from the HomeDarts integration: whatever sensors it has.
-    darts = []
+    # Autodarts board (HomeDarts integration). Its sensors are named after the board, e.g. "Kingswood Last dart":
+    # find any sensor with "dart" as a word, then take every sensor of that board.
+    darts, prefixes = [], set()
+    for e, st in S.items():
+        if e.split('.')[0] in ('sensor', 'binary_sensor') and re.search(r'\bdarts?\b|autodarts|homedarts', st['attributes'].get('friendly_name', ''), re.I):
+            obj = e.split('.', 1)[1]
+            m = re.match(r'^(.*?_)(last_dart|darts?_|board|status|game|throw|player|score|checkout|connect)', obj)
+            prefixes.add(m.group(1) if m else obj)
     for e, st in sorted(S.items()):
-        nm = (e + ' ' + st['attributes'].get('friendly_name', '')).lower()
-        if ('autodarts' in nm or 'homedarts' in nm) and e.split('.')[0] in ('sensor', 'binary_sensor') and st['state'] not in ('unknown', ''):
+        if e.split('.')[0] in ('sensor', 'binary_sensor') and any(e.split('.', 1)[1].startswith(p) for p in prefixes):
             darts.append({'entity': e, 'name': tidy_name(st['attributes'].get('friendly_name', e)), 'state': st['state'],
                           'unit': st['attributes'].get('unit_of_measurement', '')})
 
