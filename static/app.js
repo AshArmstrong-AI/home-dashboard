@@ -635,10 +635,10 @@
   function wxImgNamed(n, size) { return '<img class="wxi" src="/static/wx/' + n + '.svg" width="' + size + '" height="' + size + '" alt="">'; }
   /* Rain, snow and drifting cloud as GPU-animated layers: smooth on the wall screen. */
   function fxCanvas(kind, night) {
-    var layers = { rain: 'rain', pour: 'rain heavy', storm: 'rain heavy storm', sleet: 'rain snow', snow: 'snow', cloud: 'clouds', partly: 'clouds', fog: 'clouds fog', wind: 'clouds' }[kind] || '';
-    if ((kind === 'sun' || kind === 'night' || kind === 'partly') && night) layers += ' stars';
-    return '<div class="sky ' + layers + '" aria-hidden="true">' + layers.split(' ').filter(Boolean).map(function (l) { return '<i class="l-' + l + '"></i>'; }).join('') + '</div>';
+    // No moving rain or snow layer: the animated weather icon is the animation, on Home and Weather alike.
+    return '';
   }
+
   var PAGES = { home: pgHome, lights: pgLights, media: pgMedia, calendar: pgCalendar, energy: pgEnergy, weather: pgWeather, system: pgSystem };
 
   /* ---------------- drawing and data ---------------- */
