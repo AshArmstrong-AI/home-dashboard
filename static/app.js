@@ -171,7 +171,7 @@
       return '<section class="card bin' + (soon ? ' soon' : '') + '">' + binSvg(b.colour) + '<div style="flex:1"><div class="num" style="font-size:22px">' + esc(b.name) + '</div>' +
         '<div class="num big" style="margin-top:4px">' + esc(binWhen(b)) + '</div><div class="when">' + (b.days != null && b.days > 1 ? 'in ' + b.days + ' days' : '') + '</div>' +
         (b.days === 1 ? '<span class="tag">Put out tonight</span>' : b.days === 0 ? '<span class="tag">Collection today</span>' : '') + '</div></section>';
-    }).join('') + '</div><div class="note">Food waste goes out every week with the rubbish. Dates come from the council and move around bank holidays.</div>';
+    }).join('') + '</div><div class="note">Dates come from the council and move around bank holidays.</div>';
     return html;
   }
 

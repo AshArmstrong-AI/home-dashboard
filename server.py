@@ -129,6 +129,8 @@ def sensor(states, pattern):
     return {'entity': s['entity_id'], 'value': num(s['state']), 'raw': s['state'], 'unit': s['attributes'].get('unit_of_measurement', '')}
 
 BIN_COLOURS = [('food', '#B07A4F'), ('garden', '#4FD18B'), ('recycl', '#5AA9FF'), ('glass', '#4FD1C5'), ('rubbish', '#9AA4B2'), ('refuse', '#9AA4B2'), ('general', '#9AA4B2')]
+# Bins that are not tracked (food waste goes out every week anyway; no garden bin).
+SKIP_BINS = re.compile(os.environ.get('HOMEDASH_SKIP_BINS', 'food|garden'), re.I)
 CAL_COLOURS = ['#5AA9FF', '#FF9F5A', '#4FD18B', '#C792EA', '#F5B841', '#FF8A9A']
 
 def ev_date(v):
@@ -200,13 +202,13 @@ def build():
             dd = datetime.date.fromisoformat(d)
         except ValueError:
             continue
-        if dd < today or name in seen:
+        if dd < today or name in seen or SKIP_BINS.search(name):
             continue
         seen.add(name)
         bins.append({'name': name, 'date': d, 'days': (dd - today).days})
     if not bins:
         for e, s in S.items():
-            if e.startswith('sensor.waste_collection_schedule_'):
+            if e.startswith('sensor.waste_collection_schedule_') and not SKIP_BINS.search(e):
                 bins.append({'name': tidy_name(s['attributes'].get('friendly_name', e)).replace('Waste Collection Schedule ', ''), 'date': '', 'days': None, 'text': s['state']})
     for b in bins:
         b['colour'] = next((c for k, c in BIN_COLOURS if k in b['name'].lower()), '#9AA4B2')
