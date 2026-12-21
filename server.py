@@ -220,7 +220,7 @@ def build():
         title = a.get('media_title') or ''
         if title and '.' in title and ' ' not in title:
             title = app_label(title)
-        media.append({'entity': e, 'name': a.get('friendly_name', e), 'state': s['state'], 'area': A.get(e, ''),
+        media.append({'entity': e, 'name': a.get('friendly_name', e), 'state': s['state'], 'area': A.get(e, ''), 'remote': 'app_id' in a,
                       'title': title, 'artist': a.get('media_artist') or a.get('media_series_title') or '',
                       'volume': round((a.get('volume_level') or 0) * 100) if a.get('volume_level') is not None else None,
                       'muted': bool(a.get('is_volume_muted')), 'source': a.get('source'), 'sources': (a.get('source_list') or [])[:30],
@@ -233,22 +233,21 @@ def build():
     merged, by_name = [], {}
     for m in media:
         k = m['name'].strip().lower()
-        if k in by_name:
-            a = by_name[k]
-            info = m if (m['title'] or m['picture']) and not (a['title'] or a['picture']) else a
-            ctl = a if info is m else m
-            for f in ('title', 'artist', 'album', 'picture', 'duration', 'position', 'position_at', 'kind'):
-                if info.get(f) and not ctl.get(f):
-                    ctl[f] = info[f]
-            if info['state'] in ('playing', 'paused'):
-                ctl['state'] = info['state']
-            ctl['info_entity'] = info['entity']
-            if ctl is not a:
-                merged[merged.index(a)] = ctl
-                by_name[k] = ctl
-        else:
+        if k not in by_name:
             by_name[k] = m
             merged.append(m)
+            continue
+        a = by_name[k]
+        # The remote (it reports app_id) keeps the controls; Cast only adds what it knows.
+        ctl, info = (m, a) if m.get('remote') and not a.get('remote') else (a, m)
+        for f in ('title', 'artist', 'album', 'picture', 'duration', 'position', 'position_at', 'kind', 'app'):
+            if info.get(f) and not ctl.get(f):
+                ctl[f] = info[f]
+        if info['state'] in ('playing', 'paused'):
+            ctl['state'] = info['state']
+        ctl['info_entity'] = info['entity']
+        merged[merged.index(a)] = ctl
+        by_name[k] = ctl
     media = merged
 
     # Bins: from the waste collection calendar, else its sensors.
