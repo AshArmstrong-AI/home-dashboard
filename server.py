@@ -196,7 +196,9 @@ def build():
                       'title': a.get('media_title') or a.get('app_name') or a.get('source') or '', 'artist': a.get('media_artist') or a.get('media_series_title') or '',
                       'volume': round((a.get('volume_level') or 0) * 100) if a.get('volume_level') is not None else None,
                       'muted': bool(a.get('is_volume_muted')), 'source': a.get('source'), 'sources': (a.get('source_list') or [])[:30],
-                      'picture': a.get('entity_picture') or ''})
+                      'picture': a.get('entity_picture') or '', 'app': a.get('app_name') or '', 'album': a.get('media_album_name') or '',
+                      'kind': a.get('media_content_type') or '', 'duration': a.get('media_duration'), 'position': a.get('media_position'),
+                      'position_at': a.get('media_position_updated_at'), 'features': a.get('supported_features') or 0})
 
     # Bins: from the waste collection calendar, else its sensors.
     bins = []
@@ -318,6 +320,12 @@ def do_action(b):
     if act == 'room':
         ents = [x for x in b.get('entities', []) if str(x).startswith('light.') and x in S]
         return call('light', 'turn_on' if b.get('on') else 'turn_off', {'entity_id': ents})
+    if act == 'room_brightness':
+        ents = [x for x in b.get('entities', []) if str(x).startswith('light.') and x in S]
+        v = max(0, min(100, int(b.get('value', 0))))
+        if not ents:
+            raise ValueError('no lights')
+        return call('light', 'turn_off', {'entity_id': ents}) if v == 0 else call('light', 'turn_on', {'entity_id': ents, 'brightness_pct': v})
     if e not in S:
         raise ValueError('unknown device')
     d = e.split('.')[0]
