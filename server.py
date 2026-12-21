@@ -59,7 +59,13 @@ STATE = {'states': {}, 'areas': {}, 'floors': {}, 'events': {}, 'weather': None,
          'updated': 0, 'version': 0}
 
 AREA_TPL = ("{% for d in ['light','media_player','scene','switch'] %}{% for s in states[d] %}"
-            "{% set a = area_id(s.entity_id) %}{{ s.entity_id }}\t{{ area_name(s.entity_id) or '' }}\t{{ (floor_name(a) if a else '') or '' }}\n{% endfor %}{% endfor %}")
+            "{% set e = s.entity_id %}{% set a = area_id(e) %}{% set dv = device_id(e) %}"
+            "{% set ls = (labels(e) + (labels(dv) if dv else []) + (labels(a) if a else [])) | map('label_name') | join('|') %}"
+            "{{ e }}\t{{ area_name(e) or '' }}\t{{ (floor_name(a) if a else '') or '' }}\t{{ ls }}\n{% endfor %}{% endfor %}")
+AREA_TPL_SIMPLE = ("{% for d in ['light','media_player','scene','switch'] %}{% for s in states[d] %}"
+                   "{{ s.entity_id }}\t{{ area_name(s.entity_id) or '' }}\n{% endfor %}{% endfor %}")
+# Words that mean a floor, whether set as a Home Assistant floor or as a label.
+FLOOR_WORD = re.compile(r'down|ground|up|first|1st|loft|attic|basement|outbuilding|garden|outside', re.I)
 
 def poll_loop():
     last_area = last_cal = last_wx = 0
@@ -74,14 +80,23 @@ def poll_loop():
                 STATE['states'] = states; STATE['ok'] = True; STATE['error'] = ''; STATE['updated'] = t
                 STATE['version'] += 1
             if t - last_area > 600:
-                txt = ha('POST', '/api/template', {'template': AREA_TPL})
+                try:
+                    txt = ha('POST', '/api/template', {'template': AREA_TPL})
+                except urllib.error.HTTPError:
+                    txt = ha('POST', '/api/template', {'template': AREA_TPL_SIMPLE})
                 areas, floors = {}, {}
                 for line in str(txt).splitlines():
-                    parts = line.split('\t')
-                    if len(parts) >= 2:
-                        areas[parts[0].strip()] = parts[1].strip()
-                        if parts[1].strip() and len(parts) > 2 and parts[2].strip():
-                            floors[parts[1].strip()] = parts[2].strip()
+                    parts = (line + '\t\t\t').split('\t')
+                    ent, area, floor, labs = parts[0].strip(), parts[1].strip(), parts[2].strip(), parts[3].strip()
+                    if not ent:
+                        continue
+                    areas[ent] = area
+                    if not floor:
+                        floor = next((l for l in labs.split('|') if l and FLOOR_WORD.search(l)), '')
+                    if floor:
+                        floors[ent] = floor
+                        if area and area not in floors:
+                            floors[area] = floor
                 with LOCK: STATE['areas'] = areas; STATE['floors'] = floors
                 last_area = t
             if t - last_cal > 300:
@@ -216,7 +231,7 @@ def build():
         f = (f or '').lower()
         return 0 if re.search(r'down|ground', f) else 1 if re.search(r'up|first|1st', f) else 2 if f else 3
     for r in rooms.values():
-        r['floor'] = FL.get(r['name'], '')
+        r['floor'] = FL.get(r['name'], '') or next((FL[x] for x in r['entities'] if FL.get(x)), '')
     room_list = sorted(rooms.values(), key=lambda r: (floor_rank(r['floor']), r['floor'], r['name'] == 'Other', r['name']))
     # Same numbers everywhere: the count is the sum of what each room shows.
     lights_on = sum(r['on'] for r in room_list)
