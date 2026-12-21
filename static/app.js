@@ -147,19 +147,34 @@
       (w ? '<button class="hero-wx" data-go="weather">' + wxIcon(w.state, 96, nt) + '<span class="num">' + Math.round(w.temp) + '°</span><span class="small">' + esc(wxText(w.state)) + (hiLo ? '<br>' + hiLo : '') + '</span></button>' : '') +
       '<div><h2>' + greet + '</h2><div class="line">' + esc(summaryLine()) + '</div></div>' +
       '<div class="chips">' + chips.map(function (c) { return '<button class="chip" data-go="' + c[0] + '"><i style="background:' + c[2] + '"></i>' + c[1] + '</button>'; }).join('') + '</div></section>' +
-      '<div class="grid g4">' +
+      // Energy in one card: now, today, tomorrow's sun
+      '<button class="card hen" data-go="energy">' +
+        '<div><span class="lbl">Using now</span><span class="num">' + (P && P.home != null ? k1(P.home) + '<span class="unit"> kW</span>' : '–') + '</span><span class="small">' + (V.elec.current_rate ? pence(V.elec.current_rate) + '/kWh' : '') + '</span></div>' +
+        '<div><span class="lbl">Used today</span><span class="num">' + kwh(V.elec.current_accumulative_consumption) + '<span class="unit"> kWh</span></span><span class="small">' + (V.elec.current_accumulative_cost ? pounds(V.elec.current_accumulative_cost) + ' so far' : '') + '</span></div>' +
+        '<div><span class="lbl">Solar tomorrow</span><span class="num" style="color:var(--solar)">' + f1(V.solar.tomorrow) + '<span class="unit"> kWh</span></span><span class="small">Forecast</span></div>' +
+      '</button>' +
+      // Lights and bins on the left, the media player two rows tall on the right
+      '<div class="hgrid">' +
       tile('lights', 'Lights', V.lights_on ? V.lights_on + ' on' : 'All off', V.lights_on ? 'var(--solar)' : 'var(--ink)', onRooms.map(function (r) { return r.name; }).join(', ') || 'Tap to control') +
-      tile('energy', 'Using now', P && P.home != null ? k1(P.home) + '<span class="unit"> kW</span>' : '–', 'var(--ink)', V.elec.current_rate ? pence(V.elec.current_rate) + '/kWh now' : '') +
-      tile('calendar', 'Next bins', b ? binWhen(b) : '–', b && b.days <= 1 ? 'var(--solar)' : 'var(--ink)', b ? esc(V.bins.filter(function (x) { return x.date === b.date; }).map(function (x) { return x.name; }).join(' + ')) : 'No dates yet') +
-      tile('energy', 'Solar tomorrow', f1(V.solar.tomorrow) + '<span class="unit"> kWh</span>', 'var(--solar)', 'Forecast') +
-      '</div><div class="grid g2">' +
-      '<section class="card"><h2 class="lbl">Coming up</h2>' + (next.length ? next.map(evRow).join('') : '<div class="empty">Nothing in the calendar.</div>') + '</section>' +
-      '<div class="stack">' +
-      (np ? '<button class="card mini-np" data-go="media" data-sel="' + np.entity + '"><span class="art sm"' + artStyle(np) + '>' + (np.picture ? '' : ic(np.cat === 'music' ? 'music' : np.cat === 'game' ? 'game' : 'media', 20)) + '</span><span class="mt"><b>' + esc(np.title || np.app || np.name) + '</b><span class="small">' + esc(np.name) + (np.artist ? ' · ' + esc(np.artist) : '') + '</span></span><span class="ib" data-act="m_play_pause" data-e="' + np.entity + '">' + ic(np.state === 'playing' ? 'pause' : 'play') + '</span></button>' : '') +
-      '<section class="card"><h2 class="lbl">Rooms</h2><div class="qrooms">' + V.rooms.map(function (r) {
-        return '<button class="qroom' + (r.any_on ? ' on' : '') + '" data-act="room" data-on="' + (r.any_on ? 0 : 1) + '" data-ents="' + esc(r.entities.join(',')) + '">' + ic('lights', 18) + '<span>' + esc(r.name) + '</span></button>';
-      }).join('') + '</div><button class="btn pri" data-act="all_off" style="margin-top:10px;width:100%">All lights off</button></section>' +
-      '</div></div>';
+      tile('calendar', 'Next bins', b ? (b.days != null && b.days > 1 ? dayName(b.date) : binWhen(b)) : '–', b && b.days <= 1 ? 'var(--solar)' : 'var(--ink)', b ? esc(V.bins.filter(function (x) { return x.date === b.date; }).map(function (x) { return x.name; }).join(' + ')) : 'No dates yet') +
+      homeMedia(np) + '</div>' +
+      '<section class="card"><h2 class="lbl">Coming up</h2>' + (next.length ? next.slice(0, 3).map(evRow).join('') : '<div class="empty">Nothing in the calendar.</div>') + '</section>' +
+      '<section class="card"><div class="sec-h"><h2 class="lbl">Rooms</h2><button class="btn pri" data-act="all_off">All lights off</button></div><div class="qrooms big">' + V.rooms.map(function (r) {
+        return '<button class="qroom' + (r.any_on ? ' on' : '') + '" data-act="room" data-on="' + (r.any_on ? 0 : 1) + '" data-ents="' + esc(r.entities.join(',')) + '">' + ic('lights', 24) + '<span>' + esc(r.name) + '</span></button>';
+      }).join('') + '</div></section>';
+  }
+  function homeMedia(np) {
+    var tv = V.media.find(function (x) { return x.cat === 'video' && x.remote; }) || V.media.find(function (x) { return x.cat === 'video'; });
+    var m = np || tv;
+    if (!m) return '<button class="card hmedia" data-go="media"><span class="lbl">Media</span><span class="mt"><b>Nothing on</b></span></button>';
+    var on = isOn(m), colour = (APPS_WATCH.concat(APPS_LISTEN).find(function (a) { return a[1] === m.app; }) || [])[2];
+    var pic = m.picture ? '/media' + m.picture : (m.cat === 'game' && (m.last_picture || (m.cover ? '/media' + m.cover : '')));
+    return '<div class="card hmedia" data-go="media" role="button" tabindex="0"' + (pic ? ' style="--art:url(\'' + esc(pic) + '\')"' : '') + '><div class="np-bg"></div>' +
+      '<div class="hm-top"><span class="art hm-art' + (!pic && m.app ? ' app' : '') + '"' + (pic ? ' style="background-image:url(\'' + esc(pic) + '\')"' : colour ? ' style="background:linear-gradient(150deg,rgba(0,0,0,.1),rgba(0,0,0,.55)),' + colour + '"' : '') + '>' +
+      (pic ? '' : m.app && m.app !== 'Home screen' ? '<span class="app-name">' + esc(m.app) + '</span>' : ic(m.cat === 'music' ? 'music' : m.cat === 'game' ? 'game' : 'media', 34)) + '</span>' +
+      '<span class="mt"><span class="small">' + esc(m.name) + '</span><b>' + esc(on ? (m.title || m.app || 'On') : 'Off') + '</b><span class="small">' + esc(on ? [m.artist, m.title && m.app !== m.title ? m.app : ''].filter(Boolean).join(' · ') : 'Tap to open Media') + '</span></span></div>' +
+      (on ? '<div class="hm-ctrls"><button class="ib" data-act="m_previous" data-e="' + m.entity + '" aria-label="Previous">' + ic('prev') + '</button><button class="ib xl" data-act="m_play_pause" data-e="' + m.entity + '" aria-label="Play or pause">' + ic(m.state === 'playing' ? 'pause' : 'play', 24) + '</button><button class="ib" data-act="m_next" data-e="' + m.entity + '" aria-label="Next">' + ic('next') + '</button><button class="ib" data-act="m_toggle" data-e="' + m.entity + '" aria-label="Power">' + ic('power') + '</button></div>'
+        : '<div class="hm-ctrls"><button class="btn pri" data-act="m_toggle" data-e="' + m.entity + '">Turn on</button></div>') + '</div>';
   }
   var WX = { partlycloudy: 'partly cloudy', clearnight: 'clear', 'clear-night': 'clear', lightningrainy: 'stormy', 'lightning-rainy': 'stormy', snowyrainy: 'sleet', 'snowy-rainy': 'sleet', exceptional: 'unusual weather' };
   function wxText(st) { st = String(st || ''); return WX[st] || st.replace(/-/g, ' '); }

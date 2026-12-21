@@ -407,3 +407,24 @@ select { background: var(--card2); color: var(--ink); border: 1px solid var(--li
 .dnote { padding-left: 2px; }
 .game .np-bg { opacity: .45; }
 .mc-art.gart { width: 132px; height: 132px; box-shadow: 0 10px 30px rgba(0,0,0,.45); }
+
+/* Home: energy card, lights/bins beside a tall media card, big room buttons */
+.hen { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; text-align: left; cursor: pointer; }
+.hen > div { display: flex; flex-direction: column; gap: 2px; }
+.hen > div + div { border-left: 1px solid var(--line); padding-left: 12px; }
+.hen .lbl { margin: 0; }
+.hen .num { font-size: 30px; line-height: 1.1; }
+.hgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto auto; gap: 12px; }
+.hgrid .hmedia { grid-column: 2; grid-row: 1 / 3; }
+.hmedia { position: relative; overflow: hidden; display: flex; flex-direction: column; justify-content: space-between; gap: 10px; cursor: pointer; }
+.hmedia .np-bg { inset: -60px; }
+.hm-top { position: relative; display: flex; gap: 12px; align-items: center; min-width: 0; }
+.hm-art { width: 84px; height: 84px; border-radius: 14px; flex: none; }
+.hm-art .app-name { font-size: 15px; }
+.hm-top .mt b { font-size: 19px; }
+.hm-ctrls { position: relative; display: flex; gap: 8px; align-items: center; }
+.hm-ctrls .ib.xl { width: 56px; height: 56px; }
+.qrooms.big { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.qrooms.big .qroom { min-height: 64px; font-size: 15px; flex-direction: column; justify-content: center; align-items: flex-start; gap: 6px; padding: 10px 12px; }
+.sec-h .btn { min-height: 38px; }
+@media (max-width: 600px) { .hen .num { font-size: 22px; } .qrooms.big { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
