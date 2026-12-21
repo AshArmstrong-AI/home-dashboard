@@ -374,7 +374,7 @@ select { background: var(--card2); color: var(--ink); border: 1px solid var(--li
 .mc-art .app-name { font-size: 20px; }
 .mc-main { position: relative; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .mc-title { font-family: 'Space Grotesk', sans-serif; font-weight: 600; font-size: 22px; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.mc-ctrls { display: grid; grid-template-columns: auto auto auto auto 1fr 30px; gap: 8px; align-items: center; margin-top: 6px; }
+.mc-ctrls { display: grid; grid-template-columns: auto auto auto auto 1fr 46px; gap: 8px; align-items: center; margin-top: 6px; }
 .mc-ctrls .ib.xl { width: 56px; height: 56px; }
 .mc-ctrls .vol { font-size: 14px; text-align: right; }
 .apps.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }

@@ -270,13 +270,18 @@
     var d = Math.round((Date.now() - new Date(iso).getTime()) / 864e5);
     return d <= 0 ? 'today' : d === 1 ? 'yesterday' : d + ' days ago';
   }
+  var TV_VOL_MAX = 25;
   function ctrlRow(m, big) {
     var playing = m.state === 'playing';
     return '<div class="mc-ctrls"><button class="ib' + (big ? ' lg' : '') + '" data-act="m_previous" data-e="' + m.entity + '" aria-label="Previous">' + ic('prev', 22) + '</button>' +
       '<button class="ib xl" data-act="m_play_pause" data-e="' + m.entity + '" aria-label="Play or pause">' + ic(playing ? 'pause' : 'play', 26) + '</button>' +
       '<button class="ib' + (big ? ' lg' : '') + '" data-act="m_next" data-e="' + m.entity + '" aria-label="Next">' + ic('next', 22) + '</button>' +
       (m.volume != null ? '<button class="ib' + (m.muted ? ' on' : '') + '" data-act="m_mute" data-v="' + (m.muted ? 0 : 1) + '" data-e="' + m.entity + '" aria-label="Mute">' + ic('mute') + '</button>' +
-        '<input type="range" class="blue" min="0" max="100" value="' + m.volume + '" style="--p:' + m.volume + '%" data-act="volume" data-e="' + m.entity + '" aria-label="Volume"><span class="num vol">' + m.volume + '</span>'
+        (function () {
+          // The TV's own scale tops out at 25 here (20 is normal): the slider covers 0 to 25, shown as a percentage of that.
+          var cap = m.cat === 'video' ? TV_VOL_MAX : 100, pct = Math.min(100, Math.round(m.volume / cap * 100));
+          return '<input type="range" class="blue" min="0" max="100" value="' + pct + '" style="--p:' + pct + '%" data-act="volume" data-cap="' + cap + '" data-e="' + m.entity + '" aria-label="Volume"><span class="num vol">' + pct + '%</span>';
+        })()
         : '<button class="ib" data-act="m_volume_down" data-e="' + m.entity + '" aria-label="Volume down">' + ic('voldn') + '</button><button class="ib" data-act="m_volume_up" data-e="' + m.entity + '" aria-label="Volume up">' + ic('volup') + '</button>') + '</div>';
   }
   function playerCard(m, kind, opts) {
@@ -635,12 +640,12 @@
     else if (a.indexOf('m_') === 0) { act({ entity: e, action: a.slice(2), value: b.dataset.v === '1' }); }
     else if (a === 'update') { fetch('/api/admin/update', { method: 'POST', body: '{}' }).then(function () { toast('Checking for an update. The page reloads if there is one.'); setTimeout(function () { location.reload(); }, 20000); }); }
   });
-  document.addEventListener('input', function (ev) { var t = ev.target; if (t.type === 'range') { t.style.setProperty('--p', t.value + '%'); busyUntil = Date.now() + 3000; } });
+  document.addEventListener('input', function (ev) { var t = ev.target; if (t.type === 'range') { t.style.setProperty('--p', t.value + '%'); busyUntil = Date.now() + 3000; if (t.dataset.act === 'volume' && t.nextElementSibling) t.nextElementSibling.textContent = t.value + '%'; } });
   document.addEventListener('change', function (ev) {
     var t = ev.target; if (!t.dataset || !t.dataset.act) return;
     if (t.dataset.act === 'brightness') act({ entity: t.dataset.e, action: 'brightness', value: +t.value });
     if (t.dataset.act === 'room_brightness') act({ action: 'room_brightness', entities: t.dataset.ents.split(','), value: +t.value });
-    if (t.dataset.act === 'volume') act({ entity: t.dataset.e, action: 'volume', value: +t.value });
+    if (t.dataset.act === 'volume') act({ entity: t.dataset.e, action: 'volume', value: Math.round(+t.value * (+t.dataset.cap || 100) / 100) });
     if (t.dataset.act === 'source') act({ entity: t.dataset.e, action: 'source', value: t.value });
   });
   window.addEventListener('hashchange', function () { page = (location.hash || '#home').slice(1); draw(); });
