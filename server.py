@@ -28,7 +28,7 @@ def now():
 
 os.makedirs(DATA_DIR, exist_ok=True)
 LOCK = threading.Lock()
-CFG = {'ha_url': 'http://192.168.0.20', 'token': ''}
+CFG = {'ha_url': 'http://192.168.0.20', 'token': '', 'timetable_url': os.environ.get('HOMEDASH_TIMETABLE', 'http://192.168.0.37/wall')}
 if os.path.exists(CONF):
     try:
         with open(CONF) as f:
@@ -564,7 +564,7 @@ def build():
 
     return {'ok': ok, 'error': err, 'updated': upd, 'now': now().isoformat(timespec='seconds'), 'rooms': room_list, 'lights_on': lights_on,
             'media': media, 'bins': bins, 'calendars': cals, 'agenda': agenda, 'elec': elec, 'gas': gas, 'rates': rates, 'points': points,
-            'solar': solar, 'battery': battery, 'system': system, 'weather': weather, 'power': power, 'house': house, 'darts': darts,
+            'solar': solar, 'battery': battery, 'system': system, 'weather': weather, 'power': power, 'house': house, 'darts': darts, 'timetable': CFG.get('timetable_url') or '',
             'dart_day': {'visit': DARTS.get('visit', []), 'last': DARTS.get('last_visit'), 'visits': len(DARTS.get('visits', [])),
                          'best': max(DARTS.get('visits') or [0]), 'hits': DARTS.get('hits', {}), 'avg': round(sum(DARTS['visits']) / len(DARTS['visits']), 1) if DARTS.get('visits') else None,
                          'tons': sum(1 for v in DARTS.get('visits', []) if v >= 100), 'max': sum(1 for v in DARTS.get('visits', []) if v == 180)} if darts else None}

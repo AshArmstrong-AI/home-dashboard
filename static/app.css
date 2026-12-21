@@ -435,3 +435,5 @@ select { background: var(--card2); color: var(--ink); border: 1px solid var(--li
 .hb-pics { display: flex; gap: 4px; flex: none; }
 .hb-pics .can { filter: drop-shadow(0 4px 8px rgba(0,0,0,.4)); }
 .appt:disabled { cursor: default; opacity: 1; }
+.tt-frame { flex: 1; width: 100%; min-height: 0; border: 0; border-radius: var(--r); background: #fff; }
+#main[data-page="timetable"] { overflow: hidden; padding-bottom: 0; }
