@@ -81,6 +81,10 @@ def poll_loop():
             with LOCK:
                 STATE['states'] = states; STATE['ok'] = True; STATE['error'] = ''; STATE['updated'] = t
                 STATE['version'] += 1
+            try:
+                track_darts(states)
+            except Exception as ex:
+                print('darts tracking: %r' % ex, flush=True)
             if t - last_area > 120:
                 try:
                     txt = ha('POST', '/api/template', {'template': AREA_TPL})
@@ -121,8 +125,8 @@ def poll_loop():
                     if e.startswith('media_player.') and re.search(r'playstation|ps5|ps4|xbox|nintendo|switch_|steam', (e + ' ' + st['attributes'].get('friendly_name', '')).lower()):
                         try:
                             history_last_game(e, states)
-                        except Exception:
-                            pass
+                        except Exception as ex:
+                            print('last game lookup failed for %s: %r' % (e, ex), flush=True)
                 last_hist = t
             if t - last_wx > 900:
                 wx = sorted((e for e in states if e.startswith('weather.')), key=lambda e: e != 'weather.home')
@@ -243,8 +247,9 @@ def history_last_game(e, states):
     best = None
     for ent in [e] + sensors:
         q = '/api/history/period/' + urllib.parse.quote(start) + '?' + urllib.parse.urlencode({'filter_entity_id': ent})
-        rows = ha('GET', q) or []
+        rows = ha('GET', q, timeout=40) or []
         rows = rows[0] if rows and isinstance(rows[0], list) else rows
+        print('last game: %s has %d history rows' % (ent, len(rows)), flush=True)
         for r in reversed(rows):
             a = r.get('attributes') or {}
             title = a.get('media_title') if ent == e else r.get('state')
@@ -263,6 +268,57 @@ def history_last_game(e, states):
     if old and old.get('when', '') >= best[1][:16]:
         return
     remember_game({'entity': e, 'title': best[0], 'picture': best[2]}, best[1])
+
+DARTS_FILE = os.path.join(DATA_DIR, 'darts_today.json')
+def _darts_blank():
+    return {'date': now().date().isoformat(), 'visit': [], 'visits': [], 'last_visit': None, 'n': None}
+try:
+    with open(DARTS_FILE) as f:
+        DARTS = json.load(f)
+except (OSError, ValueError):
+    DARTS = _darts_blank()
+
+def track_darts(states):
+    """Follow the board's 'Darts in visit' count (0 to 3) and 'Last dart' sensors to build today's visits."""
+    global DARTS
+    last = next((s for e, s in states.items() if e.startswith('sensor.') and e.endswith('_last_dart')), None)
+    if not last:
+        return
+    base = last['entity_id'][:-len('last_dart')]
+    score_s = states.get(base + 'last_dart_score', {}); visit_s = states.get(base + 'darts_in_visit', {})
+    if DARTS.get('date') != now().date().isoformat():
+        DARTS = _darts_blank()
+    n = int(num(visit_s.get('state'), 0) or 0)
+    prev = DARTS.get('n')
+    DARTS['n'] = n
+    if prev is None or n == prev:
+        return
+    if n < prev:                      # darts taken out: the visit is over
+        close_visit()
+        if n == 0:
+            save_darts(); return
+        prev = 0
+    for k in range(n - prev):         # one or more new darts (the newest carries the reading)
+        newest = k == n - prev - 1
+        DARTS['visit'].append({'seg': last['state'] if newest else '?', 'score': int(num(score_s.get('state'), 0) or 0) if newest else 0})
+    if len(DARTS['visit']) >= 3:
+        close_visit()
+    save_darts()
+
+def close_visit():
+    v = DARTS['visit']
+    if v:
+        tot = sum(d['score'] for d in v)
+        DARTS['visits'].append(tot); DARTS['last_visit'] = {'darts': v, 'total': tot}
+    DARTS['visit'] = []
+
+def save_darts():
+    try:
+        with open(DARTS_FILE + '.tmp', 'w') as f:
+            json.dump(DARTS, f)
+        os.replace(DARTS_FILE + '.tmp', DARTS_FILE)
+    except OSError:
+        pass
 
 def build():
     with LOCK:
@@ -497,7 +553,10 @@ def build():
 
     return {'ok': ok, 'error': err, 'updated': upd, 'now': now().isoformat(timespec='seconds'), 'rooms': room_list, 'lights_on': lights_on,
             'media': media, 'bins': bins, 'calendars': cals, 'agenda': agenda, 'elec': elec, 'gas': gas, 'rates': rates, 'points': points,
-            'solar': solar, 'battery': battery, 'system': system, 'weather': weather, 'power': power, 'house': house, 'darts': darts}
+            'solar': solar, 'battery': battery, 'system': system, 'weather': weather, 'power': power, 'house': house, 'darts': darts,
+            'dart_day': {'visit': DARTS.get('visit', []), 'last': DARTS.get('last_visit'), 'visits': len(DARTS.get('visits', [])),
+                         'best': max(DARTS.get('visits') or [0]), 'avg': round(sum(DARTS['visits']) / len(DARTS['visits']), 1) if DARTS.get('visits') else None,
+                         'tons': sum(1 for v in DARTS.get('visits', []) if v >= 100), 'max': sum(1 for v in DARTS.get('visits', []) if v == 180)} if darts else None}
 
 # ---------------------------------------------------------------- actions
 
