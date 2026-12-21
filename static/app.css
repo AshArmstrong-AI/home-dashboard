@@ -237,3 +237,8 @@ select { background: var(--card2); color: var(--ink); border: 1px solid var(--li
   .hero h2 { font-size: 26px; }
 }
 @media (orientation: landscape) and (min-width: 900px) { .house-full { min-height: 62vh; } }
+.hero h2, .hero .line, .hf-top { text-shadow: 0 1px 8px rgba(0,0,0,.35); }
+.scene-lbl text { paint-order: stroke; stroke: rgba(0,0,0,.35); stroke-width: 3px; }
+.art.big.app { background: linear-gradient(150deg, #22303F, #121820); }
+.app-name { font-family: 'Space Grotesk', sans-serif; font-weight: 600; font-size: 30px; color: var(--ink); text-align: center; padding: 0 16px; }
+.np-title { word-break: break-word; }

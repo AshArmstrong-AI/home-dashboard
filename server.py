@@ -133,6 +133,30 @@ def sensor(states, pattern):
 
 BIN_COLOURS = [('food', '#B07A4F'), ('garden', '#4FD18B'), ('recycl', '#5AA9FF'), ('glass', '#4FD1C5'), ('rubbish', '#9AA4B2'), ('refuse', '#9AA4B2'), ('general', '#9AA4B2')]
 # Bins that are not tracked (food waste goes out every week anyway; no garden bin).
+# Android/Google TV only reports the app's package name: show the app's real name.
+APP_NAMES = {
+    'com.amazon.amazonvideo.livingroom': 'Prime Video', 'com.netflix.ninja': 'Netflix', 'com.disney.disneyplus': 'Disney+',
+    'com.google.android.youtube.tv': 'YouTube', 'com.google.android.youtube.tvkids': 'YouTube Kids', 'bbc.iplayer.android': 'BBC iPlayer',
+    'air.ITVMobilePlayer': 'ITVX', 'com.itv.hub': 'ITVX', 'com.channel4.ondemand': 'Channel 4', 'com.spotify.tv.android': 'Spotify',
+    'com.plexapp.android': 'Plex', 'com.apple.atve.androidtv.appletv': 'Apple TV', 'com.nowtv.nowtv': 'NOW', 'com.bskyb.nowtv': 'NOW',
+    'uk.co.uktv.dave': 'U', 'com.google.android.apps.youtube.music': 'YouTube Music', 'com.amazon.avod.thirdpartyclient': 'Prime Video',
+    'com.tcl.tv': 'TV', 'com.tcl.tvinput': 'Live TV', 'com.google.android.tv': 'Live TV',
+}
+LAUNCHERS = ('launcher', 'tvlauncher', 'launcherx', 'settings', 'screensaver', 'backdrop')
+
+def app_label(x):
+    x = (x or '').strip()
+    if not x or '.' not in x or ' ' in x:
+        return x
+    if x in APP_NAMES:
+        return APP_NAMES[x]
+    if any(k in x.lower() for k in LAUNCHERS):
+        return 'Home screen'
+    parts = [p for p in x.split('.') if p.lower() not in ('com', 'android', 'tv', 'app', 'uk', 'co', 'livingroom', 'ninja', 'mobile', 'player')]
+    return (parts[-1] if parts else x.split('.')[-1]).replace('_', ' ').title()
+
+# Scenes not shown on the dashboard (Harry's room has no nightlight).
+SKIP_SCENES = re.compile(os.environ.get('HOMEDASH_SKIP_SCENES', 'nightlight'), re.I)
 SKIP_BINS = re.compile(os.environ.get('HOMEDASH_SKIP_BINS', 'food|garden'), re.I)
 CAL_COLOURS = ['#5AA9FF', '#FF9F5A', '#4FD18B', '#C792EA', '#F5B841', '#FF8A9A']
 
@@ -168,7 +192,7 @@ def build():
             continue
         r['lights'].append(item)
     for e, s in S.items():
-        if e.startswith('scene.') and A.get(e) in rooms:
+        if e.startswith('scene.') and A.get(e) in rooms and not SKIP_SCENES.search(e + ' ' + s['attributes'].get('friendly_name', '')):
             rooms[A[e]]['scenes'].append({'entity': e, 'name': tidy_name(s['attributes'].get('friendly_name', e)).replace(A[e], '').strip() or 'Scene'})
     for r in rooms.values():
         r['name'] = r['name']
@@ -192,11 +216,15 @@ def build():
         if not e.startswith('media_player.'):
             continue
         a = s['attributes']
+        app = app_label(a.get('app_name') or a.get('app_id') or '')
+        title = a.get('media_title') or ''
+        if title and '.' in title and ' ' not in title:
+            title = app_label(title)
         media.append({'entity': e, 'name': a.get('friendly_name', e), 'state': s['state'], 'area': A.get(e, ''),
-                      'title': a.get('media_title') or a.get('app_name') or a.get('source') or '', 'artist': a.get('media_artist') or a.get('media_series_title') or '',
+                      'title': title, 'artist': a.get('media_artist') or a.get('media_series_title') or '',
                       'volume': round((a.get('volume_level') or 0) * 100) if a.get('volume_level') is not None else None,
                       'muted': bool(a.get('is_volume_muted')), 'source': a.get('source'), 'sources': (a.get('source_list') or [])[:30],
-                      'picture': a.get('entity_picture') or '', 'app': a.get('app_name') or '', 'album': a.get('media_album_name') or '',
+                      'picture': a.get('entity_picture') or '', 'app': app, 'album': a.get('media_album_name') or '',
                       'kind': a.get('media_content_type') or '', 'duration': a.get('media_duration'), 'position': a.get('media_position'),
                       'position_at': a.get('media_position_updated_at'), 'features': a.get('supported_features') or 0})
 

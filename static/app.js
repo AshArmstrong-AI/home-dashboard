@@ -48,7 +48,9 @@
     return p;
   }
   var OLD_PAGES = { tariff: 'energy', solar: 'energy', battery: 'energy', bins: 'calendar' };
-  function mediaVal() { var n = V.media.filter(function (x) { return x.state === 'playing'; }).length; return n ? n + ' playing' : ''; }
+  function inApp(x) { return x.state === 'on' && x.app && x.app !== 'Home screen'; }
+  function active(x) { return x.state === 'playing' || inApp(x); }
+  function mediaVal() { var n = V.media.filter(active).length; return n ? n + ' on now' : ''; }
   function todayCount() { var t = new Date().toISOString().slice(0, 10); return V.agenda.filter(function (e) { return e.start.slice(0, 10) === localISO() && e.cal !== 'Bins'; }).length; }
   function localISO() { var d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
   function drawNav() {
@@ -77,7 +79,7 @@
       '<rect x="98" y="168" width="30" height="62" rx="3" fill="#0D1218"/></svg>';
   }
   /* The house picture from the design, with live energy flows drawn over it. */
-  var SCENE_BG = { night: '#080B10', midday: '#1A222C', peak: '#110F15' };
+  var SCENE_BG = { night: '#080B10', midday: 'linear-gradient(180deg,#76A0C4,#5C7A96)', peak: '#110F15' };
   var FLOWS = {
     sh: ['M309.0 269.6 Q420.8 184.4 532.7 234.4', '#F5B841'], sb: ['M309.0 269.6 Q480.9 219.6 652.9 318.1', '#F5B841'],
     sg: ['M309.0 269.6 Q247.2 219.6 185.4 313.4', '#F5B841'], bh: ['M652.9 318.1 Q592.8 184.4 532.7 234.4', '#4FD18B'],
@@ -200,7 +202,7 @@
   var mediaSel = null;
   function isOn(m) { return m.state !== 'off' && m.state !== 'unavailable' && m.state !== 'standby' && m.state !== 'unknown'; }
   function nowPlaying() {
-    return V.media.find(function (m) { return m.state === 'playing'; }) || V.media.find(function (m) { return m.state === 'paused'; }) || null;
+    return V.media.find(function (m) { return m.state === 'playing'; }) || V.media.find(inApp) || V.media.find(function (m) { return m.state === 'paused'; }) || null;
   }
   function artStyle(m) { return m.picture ? ' style="background-image:url(\'/media' + esc(m.picture) + '\')"' : ''; }
   function mmss(sec) { sec = Math.max(0, Math.round(sec || 0)); var h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s2 = sec % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s2).padStart(2, '0'); }
@@ -215,11 +217,11 @@
     var srcs = (m.sources || []).slice(0, 14);
     var html = header('Media', mediaVal() || 'Nothing playing') + notConnected() +
       '<section class="card np"' + (m.picture ? ' style="--art:url(\'/media' + esc(m.picture) + '\')"' : '') + '><div class="np-bg"></div><div class="np-in">' +
-      '<div class="art big"' + artStyle(m) + '>' + (m.picture ? '' : ic(m.kind === 'music' ? 'music' : 'media', 64)) + '</div>' +
+      '<div class="art big' + (!m.picture && m.app && m.app !== 'Home screen' ? ' app' : '') + '"' + artStyle(m) + '>' + (m.picture ? '' : (m.app && m.app !== 'Home screen' ? '<span class="app-name">' + esc(m.app) + '</span>' : ic(m.kind === 'music' ? 'music' : 'media', 64))) + '</div>' +
       '<div class="np-main"><div class="np-dev"><span class="small">' + esc(m.name) + (m.area ? ' · ' + esc(m.area) : '') + '</span>' +
       '<button class="ib' + (on ? ' on' : '') + '" data-act="m_toggle" data-e="' + m.entity + '" aria-label="Power">' + ic('power') + '</button></div>' +
-      '<div class="np-title">' + esc(on ? (m.title || m.app || (m.state === 'idle' ? 'Ready' : m.state)) : 'Off') + '</div>' +
-      '<div class="np-sub">' + esc([m.artist, m.album].filter(Boolean).join(' · ') || (on && m.app && m.app !== m.title ? m.app : '')) + '</div>' +
+      '<div class="np-title">' + esc(on ? (m.title || m.app || (m.state === 'idle' ? 'Ready' : 'On')) : 'Off') + '</div>' +
+      '<div class="np-sub">' + esc([m.artist, m.album].filter(Boolean).join(' · ') || (on && m.app && m.app !== m.title ? m.app : on && !m.title && m.app && m.app !== 'Home screen' ? 'Watching on ' + m.name : '')) + '</div>' +
       (pct != null ? '<div class="prog"><i style="width:' + pct + '%"></i></div><div class="prog-t"><span>' + mmss(pos) + '</span><span>' + mmss(m.duration) + '</span></div>' : '') +
       (on ? '<div class="np-ctrls"><button class="ib lg" data-act="m_previous" data-e="' + m.entity + '" aria-label="Previous">' + ic('prev', 24) + '</button>' +
         '<button class="ib xl" data-act="m_play_pause" data-e="' + m.entity + '" aria-label="Play or pause">' + ic(playing ? 'pause' : 'play', 30) + '</button>' +
@@ -235,7 +237,7 @@
     if (others.length) html += '<h2 class="lbl" style="margin:4px 2px 0">Other devices</h2><div class="devs">' + others.map(function (x) {
       var xon = isOn(x);
       return '<div class="card dev' + (x.state === 'playing' ? ' playing' : '') + '" data-sel="' + x.entity + '" role="button" tabindex="0"><span class="art sm"' + artStyle(x) + '>' + (x.picture ? '' : ic('media', 20)) + '</span>' +
-        '<span class="mt"><b>' + esc(x.name) + '</b><span class="small">' + esc(xon ? (x.title || x.app || x.state) : 'Off') + '</span></span>' +
+        '<span class="mt"><b>' + esc(x.name) + '</b><span class="small">' + esc(xon ? (x.title || x.app || (x.state === 'on' ? 'On' : x.state)) : 'Off') + '</span></span>' +
         (xon && (x.state === 'playing' || x.state === 'paused') ? '<button class="ib" data-act="m_play_pause" data-e="' + x.entity + '" aria-label="Play or pause">' + ic(x.state === 'playing' ? 'pause' : 'play') + '</button>' : '') +
         '<button class="ib' + (xon ? ' on' : '') + '" data-act="m_toggle" data-e="' + x.entity + '" aria-label="Power">' + ic('power') + '</button></div>';
     }).join('') + '</div>';
