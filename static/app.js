@@ -90,8 +90,14 @@
     if (have.indexOf(want) >= 0) return want;
     return have.length ? have[0] : null;
   }
+  function livePower() {
+    if (V.power) return V.power;
+    var d = V.elec && V.elec.current_demand && V.elec.current_demand.value;
+    if (d == null) return null;
+    return { solar: null, battery: null, home: d / 1000, grid: d / 1000, meterOnly: true };
+  }
   function houseScene(mode) {
-    var P = V.power, act = [];
+    var P = livePower(), act = [];
     if (P) {
       var so = P.solar || 0, bt = P.battery || 0, gr = P.grid || 0, on = 0.05;
       if (so > on) act.push('sh');
@@ -102,7 +108,7 @@
       if (gr > on) act.push('gh');
       if (gr > on && bt > on && so <= on) act.push('gb');
     }
-    var k = function (v) { return v == null ? '–' : Math.abs(v).toFixed(1); };
+    var k = function (v) { return v == null ? '–' : Math.abs(v).toFixed(1) + ' kW'; };
     var svg = '<svg class="scene-art" viewBox="0 0 1080 542" role="img" aria-label="The house">' +
       '<image href="/house/' + mode + '.jpg" x="0" y="0" width="1080" height="542"/>';
     if (P) {
@@ -114,11 +120,11 @@
         '<polyline points="783,252 960,252 960,420"/><polyline points="222,246 120,246 120,420"/></g>' +
         '<circle cx="371" cy="194" r="9" fill="#F5B841"/><circle cx="639" cy="151" r="9" fill="#E6EAF0"/><circle cx="783" cy="252" r="9" fill="#4FD18B"/><circle cx="222" cy="246" r="9" fill="#5AA9FF"/>' +
         '<g class="scene-lbl">' +
-        '<text x="40" y="66" class="v">' + k(P.solar) + ' kW</text><text x="40" y="90" fill="#F5B841">SOLAR</text>' +
-        '<text x="600" y="66" class="v">' + k(P.home) + ' kW</text><text x="600" y="90" fill="#E6EAF0">HOME</text>' +
-        '<text x="1040" y="468" class="v" text-anchor="end">' + k(P.battery) + ' kW' + (V.battery && V.battery.soc.value != null ? ' · ' + Math.round(V.battery.soc.value) + '%' : '') + '</text>' +
+        '<text x="40" y="66" class="v">' + k(P.solar) + '</text><text x="40" y="90" fill="#F5B841">SOLAR</text>' +
+        '<text x="600" y="66" class="v">' + k(P.home) + '</text><text x="600" y="90" fill="#E6EAF0">HOME</text>' +
+        '<text x="1040" y="468" class="v" text-anchor="end">' + k(P.battery) + (V.battery && V.battery.soc.value != null ? ' · ' + Math.round(V.battery.soc.value) + '%' : '') + '</text>' +
         '<text x="1040" y="492" fill="#4FD18B" text-anchor="end">BATTERY · ' + ((P.battery || 0) > 0.05 ? 'CHARGING' : (P.battery || 0) < -0.05 ? 'DISCHARGING' : 'IDLE') + '</text>' +
-        '<text x="40" y="468" class="v">' + k(P.grid) + ' kW</text><text x="40" y="492" fill="#5AA9FF">GRID · ' + ((P.grid || 0) > 0.05 ? 'IMPORTING' : (P.grid || 0) < -0.05 ? 'EXPORTING' : 'IDLE') + '</text>' +
+        '<text x="40" y="468" class="v">' + k(P.grid) + '</text><text x="40" y="492" fill="#5AA9FF">GRID · ' + ((P.grid || 0) > 0.05 ? 'IMPORTING' : (P.grid || 0) < -0.05 ? 'EXPORTING' : 'IDLE') + '</text>' +
         '</g>';
     }
     return svg + '</svg>';
@@ -134,12 +140,10 @@
       V.solar.tomorrow != null ? ['solar', f1(V.solar.tomorrow) + ' kWh sun tomorrow', 'var(--solar)'] : null
     ].filter(Boolean);
     var html = header('Home', dateText(true)) + notConnected() +
-      (mode ? '<section class="hero hero-house" style="background:' + SCENE_BG[mode] + '">' : '<section class="hero" style="background:' + skyFor(h) + '">' + houseSvg(V.lights_on > 0)) +
-      (mode ? '<div class="hh-top">' : '') +
+      '<section class="hero" style="background:' + (mode ? SCENE_BG[mode] : skyFor(h)) + '">' +
+      (mode ? '<img class="house-pic" src="/house/' + mode + '.jpg" alt="" data-go="energy">' : houseSvg(V.lights_on > 0)) +
       '<div><h2>' + greet + '</h2><div class="line">' + esc(summaryLine()) + '</div></div>' +
-      '<div class="chips">' + chips.map(function (c) { return '<button class="chip" data-go="' + c[0] + '"><i style="background:' + c[2] + '"></i>' + c[1] + '</button>'; }).join('') + '</div>' +
-      (mode ? '</div>' : '') +
-      (mode ? houseScene(mode) + (V.power ? '' : '<div class="scene-note">Live solar and battery figures appear here after the install on 12 January.</div>') : '') + '</section>' +
+      '<div class="chips">' + chips.map(function (c) { return '<button class="chip" data-go="' + c[0] + '"><i style="background:' + c[2] + '"></i>' + c[1] + '</button>'; }).join('') + '</div></section>' +
       '<div class="grid g4">' +
       tile('lights', 'Lights', V.lights_on ? V.lights_on + ' on' : 'All off', V.lights_on ? 'var(--solar)' : 'var(--ink)', V.rooms.filter(function (r) { return r.any_on; }).map(function (r) { return r.name; }).join(', ') || 'Tap to control') +
       tile('bins', 'Next bins', b ? binWhen(b) : '–', b && b.days <= 1 ? 'var(--solar)' : 'var(--ink)', b ? esc(V.bins.filter(function (x) { return x.date === b.date; }).map(function (x) { return x.name; }).join(' + ')) : 'No dates yet') +
@@ -241,18 +245,41 @@
   }
 
   function pgEnergy() {
-    var e = V.elec, g = V.gas;
-    var html = header('Energy', 'Today so far') + notConnected() +
-      '<div class="grid g4">' + stat('Electricity cost', pounds(e.current_accumulative_cost), 'var(--grid)', 'Yesterday ' + pounds(e.previous_accumulative_cost)) +
+    var e = V.elec, g = V.gas, h = new Date().getHours(), mode = sceneMode(h), P = livePower();
+    var main = !P ? null : P.meterOnly ? 'Grid' : (P.solar || 0) > 0.05 ? 'Solar' : (P.battery || 0) < -0.05 ? 'Battery' : 'Grid';
+    var mainCol = { Grid: 'var(--grid)', Solar: 'var(--solar)', Battery: 'var(--batt)' }[main] || 'var(--ink)';
+    var rate = e.current_rate, cheap = rate && rate.value != null && rate.value < 0.15;
+    var spare = P && !P.meterOnly ? (P.solar || 0) - (P.home || 0) : 0;
+    var tip = spare > 1.5 ? ['Good time for big loads', 'Spare solar now: run the dishwasher or washing.']
+      : cheap ? ['Cheap electricity now', 'Good time for the dishwasher or washing.'] : null;
+    var dots = [
+      V.ok ? ['Home Assistant OK', 'var(--batt)'] : ['Not connected', 'var(--bad)'],
+      rate && rate.value != null ? [pence(rate) + '/kWh now', 'var(--grid)'] : null,
+      V.battery && V.battery.soc.value != null ? ['Battery ' + Math.round(V.battery.soc.value) + '%', 'var(--batt)'] : null
+    ].filter(Boolean);
+    var html = header('Energy', '') + notConnected() +
+      (mode ? '<section class="card house-full" style="background:' + SCENE_BG[mode] + '">' +
+        '<div class="hf-top"><h2>Home</h2><div class="hf-dots">' + dots.map(function (d) { return '<span><i style="background:' + d[1] + '"></i>' + d[0] + '</span>'; }).join('') + '</div></div>' +
+        houseScene(mode) +
+        (tip ? '<div class="hf-tip"><b>' + tip[0] + '</b><span>' + tip[1] + '</span></div>' : '') +
+        (V.power ? '' : '<div class="hf-note">Solar and battery figures appear after the install on 12 January.</div>') +
+        '</section>' : '') +
+      '<div class="grid g4">' +
+      stat('House running on', main || '–', mainCol, P ? k1(P.home) + ' kW being used now' : '') +
+      stat('Battery', V.battery && V.battery.soc.value != null ? Math.round(V.battery.soc.value) + '%' : '–', 'var(--batt)', V.battery ? '' : 'From 12 January') +
+      stat('Electricity now', pence(rate), 'var(--grid)', e.next_rate ? 'Next ' + pence(e.next_rate) : '') +
+      stat('Solar today', V.solar.today != null ? f1(V.solar.today) + '<span class="unit"> kWh</span>' : '–', 'var(--solar)', V.solar.tomorrow != null ? 'Forecast · tomorrow ' + f1(V.solar.tomorrow) + ' kWh' : 'Forecast') +
+      '</div>' +
+      '<div class="grid g4">' + stat('Electricity cost today', pounds(e.current_accumulative_cost), 'var(--grid)', 'Yesterday ' + pounds(e.previous_accumulative_cost)) +
       stat('Electricity used', kwh(e.current_accumulative_consumption) + '<span class="unit"> kWh</span>', 'var(--ink)', 'Yesterday ' + kwh(e.previous_accumulative_consumption) + ' kWh') +
-      stat('Gas cost', pounds(g.current_accumulative_cost), 'var(--warm)', 'Yesterday ' + pounds(g.previous_accumulative_cost)) +
+      stat('Gas cost today', pounds(g.current_accumulative_cost), 'var(--warm)', 'Yesterday ' + pounds(g.previous_accumulative_cost)) +
       stat('Gas used', kwh(g.current_accumulative_consumption_kwh) + '<span class="unit"> kWh</span>', 'var(--ink)', 'Yesterday ' + kwh(g.previous_accumulative_consumption_kwh) + ' kWh') + '</div>' +
-      '<div class="grid g3">' + stat('Using now', e.current_demand && e.current_demand.value != null ? Math.round(e.current_demand.value) + '<span class="unit"> W</span>' : '–', 'var(--ink)', 'From the smart meter') +
+      '<div class="grid g2">' +
       stat('Standing charges', pounds({ value: ((e.current_standing_charge || {}).value || 0) + ((g.current_standing_charge || {}).value || 0) }), 'var(--ink)', 'Per day, electricity + gas') +
-      stat('Octoplus', V.points && V.points.value != null ? Math.round(V.points.value) + '<span class="unit"> pts</span>' : '–', 'var(--batt)', '') + '</div>' +
-      (V.solar.today != null ? '<div class="note">Solar and battery figures appear here once the panels are installed on 12 January.</div>' : '');
+      stat('Octoplus', V.points && V.points.value != null ? Math.round(V.points.value) + '<span class="unit"> pts</span>' : '–', 'var(--batt)', '') + '</div>';
     return html;
   }
+  function k1(v) { return v == null ? '–' : (Math.round(Math.abs(v) * 10) / 10).toFixed(1); }
   function stat(label, value, colour, sub) { return '<section class="card"><h2 class="lbl">' + label + '</h2><div class="num big" style="color:' + colour + '">' + value + '</div><div class="small">' + (sub || '') + '</div></section>'; }
 
   function pgTariff() {

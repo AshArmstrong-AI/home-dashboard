@@ -162,8 +162,10 @@ def build():
         item = {'entity': e, 'name': a.get('friendly_name', e), 'on': s['state'] == 'on', 'unavailable': s['state'] == 'unavailable',
                 'dim': any(m not in ('onoff',) for m in modes), 'brightness': round((a.get('brightness') or 0) / 2.55)}
         if isinstance(a.get('entity_id'), list) and a.get('entity_id') or a.get('is_hue_group'):
+            # A group is a switch for other lights, not a light itself: never count it.
             if not r['group']:
-                r['group'] = item; continue
+                r['group'] = item
+            continue
         r['lights'].append(item)
     for e, s in S.items():
         if e.startswith('scene.') and A.get(e) in rooms:
@@ -178,10 +180,11 @@ def build():
         all_l = r['lights'] + ([r['group']] if r['group'] else [])
         r['on'] = sum(1 for l in r['lights'] if l['on']) or (1 if r['group'] and r['group']['on'] else 0)
         r['count'] = len(r['lights']) or 1
-        r['any_on'] = any(l['on'] for l in all_l)
+        r['any_on'] = r['on'] > 0
         r['entities'] = [l['entity'] for l in all_l]
     room_list = sorted(rooms.values(), key=lambda r: (r['name'] == 'Other', r['name']))
-    lights_on = sum(1 for s in lights if s['state'] == 'on' and s['entity_id'] not in [r['group']['entity'] for r in rooms.values() if r['group']])
+    # Same numbers everywhere: the count is the sum of what each room shows.
+    lights_on = sum(r['on'] for r in room_list)
 
     # Media players
     media = []
