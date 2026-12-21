@@ -228,8 +228,7 @@
   function artStyle(m) { return m.picture ? ' style="background-image:url(\'/media' + esc(m.picture) + '\')"' : ''; }
   function mmss(sec) { sec = Math.max(0, Math.round(sec || 0)); var h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s2 = sec % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s2).padStart(2, '0'); }
   var APPS_WATCH = [['com.netflix.ninja', 'Netflix', '#B1060F'], ['com.amazon.amazonvideo.livingroom', 'Prime Video', '#1A98FF'], ['com.disney.disneyplus', 'Disney+', '#113CCF'],
-    ['bbc.iplayer.android', 'BBC iPlayer', '#E5006B'], ['air.ITVMobilePlayer', 'ITVX', '#0B1F3A'], ['com.google.android.youtube.tv', 'YouTube', '#E62117'],
-    ['com.google.android.youtube.tvkids', 'YouTube Kids', '#F5B841'], ['com.channel4.ondemand', 'Channel 4', '#3C3C3C']];
+    ['com.google.android.youtube.tv', 'YouTube', '#E62117']];
   var APPS_LISTEN = [['com.spotify.tv.android', 'Spotify', '#1DB954'], ['com.google.android.apps.youtube.music', 'YouTube Music', '#C4302B']];
   function appTiles(tv, apps) {
     return '<div class="apps">' + apps.map(function (a) {
@@ -266,29 +265,61 @@
         : '<button class="btn pri" data-act="m_toggle" data-e="' + m.entity + '" style="align-self:flex-start;margin-top:8px">Turn on</button>') +
       '</div></div></section>';
   }
+  function ago(iso) {
+    if (!iso) return '';
+    var d = Math.round((Date.now() - new Date(iso).getTime()) / 864e5);
+    return d <= 0 ? 'today' : d === 1 ? 'yesterday' : d + ' days ago';
+  }
+  function ctrlRow(m, big) {
+    var playing = m.state === 'playing';
+    return '<div class="mc-ctrls"><button class="ib' + (big ? ' lg' : '') + '" data-act="m_previous" data-e="' + m.entity + '" aria-label="Previous">' + ic('prev', 22) + '</button>' +
+      '<button class="ib xl" data-act="m_play_pause" data-e="' + m.entity + '" aria-label="Play or pause">' + ic(playing ? 'pause' : 'play', 26) + '</button>' +
+      '<button class="ib' + (big ? ' lg' : '') + '" data-act="m_next" data-e="' + m.entity + '" aria-label="Next">' + ic('next', 22) + '</button>' +
+      (m.volume != null ? '<button class="ib' + (m.muted ? ' on' : '') + '" data-act="m_mute" data-v="' + (m.muted ? 0 : 1) + '" data-e="' + m.entity + '" aria-label="Mute">' + ic('mute') + '</button>' +
+        '<input type="range" class="blue" min="0" max="100" value="' + m.volume + '" style="--p:' + m.volume + '%" data-act="volume" data-e="' + m.entity + '" aria-label="Volume"><span class="num vol">' + m.volume + '</span>'
+        : '<button class="ib" data-act="m_volume_down" data-e="' + m.entity + '" aria-label="Volume down">' + ic('voldn') + '</button><button class="ib" data-act="m_volume_up" data-e="' + m.entity + '" aria-label="Volume up">' + ic('volup') + '</button>') + '</div>';
+  }
+  function playerCard(m, kind, opts) {
+    var on = isOn(m), appTile = !m.picture && m.app && m.app !== 'Home screen';
+    var colour = (APPS_WATCH.concat(APPS_LISTEN).find(function (a) { return a[1] === m.app; }) || [])[2];
+    return '<div class="mcard"' + (m.picture ? ' style="--art:url(\'/media' + esc(m.picture) + '\')"' : '') + '><div class="np-bg"></div>' +
+      '<div class="art mc-art' + (appTile ? ' app' : '') + '"' + (m.picture ? artStyle(m) : colour ? ' style="background:linear-gradient(150deg,rgba(0,0,0,.1),rgba(0,0,0,.55)),' + colour + '"' : '') + '>' +
+      (m.picture ? '' : appTile ? '<span class="app-name">' + esc(m.app) + '</span>' : ic(kind === 'music' ? 'music' : 'media', 44)) + '</div>' +
+      '<div class="mc-main"><div class="np-dev"><span class="small">' + esc(opts.label || m.name) + '</span>' +
+      '<button class="ib' + (on ? ' on' : '') + '" data-act="m_toggle" data-e="' + m.entity + '" aria-label="Power">' + ic('power') + '</button></div>' +
+      '<div class="mc-title">' + esc(on ? (opts.title || m.title || m.app || 'On') : 'Off') + '</div>' +
+      '<div class="np-sub">' + esc(on ? ([m.artist, m.album].filter(Boolean).join(' · ') || (m.title && m.app && m.app !== m.title ? m.app : '')) : '') + '</div>' +
+      (on ? ctrlRow(m) : '<button class="btn pri" data-act="m_toggle" data-e="' + m.entity + '" style="align-self:flex-start">Turn on</button>') + '</div></div>';
+  }
   function pgMedia() {
-    if (!V.media.length) return header('Media', '') + notConnected() + '<div class="empty">No TVs, speakers or consoles found yet.</div>';
-    var m = V.media.find(function (x) { return x.entity === mediaSel; }) || nowPlaying() || V.media.find(isOn) || V.media[0];
-    mediaSel = m.entity;
     var by = function (c) { return V.media.filter(function (x) { return x.cat === c; }); };
     var tvs = by('video'), music = by('music'), games = by('game');
-    var tv = tvs.find(function (x) { return x.remote; }) || null;
-    var html = header('Media', mediaVal() || 'Nothing on') + notConnected() + featured(m);
-    // Watch
-    html += '<div class="msec"><h2>' + ic('media', 20) + 'Watch</h2>' + (tv ? (isOn(tv) ? appTiles(tv, APPS_WATCH) : '<button class="btn pri" data-act="m_toggle" data-e="' + tv.entity + '">Turn on ' + esc(tv.name) + '</button>') : '') +
-      (tvs.length > 1 || (tvs.length && tvs[0] !== m) ? '<div class="devs">' + tvs.filter(function (x) { return x !== m; }).map(devCard).join('') + '</div>' : '') + '</div>';
-    // Listen
-    html += '<div class="msec"><h2>' + ic('music', 20) + 'Listen</h2>' +
-      (music.length ? '<div class="devs">' + music.filter(function (x) { return x !== m; }).map(devCard).join('') + '</div>' : '') +
-      (tv && isOn(tv) ? '<div class="small" style="margin:2px 2px 8px">On the TV</div>' + appTiles(tv, APPS_LISTEN) : '') +
-      (!music.length ? '<div class="small">The Echo speakers aren\u2019t connected to Home Assistant, so they can\u2019t show here.</div>' : '') + '</div>';
-    // Play
-    if (games.length) html += '<div class="msec"><h2>' + ic('game', 20) + 'Play</h2><div class="games">' + games.map(function (g) {
-      var gon = isOn(g);
-      return '<div class="card game' + (gon ? ' on' : '') + '" data-sel="' + g.entity + '" role="button" tabindex="0"><div class="gart"' + artStyle(g) + '>' + (g.picture ? '' : ic('game', 40)) + '</div>' +
-        '<div class="mt"><b>' + esc(g.name) + '</b><span class="small">' + esc(gon ? (g.title || 'On') : 'Off') + '</span></div>' +
-        '<button class="ib' + (gon ? ' on' : '') + '" data-act="m_toggle" data-e="' + g.entity + '" aria-label="Power">' + ic('power') + '</button></div>';
-    }).join('') + '</div></div>';
+    var tv = tvs.find(function (x) { return x.remote; }) || tvs[0] || null;
+    var html = header('Media', mediaVal() || 'Nothing on') + notConnected();
+    if (!V.media.length) return html + '<div class="empty">No TVs, speakers or consoles found yet.</div>';
+    // Watch: the TV, with the four apps underneath
+    if (tv) html += '<section class="card msec"><h2>' + ic('media', 20) + 'Watch</h2>' + playerCard(tv, 'video', {}) +
+      '<div class="apps four">' + APPS_WATCH.map(function (a) {
+        var cur = isOn(tv) && tv.app === a[1];
+        return '<button class="appt' + (cur ? ' cur' : '') + '" style="--c:' + a[2] + '" data-act="' + (isOn(tv) ? 'm_launch' : 'm_toggle') + '" data-e="' + tv.entity + '" data-app="' + a[0] + '"><span>' + esc(a[1]) + '</span>' + (cur ? '<i class="small">On now</i>' : '') + '</button>';
+      }).join('') + '</div></section>';
+    // Listen: Spotify (or YouTube Music) playing on the TV, or any speaker Home Assistant knows
+    var musicOnTv = tv && isOn(tv) && (tv.app === 'Spotify' || tv.app === 'YouTube Music');
+    var speaker = music.find(active) || music.find(isOn) || music[0];
+    html += '<section class="card msec"><h2>' + ic('music', 20) + 'Listen</h2>';
+    if (musicOnTv) html += playerCard(tv, 'music', { label: tv.app + ' on ' + tv.name, title: tv.title || tv.app });
+    else if (speaker) html += playerCard(speaker, 'music', {});
+    else html += '<div class="mcard empty-m"><div class="art mc-art" style="background:linear-gradient(150deg,rgba(0,0,0,.1),rgba(0,0,0,.55)),#1DB954">' + ic('music', 44) + '</div>' +
+      '<div class="mc-main"><div class="mc-title">Nothing playing</div><div class="np-sub">Put Spotify on the TV, then pick music from your phone.</div>' +
+      (tv ? '<button class="btn pri" data-act="' + (isOn(tv) ? 'm_launch' : 'm_toggle') + '" data-e="' + tv.entity + '" data-app="com.spotify.tv.android" style="align-self:flex-start">Open Spotify on the TV</button>' : '') + '</div></div>';
+    html += '</section>';
+    // Play: the console, with the game now or the last one played
+    if (games.length) html += '<section class="card msec"><h2>' + ic('game', 20) + 'Play</h2>' + games.map(function (g) {
+      var gon = isOn(g), now = gon && g.title, pic = now && g.picture ? '/media' + g.picture : g.last_picture;
+      return '<div class="mcard game"><div class="art mc-art gart"' + (pic ? ' style="background-image:url(\'' + esc(pic) + '\')"' : '') + '>' + (pic ? '' : ic('game', 40)) + '</div>' +
+        '<div class="mc-main"><div class="np-dev"><span class="small">' + esc(g.name) + ' · ' + (gon ? 'on' : 'off') + '</span><button class="ib' + (gon ? ' on' : '') + '" data-act="m_toggle" data-e="' + g.entity + '" aria-label="Power">' + ic('power') + '</button></div>' +
+        '<div class="mc-title">' + esc(now ? g.title : g.last_title || 'No games yet') + '</div><div class="np-sub">' + (now ? 'Playing now' : g.last_title ? 'Last played ' + ago(g.last_when) : 'The last game played will show here') + '</div></div></div>';
+    }).join('') + '</section>';
     return html;
   }
 

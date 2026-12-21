@@ -364,3 +364,20 @@ select { background: var(--card2); color: var(--ink); border: 1px solid var(--li
 .floor-h h2 { margin: 0; font-size: 18px; font-weight: 600; }
 .floor-h .small { flex: 1; }
 .floor-h .btn { min-height: 38px; }
+
+/* Media: three compact sections that fit one screen */
+.msec { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; }
+.msec h2 { margin: 0; font-size: 16px; }
+.mcard { position: relative; overflow: hidden; display: grid; grid-template-columns: 132px minmax(0, 1fr); gap: 16px; align-items: center; }
+.mcard .np-bg { inset: -60px; }
+.mc-art { width: 132px; height: 132px; border-radius: 14px; position: relative; }
+.mc-art .app-name { font-size: 20px; }
+.mc-main { position: relative; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.mc-title { font-family: 'Space Grotesk', sans-serif; font-weight: 600; font-size: 22px; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mc-ctrls { display: grid; grid-template-columns: auto auto auto auto 1fr 30px; gap: 8px; align-items: center; margin-top: 6px; }
+.mc-ctrls .ib.xl { width: 56px; height: 56px; }
+.mc-ctrls .vol { font-size: 14px; text-align: right; }
+.apps.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.apps.four .appt { height: 58px; }
+.game .gart { background-size: cover; background-position: center; }
+@media (max-width: 600px) { .mcard { grid-template-columns: 96px minmax(0, 1fr); } .mc-art { width: 96px; height: 96px; } .apps.four { grid-template-columns: repeat(2, minmax(0, 1fr)); } .mc-ctrls { grid-template-columns: auto auto auto 1fr; } .mc-ctrls .ib:not(.xl):nth-child(4), .mc-ctrls .vol { display: none; } }

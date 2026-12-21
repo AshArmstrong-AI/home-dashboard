@@ -181,6 +181,8 @@ def app_label(x):
     parts = [p for p in x.split('.') if p.lower() not in ('com', 'android', 'tv', 'app', 'uk', 'co', 'livingroom', 'ninja', 'mobile', 'player')]
     return (parts[-1] if parts else x.split('.')[-1]).replace('_', ' ').title()
 
+# Calendars not shown on the dashboard.
+SKIP_CALS = re.compile(os.environ.get('HOMEDASH_SKIP_CALENDARS', 'kingswood'), re.I)
 # Scenes not shown on the dashboard (Harry's room has no nightlight).
 SKIP_SCENES = re.compile(os.environ.get('HOMEDASH_SKIP_SCENES', 'nightlight'), re.I)
 SKIP_BINS = re.compile(os.environ.get('HOMEDASH_SKIP_BINS', 'food|garden'), re.I)
@@ -190,6 +192,40 @@ def ev_date(v):
     if isinstance(v, dict):
         v = v.get('dateTime') or v.get('date')
     return str(v or '')
+
+LAST_FILE = os.path.join(DATA_DIR, 'last_games.json')
+try:
+    with open(LAST_FILE) as f:
+        LAST_GAMES = json.load(f)
+except (OSError, ValueError):
+    LAST_GAMES = {}
+
+def remember_game(m):
+    rec = {'title': m['title'], 'when': now().isoformat(timespec='minutes'), 't': time.time(), 'file': ''}
+    old = LAST_GAMES.get(m['entity'], {})
+    if old.get('title') == m['title']:
+        rec['file'] = old.get('file', '')
+    if m.get('picture') and not rec['file']:
+        try:
+            pic = m['picture']
+            url = pic if pic.startswith('http') else CFG['ha_url'].rstrip('/') + pic
+            req = urllib.request.Request(url, headers={} if pic.startswith('http') else {'Authorization': 'Bearer ' + CFG['token']})
+            with urllib.request.urlopen(req, timeout=8) as r:
+                data = r.read()
+            name = re.sub(r'[^a-z0-9]+', '_', m['entity'].lower()) + '.jpg'
+            os.makedirs(os.path.join(DATA_DIR, 'lastgame'), exist_ok=True)
+            with open(os.path.join(DATA_DIR, 'lastgame', name), 'wb') as f:
+                f.write(data)
+            rec['file'] = name + '?v=' + str(int(time.time()))
+        except Exception:
+            pass
+    LAST_GAMES[m['entity']] = rec
+    try:
+        with open(LAST_FILE + '.tmp', 'w') as f:
+            json.dump(LAST_GAMES, f)
+        os.replace(LAST_FILE + '.tmp', LAST_FILE)
+    except OSError:
+        pass
 
 def build():
     with LOCK:
@@ -285,6 +321,18 @@ def build():
         by_name[k] = ctl
     media = merged
 
+    # Consoles: remember the last game, so the card has something to show when it's off.
+    for m in media:
+        if m['cat'] != 'game':
+            continue
+        last = LAST_GAMES.get(m['entity'])
+        if m['state'] in ('playing', 'on', 'paused') and m['title'] and (not last or last.get('title') != m['title'] or time.time() - last.get('t', 0) > 300):
+            remember_game(m)
+            last = LAST_GAMES.get(m['entity'])
+        if last:
+            m['last_title'] = last.get('title'); m['last_when'] = last.get('when')
+            m['last_picture'] = '/lastgame/' + last['file'] if last.get('file') else ''
+
     # Bins: from the waste collection calendar, else its sensors.
     bins = []
     bincal = next((e for e in S if e.startswith('calendar.') and 'waste' in e), None)
@@ -313,6 +361,8 @@ def build():
         if not e.startswith('calendar.') or 'octopus' in e or e == bincal:
             continue
         name = tidy_name(S[e]['attributes'].get('friendly_name', e))
+        if SKIP_CALS.search(e + ' ' + name):
+            continue
         if name.lower().startswith('holidays in'):
             name = 'Bank holidays'
         cals.append({'entity': e, 'name': name, 'colour': CAL_COLOURS[i % len(CAL_COLOURS)]}); i += 1
@@ -521,6 +571,13 @@ class H(BaseHTTPRequestHandler):
             if CFG.get('token'):
                 return self.send(200, SETUP % (CFG['ha_url'], '<p style="color:#F5B841">A token is already saved. Saving a new one replaces it.</p>'), MIME['.html'])
             return self.send(200, SETUP % (CFG['ha_url'], ''), MIME['.html'])
+        m = re.match(r'^/lastgame/([a-z0-9_]+\.jpg)$', p)
+        if m:
+            path = os.path.join(DATA_DIR, 'lastgame', m.group(1))
+            if not os.path.isfile(path):
+                return self.send(404, {'error': 'no picture'})
+            with open(path, 'rb') as f:
+                return self.send(200, f.read(), 'image/jpeg', {'Cache-Control': 'max-age=86400'})
         m = re.match(r'^/static/wx/([a-z-]+)\.svg$', p)
         if m:
             path = os.path.join(STATIC, 'wx', m.group(1) + '.svg')
