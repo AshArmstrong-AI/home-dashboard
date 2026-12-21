@@ -79,7 +79,7 @@ def poll_loop():
             with LOCK:
                 STATE['states'] = states; STATE['ok'] = True; STATE['error'] = ''; STATE['updated'] = t
                 STATE['version'] += 1
-            if t - last_area > 600:
+            if t - last_area > 120:
                 try:
                     txt = ha('POST', '/api/template', {'template': AREA_TPL})
                 except urllib.error.HTTPError:
