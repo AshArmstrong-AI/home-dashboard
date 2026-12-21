@@ -186,8 +186,17 @@
   function pgLights() {
     var on = V.rooms.filter(function (r) { return r.any_on; }).length;
     var html = header('Lights', V.lights_on ? V.lights_on + ' on in ' + on + ' room' + (on > 1 ? 's' : '') : 'All off') + notConnected() +
-      '<div class="lbar"><span class="small">Tap a light to switch it · slide to dim the room</span><button class="btn pri" data-act="all_off">All lights off</button></div><div class="rooms">';
+      '<div class="lbar"><span class="small">Tap a light to switch it · slide to dim the room</span><button class="btn pri" data-act="all_off">All lights off</button></div>';
+    var curFloor = null, floors = V.rooms.some(function (r) { return r.floor; });
+    if (!floors) html += '<div class="rooms">';
     V.rooms.forEach(function (r) {
+      if (floors && r.floor !== curFloor) {
+        var fr = V.rooms.filter(function (x) { return x.floor === r.floor; }), fon = fr.filter(function (x) { return x.any_on; });
+        var fents = [].concat.apply([], fr.map(function (x) { return x.entities; }));
+        html += (curFloor !== null ? '</div>' : '') + '<div class="floor-h"><h2>' + esc(r.floor || 'Other') + '</h2><span class="small">' + (fon.length ? fon.length + ' room' + (fon.length > 1 ? 's' : '') + ' on' : 'All off') + '</span>' +
+          (fon.length ? '<button class="btn" data-act="room" data-on="0" data-ents="' + esc(fents.join(',')) + '">Turn ' + esc((r.floor || 'these').toLowerCase()) + ' off</button>' : '') + '</div><div class="rooms">';
+        curFloor = r.floor;
+      }
       var list = r.lights.length ? r.lights : (r.group ? [r.group] : []);
       var dimmable = list.filter(function (l) { return l.dim && !l.unavailable; });
       var lit = dimmable.filter(function (l) { return l.on; });

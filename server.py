@@ -55,11 +55,11 @@ def ha(method, path, body=None, timeout=10):
         ctype = r.headers.get('Content-Type', '')
     return json.loads(raw) if 'json' in ctype else raw.decode()
 
-STATE = {'states': {}, 'areas': {}, 'events': {}, 'weather': None, 'ok': False, 'error': 'not connected yet',
+STATE = {'states': {}, 'areas': {}, 'floors': {}, 'events': {}, 'weather': None, 'ok': False, 'error': 'not connected yet',
          'updated': 0, 'version': 0}
 
 AREA_TPL = ("{% for d in ['light','media_player','scene','switch'] %}{% for s in states[d] %}"
-            "{{ s.entity_id }}\t{{ area_name(s.entity_id) or '' }}\n{% endfor %}{% endfor %}")
+            "{% set a = area_id(s.entity_id) %}{{ s.entity_id }}\t{{ area_name(s.entity_id) or '' }}\t{{ (floor_name(a) if a else '') or '' }}\n{% endfor %}{% endfor %}")
 
 def poll_loop():
     last_area = last_cal = last_wx = 0
@@ -75,11 +75,14 @@ def poll_loop():
                 STATE['version'] += 1
             if t - last_area > 600:
                 txt = ha('POST', '/api/template', {'template': AREA_TPL})
-                areas = {}
+                areas, floors = {}, {}
                 for line in str(txt).splitlines():
-                    if '\t' in line:
-                        e, a = line.split('\t', 1); areas[e.strip()] = a.strip()
-                with LOCK: STATE['areas'] = areas
+                    parts = line.split('\t')
+                    if len(parts) >= 2:
+                        areas[parts[0].strip()] = parts[1].strip()
+                        if parts[1].strip() and len(parts) > 2 and parts[2].strip():
+                            floors[parts[1].strip()] = parts[2].strip()
+                with LOCK: STATE['areas'] = areas; STATE['floors'] = floors
                 last_area = t
             if t - last_cal > 300:
                 start = now().replace(hour=0, minute=0, second=0, microsecond=0)
@@ -169,7 +172,7 @@ def ev_date(v):
 
 def build():
     with LOCK:
-        S = dict(STATE['states']); A = dict(STATE['areas']); EV = dict(STATE['events']); WX = STATE['weather']
+        S = dict(STATE['states']); A = dict(STATE['areas']); FL = dict(STATE.get('floors', {})); EV = dict(STATE['events']); WX = STATE['weather']
         ok, err, upd = STATE['ok'], STATE['error'], STATE['updated']
     today = now().date()
 
@@ -208,7 +211,13 @@ def build():
         r['count'] = len(r['lights']) or 1
         r['any_on'] = r['on'] > 0
         r['entities'] = [l['entity'] for l in all_l]
-    room_list = sorted(rooms.values(), key=lambda r: (r['name'] == 'Other', r['name']))
+    # Floors come from Home Assistant (Settings > Areas: give each area a floor). Downstairs first.
+    def floor_rank(f):
+        f = (f or '').lower()
+        return 0 if re.search(r'down|ground', f) else 1 if re.search(r'up|first|1st', f) else 2 if f else 3
+    for r in rooms.values():
+        r['floor'] = FL.get(r['name'], '')
+    room_list = sorted(rooms.values(), key=lambda r: (floor_rank(r['floor']), r['floor'], r['name'] == 'Other', r['name']))
     # Same numbers everywhere: the count is the sum of what each room shows.
     lights_on = sum(r['on'] for r in room_list)
 

@@ -358,3 +358,7 @@ select { background: var(--card2); color: var(--ink); border: 1px solid var(--li
 @media (max-width: 600px) { .wx-cols { grid-template-columns: minmax(0, 1fr); } .wx-in { flex-wrap: wrap; } }
 @media (max-width: 600px) { .hero-wx { position: static; justify-self: start; } }
 .day7.hd span { font-size: 12px !important; color: var(--mute); }
+.floor-h { display: flex; align-items: center; gap: 12px; margin: 6px 2px -2px; }
+.floor-h h2 { margin: 0; font-size: 18px; font-weight: 600; }
+.floor-h .small { flex: 1; }
+.floor-h .btn { min-height: 38px; }
