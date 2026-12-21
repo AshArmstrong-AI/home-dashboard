@@ -255,7 +255,7 @@ select { background: var(--card2); color: var(--ink); border: 1px solid var(--li
 .np-title { word-break: break-word; }
 
 /* Weather hero on Home */
-.wx-hero { min-height: 220px; }
+.wx-hero { min-height: 190px; padding-top: 20px; padding-bottom: 20px; }
 .hero-wx { position: absolute; right: 22px; top: 14px; z-index: 1; display: grid; grid-template-columns: auto auto; column-gap: 12px; align-items: center; background: none; border: 0; cursor: pointer; text-align: left; text-shadow: 0 1px 8px rgba(0,0,0,.35); }
 .hero-wx .num { font-size: 56px; line-height: 1; }
 .hero-wx .wxi { filter: drop-shadow(0 6px 16px rgba(0,0,0,.25)); }
