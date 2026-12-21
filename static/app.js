@@ -144,7 +144,7 @@
     var onRooms = V.rooms.filter(function (r) { return r.any_on; });
     return header('Home', dateText(true)) + notConnected() +
       '<section class="hero wx-hero" style="background:' + skyCss(wk, nt) + '">' + fxCanvas(wk, nt) +
-      (w ? '<button class="hero-wx" data-go="weather">' + wxIcon(w.state, 44, nt) + '<span class="num">' + Math.round(w.temp) + '°</span><span class="small">' + esc(wxText(w.state)) + (hiLo ? '<br>' + hiLo : '') + '</span></button>' : '') +
+      (w ? '<button class="hero-wx" data-go="weather">' + wxIcon(w.state, 96, nt) + '<span class="num">' + Math.round(w.temp) + '°</span><span class="small">' + esc(wxText(w.state)) + (hiLo ? '<br>' + hiLo : '') + '</span></button>' : '') +
       '<div><h2>' + greet + '</h2><div class="line">' + esc(summaryLine()) + '</div></div>' +
       '<div class="chips">' + chips.map(function (c) { return '<button class="chip" data-go="' + c[0] + '"><i style="background:' + c[2] + '"></i>' + c[1] + '</button>'; }).join('') + '</div></section>' +
       '<div class="grid g4">' +
@@ -393,17 +393,17 @@
   function wxTips(w) {
     var tips = [], hr = (w.hourly || []).slice(0, 14), cold = Math.min.apply(null, hr.map(function (f) { return f.temperature; }).concat([w.temp]));
     var rainy = hr.filter(function (f) { return (f.precipitation_probability || 0) >= 50; });
-    if (rainy.length) tips.push(['rain', 'Umbrella and wellies', 'Rain likely around ' + hTime(rainy[0].datetime)]);
-    if (cold <= 2) tips.push(['snow', 'Frosty', 'Down to ' + Math.round(cold) + '°: scrape the car, hats and gloves']);
-    else if (cold <= 8) tips.push(['cloud', 'Warm coats', 'Only ' + Math.round(cold) + '° at its coldest']);
-    if ((w.gust || w.wind || 0) >= 40) tips.push(['wind', 'Windy', 'Gusts to ' + Math.round(w.gust || w.wind) + ' ' + (w.wind_unit || 'km/h') + ': bring in the bins and toys']);
+    if (rainy.length) tips.push(['rainy', 'Umbrella and wellies', 'Rain likely around ' + hTime(rainy[0].datetime)]);
+    if (cold <= 2) tips.push(['snowy', 'Frosty', 'Down to ' + Math.round(cold) + '°: scrape the car, hats and gloves']);
+    else if (cold <= 8) tips.push(['cloudy', 'Warm coats', 'Only ' + Math.round(cold) + '° at its coldest']);
+    if ((w.gust || w.wind || 0) >= 40) tips.push(['windy', 'Windy', 'Gusts to ' + Math.round(w.gust || w.wind) + ' ' + (w.wind_unit || 'km/h') + ': bring in the bins and toys']);
     if ((w.uv || 0) >= 4) tips.push(['sunny', 'Sun cream', 'UV ' + Math.round(w.uv) + ' today']);
     if (!tips.length) tips.push(['partlycloudy', 'Nice and easy', 'No rain or cold to worry about']);
     return tips;
   }
   function hourChart(hr) {
     if (!hr.length) return '';
-    var W = 960, H = 200, padT = 44, padB = 54, n = hr.length, step = W / n;
+    var W = 960, H = 170, padT = 36, padB = 50, n = hr.length, step = W / n;
     var t = hr.map(function (f) { return f.temperature; }), hi = Math.max.apply(null, t), lo = Math.min.apply(null, t), span = Math.max(4, hi - lo);
     var y = function (v) { return padT + (1 - (v - lo) / span) * (H - padT - padB); };
     var pts = hr.map(function (f, i) { return [step * i + step / 2, y(f.temperature)]; });
@@ -421,29 +421,30 @@
   }
   function pgWeather() {
     var w = V.weather, k = wxKind(w.state), nt = isNight(), d = w.daily || [], d0 = d[0] || {};
-    var html = header('Weather', 'Forecast from Met.no');
+    var html = header('Weather', 'Forecast from Met.no') + '<div class="wx-page">';
     html += '<section class="card wx-big" style="background:' + skyCss(k, nt) + '">' + fxCanvas(k, nt) + '<div class="wx-in">' +
-      '<div class="wx-now">' + wxIcon(w.state, 84, nt) + '<span class="num t">' + Math.round(w.temp) + '°</span><div><div class="c">' + esc(wxText(w.state)) + '</div>' +
+      wxIcon(w.state, 128, nt) + '<div class="wx-t"><div class="wx-now"><span class="num t">' + Math.round(w.temp) + '°</span><div><div class="c">' + esc(wxText(w.state)) + '</div>' +
       '<div class="small">' + (w.feels != null ? 'Feels like ' + Math.round(w.feels) + '° · ' : '') + (d0.temperature != null ? 'High ' + Math.round(d0.temperature) + '° · low ' + Math.round(d0.templow) + '°' : '') + '</div></div></div>' +
-      '<div class="wx-story">' + esc(wxStory(w)) + '</div></div></section>';
-    html += '<div class="tips">' + wxTips(w).map(function (t) { return '<div class="card tip">' + wxIcon(t[0], 34, false) + '<div><b>' + esc(t[1]) + '</b><div class="small">' + esc(t[2]) + '</div></div></div>'; }).join('') + '</div>';
-    if (w.hourly && w.hourly.length) html += '<section class="card"><div class="sec-h"><h2 class="lbl">Next 24 hours</h2><span class="small"><i class="key" style="background:#F5B841"></i>temperature <i class="key" style="background:rgba(90,169,255,.6)"></i>chance of rain</span></div>' +
-      '<div class="hicons">' + w.hourly.filter(function (f, i) { return !(i % 3); }).map(function (f) { return '<span>' + wxIcon(f.condition, 26, (function (h) { return h < 7 || h >= 17; })(new Date(f.datetime).getHours())) + '</span>'; }).join('') + '</div>' + hourChart(w.hourly) + '</section>';
+      '<div class="wx-story">' + esc(wxStory(w)) + '</div></div></div></section>';
+    if (w.hourly && w.hourly.length) html += '<section class="card wx-hours"><div class="sec-h"><h2 class="lbl">Next 24 hours</h2><span class="small"><i class="key" style="background:#F5B841"></i>temperature <i class="key" style="background:rgba(90,169,255,.6)"></i>chance of rain</span></div>' +
+      '<div class="hicons">' + w.hourly.filter(function (f, i) { return !(i % 3); }).map(function (f) { var hh = new Date(f.datetime).getHours(); return '<span>' + wxIcon(f.condition, 34, hh < 7 || hh >= 17) + '</span>'; }).join('') + '</div>' + hourChart(w.hourly) + '</section>';
+    html += '<div class="wx-cols">';
     if (d.length) {
-      var lo = Math.min.apply(null, d.map(function (x) { return x.templow; })), hi = Math.max.apply(null, d.map(function (x) { return x.temperature; })), sp = Math.max(1, hi - lo);
-      html += '<section class="card"><h2 class="lbl">Next 7 days</h2>' + d.map(function (x, i) {
-        return '<div class="day7"><span class="dn">' + (i ? new Date(x.datetime).toLocaleDateString('en-GB', { weekday: 'short' }) : 'Today') + '</span>' + wxIcon(x.condition, 30, false) +
-          '<span class="small rp">' + (x.precipitation_probability ? x.precipitation_probability + '%' : '') + '</span><span class="num lo">' + Math.round(x.templow) + '°</span>' +
-          '<span class="rng"><i style="left:' + ((x.templow - lo) / sp * 100) + '%;right:' + ((hi - x.temperature) / sp * 100) + '%"></i></span><span class="num hi">' + Math.round(x.temperature) + '°</span></div>';
+      html += '<section class="card"><div class="day7 hd"><span></span><span></span><span class="small">Rain</span><span class="small hi">High</span><span class="small lo">Low</span></div>' + d.map(function (x, i) {
+        return '<div class="day7"><span class="dn">' + (i ? new Date(x.datetime).toLocaleDateString('en-GB', { weekday: 'short' }) : 'Today') + '</span>' + wxIcon(x.condition, 34, false) +
+          '<span class="rp">' + (x.precipitation_probability ? x.precipitation_probability + '%' : '–') + '</span><span class="num hi">' + Math.round(x.temperature) + '°</span><span class="num lo">' + Math.round(x.templow) + '°</span></div>';
       }).join('') + '</section>';
     }
-    var arrow = '<svg class="needle" width="64" height="64" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="29" fill="none" stroke="var(--line2)" stroke-width="2"/>' +
+    var arrow = '<svg class="needle" width="52" height="52" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="29" fill="none" stroke="var(--line2)" stroke-width="2"/>' +
       '<text x="32" y="12" class="cn">N</text><g transform="rotate(' + ((w.bearing || 0) + 180) + ' 32 32)"><path d="M32 12l6 20h-12z" fill="#5AA9FF"/><path d="M32 52l-6-20h12z" fill="#2C333C"/></g></svg>';
-    html += '<div class="grid g3 wx-det">' +
-      '<section class="card"><h2 class="lbl">Wind</h2><div class="wind">' + arrow + '<div><span class="num big">' + (w.wind != null ? Math.round(w.wind) : '–') + '</span><span class="unit"> ' + esc(w.wind_unit || 'km/h') + '</span><div class="small">From the ' + (compass(w.bearing) || '–') + (w.gust ? ' · gusts ' + Math.round(w.gust) : '') + '</div></div></div></section>' +
-      '<section class="card"><h2 class="lbl">Sun</h2><div class="sunr"><div>' + wxIcon('sunny', 26) + '<span class="num">' + tHM(w.sunrise) + '</span><span class="small">rise</span></div><div>' + wxIcon('clear-night', 26) + '<span class="num">' + tHM(w.sunset) + '</span><span class="small">set</span></div></div></section>' +
-      '<section class="card"><h2 class="lbl">Air</h2><div class="air"><div><span class="num">' + (w.humidity != null ? Math.round(w.humidity) + '%' : '–') + '</span><span class="small">humidity</span></div><div><span class="num">' + (w.pressure != null ? Math.round(w.pressure) : '–') + '</span><span class="small">hPa</span></div>' +
-      '<div><span class="num">' + (w.uv != null ? Math.round(w.uv) : '–') + '</span><span class="small">UV</span></div><div><span class="num">' + (w.cloud != null ? Math.round(w.cloud) + '%' : '–') + '</span><span class="small">cloud</span></div></div></section></div>';
+    html += '<div class="wx-side">' + wxTips(w).slice(0, 2).map(function (t) { return '<div class="card tip">' + wxIcon(t[0], 40, false) + '<div><b>' + esc(t[1]) + '</b><div class="small">' + esc(t[2]) + '</div></div></div>'; }).join('') +
+      '<section class="card"><div class="wind">' + arrow + '<div><span class="lbl">Wind</span><div><span class="num" style="font-size:24px">' + (w.wind != null ? Math.round(w.wind) : '–') + '</span><span class="unit"> ' + esc(w.wind_unit || 'km/h') + '</span></div><div class="small">From the ' + (compass(w.bearing) || '–') + (w.gust ? ' · gusts ' + Math.round(w.gust) : '') + '</div></div></div></section>' +
+      '<section class="card"><div class="air">' +
+      '<div>' + wxImgNamed('sunrise', 34) + '<span class="num">' + tHM(w.sunrise) + '</span><span class="small">sunrise</span></div>' +
+      '<div>' + wxImgNamed('sunset', 34) + '<span class="num">' + tHM(w.sunset) + '</span><span class="small">sunset</span></div>' +
+      '<div>' + wxImgNamed('raindrops', 34) + '<span class="num">' + (w.humidity != null ? Math.round(w.humidity) + '%' : '–') + '</span><span class="small">humidity</span></div>' +
+      '<div>' + wxImgNamed('clear-day', 34) + '<span class="num">' + (w.uv != null ? Math.round(w.uv) : '–') + '</span><span class="small">UV</span></div>' +
+      '</div></section></div></div></div>';
     return html;
   }
 
@@ -486,106 +487,24 @@
     var m = function (v) { return Math.max(0, Math.min(255, Math.round(v * (1 + f)))); };
     return '#' + [m(r), m(g), m(b)].map(function (v) { return v.toString(16).padStart(2, '0'); }).join('');
   }
-  function wxIcon(st, size, night) {
-    var k = wxKind(st), z = size || 28, sw = 1.8;
-    var sun = '<circle cx="12" cy="12" r="4.2" fill="#F5B841"/><g stroke="#F5B841" stroke-width="' + sw + '" stroke-linecap="round"><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></g>';
-    var moon = '<path d="M15.5 3.5a8 8 0 1 0 5 13.4A7 7 0 0 1 15.5 3.5z" fill="#E8D9A8"/>';
-    var cloud = function (y, c) { return '<path d="M7 ' + (18 + y) + 'h10a4 4 0 0 0 .4-7.98A5.5 5.5 0 0 0 6.6 11.3 3.4 3.4 0 0 0 7 ' + (18 + y) + 'z" fill="' + (c || '#C9D1DB') + '"/>'; };
-    var drops = '<g stroke="#5AA9FF" stroke-width="' + sw + '" stroke-linecap="round"><path d="M8.5 19.5l-1 2.5M12.5 19.5l-1 2.5M16.5 19.5l-1 2.5"/></g>';
-    var flakes = '<g fill="#fff"><circle cx="8" cy="20.5" r="1.2"/><circle cx="12" cy="22" r="1.2"/><circle cx="16" cy="20.5" r="1.2"/></g>';
-    var bolt = '<path d="M12.5 16l-2.5 4h2.5l-1 3.5 3.5-5h-2.5l1.2-2.5z" fill="#F5B841"/>';
-    var body = {
-      sun: night ? moon : sun,
-      night: moon,
-      partly: '<g transform="translate(-3 -4) scale(.8)">' + (night ? moon : sun) + '</g>' + cloud(1),
-      cloud: cloud(0, '#AEB7C3'),
-      fog: '<g stroke="#AEB7C3" stroke-width="' + sw + '" stroke-linecap="round"><path d="M4 9h16M3 13h18M5 17h14"/></g>',
-      rain: cloud(-3) + drops, pour: cloud(-3, '#8D97A5') + drops + '<path d="M10.5 19.5l-1 2.5M14.5 19.5l-1 2.5" stroke="#5AA9FF" stroke-width="' + sw + '" stroke-linecap="round"/>',
-      storm: cloud(-3, '#8D97A5') + bolt, snow: cloud(-3) + flakes, sleet: cloud(-3) + '<circle cx="9" cy="20.5" r="1.2" fill="#fff"/><path d="M13.5 19.5l-1 2.5" stroke="#5AA9FF" stroke-width="' + sw + '" stroke-linecap="round"/>',
-      wind: '<g stroke="#C9D1DB" stroke-width="' + sw + '" fill="none" stroke-linecap="round"><path d="M3 9h11a3 3 0 1 0-3-3M3 13h15a3 3 0 1 1-3 3M3 17h7"/></g>'
-    }[k];
-    return '<svg width="' + z + '" height="' + z + '" viewBox="0 0 24 24" aria-hidden="true">' + body + '</svg>';
+  /* Animated weather icons: Meteocons by Bas Milius (MIT), in static/wx. */
+  var WXFILE = { sun: 'clear-day', night: 'clear-night', partly: 'partly-cloudy-day', cloud: 'overcast', fog: 'fog', rain: 'rain', pour: 'rain',
+    storm: 'thunderstorms-rain', snow: 'snow', sleet: 'sleet', wind: 'wind' };
+  function wxFile(st, night) {
+    var k = wxKind(st);
+    if (night && k === 'sun') return 'clear-night';
+    if (night && k === 'partly') return 'partly-cloudy-night';
+    if (/hail/.test(String(st))) return 'hail';
+    return WXFILE[k] || 'not-available';
   }
-  function fxCanvas(kind, night) { return '<canvas class="fx" data-fx="' + kind + '" data-night="' + (night ? 1 : 0) + '" aria-hidden="true"></canvas>'; }
-
-  /* One animation loop for every sky on the page. Light enough for the wall screen. */
-  var FX = new WeakMap(), lastFx = 0;
-  function rnd(a, b) { return a + Math.random() * (b - a); }
-  function fxInit(c, kind, night, w, h) {
-    var n = { rain: 140, pour: 260, storm: 200, snow: 110, sleet: 120, wind: 40, fog: 6, cloud: 7, partly: 5, sun: 0, night: 0 }[kind] || 0, p = [];
-    for (var i = 0; i < n; i++) p.push({ x: rnd(0, w), y: rnd(0, h), v: rnd(.6, 1.4), r: rnd(.6, 1.8), o: rnd(0, 6.28) });
-    var stars = [];
-    if (night && (kind === 'sun' || kind === 'night' || kind === 'partly')) for (i = 0; i < 70; i++) stars.push({ x: rnd(0, w), y: rnd(0, h * .8), r: rnd(.4, 1.5), o: rnd(0, 6.28) });
-    return { kind: kind, night: night, w: w, h: h, p: p, stars: stars, flash: 0 };
+  function wxIcon(st, size, night) { var z = size || 28; return '<img class="wxi" src="/static/wx/' + wxFile(st, night) + '.svg" width="' + z + '" height="' + z + '" alt="">'; }
+  function wxImgNamed(n, size) { return '<img class="wxi" src="/static/wx/' + n + '.svg" width="' + size + '" height="' + size + '" alt="">'; }
+  /* Rain, snow and drifting cloud as GPU-animated layers: smooth on the wall screen. */
+  function fxCanvas(kind, night) {
+    var layers = { rain: 'rain', pour: 'rain heavy', storm: 'rain heavy storm', sleet: 'rain snow', snow: 'snow', cloud: 'clouds', partly: 'clouds', fog: 'clouds fog', wind: 'clouds' }[kind] || '';
+    if ((kind === 'sun' || kind === 'night' || kind === 'partly') && night) layers += ' stars';
+    return '<div class="sky ' + layers + '" aria-hidden="true">' + layers.split(' ').filter(Boolean).map(function (l) { return '<i class="l-' + l + '"></i>'; }).join('') + '</div>';
   }
-  function fxFrame(t) {
-    requestAnimationFrame(fxFrame);
-    if (document.hidden || t - lastFx < 33) return;
-    var dt = Math.min(60, t - lastFx) / 16.7; lastFx = t;
-    document.querySelectorAll('canvas.fx').forEach(function (c) {
-      var dpr = Math.min(1.5, window.devicePixelRatio || 1), w = c.clientWidth, h = c.clientHeight;
-      if (!w || !h) return;
-      var kind = c.dataset.fx, night = c.dataset.night === '1', S = FX.get(c);
-      if (!S || S.kind !== kind || S.night !== night || S.w !== w || S.h !== h) {
-        c.width = w * dpr; c.height = h * dpr; S = fxInit(c, kind, night, w, h); FX.set(c, S);
-      }
-      var x = c.getContext('2d'); x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, w, h);
-      var i, q, sec = t / 1000;
-      S.stars.forEach(function (s) { x.globalAlpha = .35 + .35 * Math.sin(sec * 1.5 + s.o); x.fillStyle = '#fff'; x.beginPath(); x.arc(s.x, s.y, s.r, 0, 6.28); x.fill(); });
-      x.globalAlpha = 1;
-      if ((kind === 'sun' || kind === 'partly') && !night) {
-        var sx = w * .82, sy = h * .22, g = x.createRadialGradient(sx, sy, 0, sx, sy, h * .9);
-        g.addColorStop(0, 'rgba(255,230,160,.55)'); g.addColorStop(.25, 'rgba(255,210,120,.18)'); g.addColorStop(1, 'rgba(255,210,120,0)');
-        x.fillStyle = g; x.fillRect(0, 0, w, h);
-        x.save(); x.translate(sx, sy); x.rotate(sec * .05); x.strokeStyle = 'rgba(255,236,190,.10)'; x.lineWidth = 14;
-        for (i = 0; i < 12; i++) { x.rotate(Math.PI / 6); x.beginPath(); x.moveTo(h * .18, 0); x.lineTo(h * .9, 0); x.stroke(); }
-        x.restore();
-        x.fillStyle = '#FFE7A8'; x.beginPath(); x.arc(sx, sy, h * .09, 0, 6.28); x.fill();
-      }
-      if ((kind === 'sun' || kind === 'night' || kind === 'partly') && night) {
-        x.fillStyle = 'rgba(232,217,168,.9)'; x.beginPath(); x.arc(w * .82, h * .24, h * .08, 0, 6.28); x.fill();
-        x.fillStyle = 'rgba(10,16,32,1)'; x.beginPath(); x.arc(w * .82 + h * .035, h * .24 - h * .02, h * .075, 0, 6.28); x.fill();
-      }
-      if (kind === 'cloud' || kind === 'partly' || kind === 'fog' || kind === 'rain' || kind === 'pour' || kind === 'storm' || kind === 'snow' || kind === 'sleet') {
-        var cl = kind === 'fog' ? 'rgba(220,226,232,.10)' : night ? 'rgba(160,172,190,.10)' : 'rgba(255,255,255,.14)';
-        var nc = kind === 'partly' ? 4 : kind === 'cloud' || kind === 'fog' ? 7 : 5;
-        for (i = 0; i < nc; i++) {
-          var cx = ((sec * (6 + i * 2) + i * w / nc * 1.3) % (w + 400)) - 200, cy = h * (kind === 'fog' ? .2 + i * .12 : .08 + (i % 3) * .1);
-          x.fillStyle = cl; x.beginPath(); x.ellipse(cx, cy, 160 + i * 20, kind === 'fog' ? 22 : 40, 0, 0, 6.28); x.fill();
-          if (kind !== 'fog') { x.beginPath(); x.ellipse(cx + 70, cy - 18, 90, 34, 0, 0, 6.28); x.fill(); }
-        }
-      }
-      if (kind === 'rain' || kind === 'pour' || kind === 'storm' || kind === 'sleet') {
-        x.strokeStyle = 'rgba(180,210,255,.45)'; x.lineWidth = kind === 'pour' ? 1.4 : 1.1; x.beginPath();
-        for (i = 0; i < S.p.length; i++) {
-          q = S.p[i]; if (kind === 'sleet' && i % 2) continue;
-          var sp = (kind === 'pour' ? 17 : 12) * q.v * dt, len = (kind === 'pour' ? 18 : 13) * q.v;
-          q.y += sp; q.x -= sp * .18; if (q.y > h) { q.y = -20; q.x = rnd(0, w + 60); }
-          x.moveTo(q.x, q.y); x.lineTo(q.x + len * .18, q.y - len);
-        }
-        x.stroke();
-      }
-      if (kind === 'snow' || kind === 'sleet') {
-        x.fillStyle = 'rgba(255,255,255,.85)';
-        for (i = 0; i < S.p.length; i++) {
-          q = S.p[i]; if (kind === 'sleet' && !(i % 2)) continue;
-          q.y += 1.1 * q.v * dt; q.x += Math.sin(sec + q.o) * .5 * dt; if (q.y > h) { q.y = -5; q.x = rnd(0, w); }
-          x.beginPath(); x.arc(q.x, q.y, q.r * 1.6, 0, 6.28); x.fill();
-        }
-      }
-      if (kind === 'wind') {
-        x.strokeStyle = 'rgba(255,255,255,.22)'; x.lineWidth = 1.5; x.beginPath();
-        for (i = 0; i < S.p.length; i++) { q = S.p[i]; q.x += 9 * q.v * dt; if (q.x > w + 80) { q.x = -120; q.y = rnd(0, h); } x.moveTo(q.x, q.y); x.quadraticCurveTo(q.x + 40, q.y - 6, q.x + 90 * q.v, q.y); }
-        x.stroke();
-      }
-      if (kind === 'storm') {
-        if (S.flash <= 0 && Math.random() < .004 * dt) S.flash = 1;
-        if (S.flash > 0) { x.fillStyle = 'rgba(230,235,255,' + (.35 * S.flash) + ')'; x.fillRect(0, 0, w, h); S.flash -= .08 * dt; }
-      }
-    });
-  }
-  requestAnimationFrame(fxFrame);
-
   var PAGES = { home: pgHome, lights: pgLights, media: pgMedia, calendar: pgCalendar, energy: pgEnergy, weather: pgWeather, system: pgSystem };
 
   /* ---------------- drawing and data ---------------- */

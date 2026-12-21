@@ -491,6 +491,13 @@ class H(BaseHTTPRequestHandler):
             if CFG.get('token'):
                 return self.send(200, SETUP % (CFG['ha_url'], '<p style="color:#F5B841">A token is already saved. Saving a new one replaces it.</p>'), MIME['.html'])
             return self.send(200, SETUP % (CFG['ha_url'], ''), MIME['.html'])
+        m = re.match(r'^/static/wx/([a-z-]+)\.svg$', p)
+        if m:
+            path = os.path.join(STATIC, 'wx', m.group(1) + '.svg')
+            if not os.path.isfile(path):
+                return self.send(404, {'error': 'not found'})
+            with open(path, 'rb') as f:
+                return self.send(200, f.read(), MIME['.svg'], {'Cache-Control': 'max-age=604800'})
         if p.startswith('/static/'):
             return self.static(os.path.basename(p))
         if p == '/house':
