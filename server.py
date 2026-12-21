@@ -228,6 +228,29 @@ def build():
                       'kind': a.get('media_content_type') or '', 'duration': a.get('media_duration'), 'position': a.get('media_position'),
                       'position_at': a.get('media_position_updated_at'), 'features': a.get('supported_features') or 0})
 
+    # A Google TV shows up twice: Android TV Remote (power, volume, keys) and Google Cast
+    # (title and artwork, for apps that share them). Same name = same TV: show one card.
+    merged, by_name = [], {}
+    for m in media:
+        k = m['name'].strip().lower()
+        if k in by_name:
+            a = by_name[k]
+            info = m if (m['title'] or m['picture']) and not (a['title'] or a['picture']) else a
+            ctl = a if info is m else m
+            for f in ('title', 'artist', 'album', 'picture', 'duration', 'position', 'position_at', 'kind'):
+                if info.get(f) and not ctl.get(f):
+                    ctl[f] = info[f]
+            if info['state'] in ('playing', 'paused'):
+                ctl['state'] = info['state']
+            ctl['info_entity'] = info['entity']
+            if ctl is not a:
+                merged[merged.index(a)] = ctl
+                by_name[k] = ctl
+        else:
+            by_name[k] = m
+            merged.append(m)
+    media = merged
+
     # Bins: from the waste collection calendar, else its sensors.
     bins = []
     bincal = next((e for e in S if e.startswith('calendar.') and 'waste' in e), None)
