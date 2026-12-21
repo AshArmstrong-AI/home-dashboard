@@ -156,7 +156,12 @@
       // Lights and bins on the left, the media player two rows tall on the right
       '<div class="hgrid">' +
       tile('lights', 'Lights', V.lights_on ? V.lights_on + ' on' : 'All off', V.lights_on ? 'var(--solar)' : 'var(--ink)', onRooms.map(function (r) { return r.name; }).join(', ') || 'Tap to control') +
-      tile('calendar', 'Next bins', b ? (b.days != null && b.days > 1 ? dayName(b.date) : binWhen(b)) : '–', b && b.days <= 1 ? 'var(--solar)' : 'var(--ink)', b ? esc(V.bins.filter(function (x) { return x.date === b.date; }).map(function (x) { return x.name; }).join(' + ')) : 'No dates yet') +
+      (function () {
+        var same = b ? V.bins.filter(function (x) { return x.date === b.date; }) : [];
+        return '<button class="card tile hbins" data-go="calendar"><span class="hb-txt"><span class="lbl">Next bins</span><span class="num big" style="color:' + (b && b.days <= 1 ? 'var(--solar)' : 'var(--ink)') + '">' + (b ? (b.days != null && b.days > 1 ? dayName(b.date) : binWhen(b)) : '–') + '</span>' +
+          '<span class="small">' + (b ? esc(same.map(function (x) { return x.name; }).join(' + ')) + (b.days === 1 ? ' · out tonight' : '') : 'No dates yet') + '</span></span>' +
+          '<span class="hb-pics">' + same.map(function (x) { return binSvg(x.colour, 64); }).join('') + '</span></button>';
+      })() +
       homeMedia(np) + '</div>' +
       '<section class="card"><h2 class="lbl">Coming up</h2>' + (next.length ? next.slice(0, 3).map(evRow).join('') : '<div class="empty">Nothing in the calendar.</div>') + '</section>' +
       '<section class="card"><div class="sec-h"><h2 class="lbl">Rooms</h2><button class="btn pri" data-act="all_off">All lights off</button></div><div class="qrooms big">' + V.rooms.map(function (r) {
@@ -397,10 +402,24 @@
     return html;
   }
 
-  function binSvg(c) {
-    return '<svg class="can" viewBox="0 0 64 76" aria-hidden="true"><rect x="6" y="10" width="52" height="8" rx="3" fill="' + c + '"/><path d="M10 18h44l-4 50H14z" fill="' + c + '" opacity=".85"/>' +
-      '<path d="M22 28v30M32 28v30M42 28v30" stroke="rgba(0,0,0,.25)" stroke-width="3" stroke-linecap="round"/><circle cx="16" cy="70" r="5" fill="#2C333C"/><circle cx="48" cy="70" r="5" fill="#2C333C"/></svg>';
+  /* A wheelie bin, drawn in the bin's colour. */
+  var binN = 0;
+  function binSvg(c, size) {
+    // Side view of a wheelie bin: lid and handle at the back, big wheel at the back, front leaning in.
+    var id = 'bn' + (binN++), dk = shade(c, -.4), lt = shade(c, .25), w = size || 56;
+    return '<svg class="can" width="' + w + '" height="' + Math.round(w * 1.2) + '" viewBox="0 0 84 100" aria-hidden="true">' +
+      '<defs><linearGradient id="' + id + '" x1="0" x2="1"><stop offset="0" stop-color="' + lt + '"/><stop offset=".55" stop-color="' + c + '"/><stop offset="1" stop-color="' + dk + '"/></linearGradient></defs>' +
+      '<path d="M14 20h50l-3 66H24z" fill="url(#' + id + ')"/>' +                                         // body
+      '<path d="M17 34h46M18.5 48h44M20 62h42M21.5 76h40" stroke="' + dk + '" stroke-width="1.6" opacity=".45"/>' +
+      '<path d="M8 13h60v7H8z" fill="' + c + '"/><path d="M8 13h60v2.4H8z" fill="' + lt + '"/>' +        // lid
+      '<path d="M8 13h4v10H8z" fill="' + dk + '"/>' +                                                     // lid front lip
+      '<path d="M62 9h14v4H62z" fill="' + dk + '"/><path d="M72 9h4v12h-4z" fill="' + dk + '"/>' +       // handle
+      '<path d="M22 86h10v6H22z" fill="' + dk + '"/>' +                                                   // front foot
+      '<circle cx="61" cy="86" r="11" fill="#14171C"/><circle cx="61" cy="86" r="4.5" fill="#3D434B"/></svg>';
   }
+
+
+
   function pgCalendar() {
     var html = header('Calendar', 'Next two weeks') + notConnected();
     if (V.bins.length) html += '<div class="bins-row">' + V.bins.map(function (b) {

@@ -169,7 +169,8 @@ def sensor(states, pattern):
         return None
     return {'entity': s['entity_id'], 'value': num(s['state']), 'raw': s['state'], 'unit': s['attributes'].get('unit_of_measurement', '')}
 
-BIN_COLOURS = [('food', '#B07A4F'), ('garden', '#4FD18B'), ('recycl', '#5AA9FF'), ('glass', '#4FD1C5'), ('rubbish', '#9AA4B2'), ('refuse', '#9AA4B2'), ('general', '#9AA4B2')]
+# Your bins: recycling is grey, rubbish is green.
+BIN_COLOURS = [('food', '#7A5233'), ('garden', '#6B4E2E'), ('recycl', '#8E959E'), ('glass', '#4FD1C5'), ('rubbish', '#2F7A47'), ('refuse', '#2F7A47'), ('general', '#2F7A47')]
 # Bins that are not tracked (food waste goes out every week anyway; no garden bin).
 # Android/Google TV only reports the app's package name: show the app's real name.
 APP_NAMES = {

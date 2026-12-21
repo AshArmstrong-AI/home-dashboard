@@ -428,3 +428,7 @@ select { background: var(--card2); color: var(--ink); border: 1px solid var(--li
 .qrooms.big .qroom { min-height: 64px; font-size: 15px; flex-direction: column; justify-content: center; align-items: flex-start; gap: 6px; padding: 10px 12px; }
 .sec-h .btn { min-height: 38px; }
 @media (max-width: 600px) { .hen .num { font-size: 22px; } .qrooms.big { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.hbins { flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; }
+.hb-txt { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.hb-pics { display: flex; gap: 4px; flex: none; }
+.hb-pics .can { filter: drop-shadow(0 4px 8px rgba(0,0,0,.4)); }
