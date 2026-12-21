@@ -24,7 +24,7 @@
     power: 'M12 3v9M6.3 6.3a8 8 0 1 0 11.4 0',
     play: 'M7 5l12 7-12 7z', prev: 'M6 5v14M18 5L8 12l10 7z', next: 'M18 5v14M6 5l10 7-10 7z',
     volup: 'M4 9h4l5-4v14l-5-4H4zM17 9v6M14 12h6', voldn: 'M4 9h4l5-4v14l-5-4H4zM15 12h5', mute: 'M4 9h4l5-4v14l-5-4H4zM16 9l5 6M21 9l-5 6',
-    pause: 'M8 5v14M16 5v14', music: 'M9 18V5l12-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM21 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z',
+    pause: 'M8 5v14M16 5v14', game: 'M6 9h12a4 4 0 0 1 3.9 4.9l-.8 3.4a2.3 2.3 0 0 1-4 1L15 16H9l-2.1 2.3a2.3 2.3 0 0 1-4-1l-.8-3.4A4 4 0 0 1 6 9zM8 11v4M6 13h4M15.5 12.5h.01M17.5 14.5h.01', music: 'M9 18V5l12-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM21 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z',
     off: 'M3 3l18 18M9 18h6M10 21h4M8.2 8.2A6 6 0 0 0 8.5 13.9c.6.5 1 1.2 1 2.1h5c0-.4.1-.8.2-1.1M17.6 13.5A6 6 0 0 0 9.4 3.6'
   };
   function ic(n, s) { return '<svg width="' + (s || 20) + '" height="' + (s || 20) + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + I[n] + '"/></svg>'; }
@@ -134,7 +134,8 @@
   function pgHome() {
     var h = new Date().getHours(), mode = sceneMode(h), greet = h < 5 ? 'Hello' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
     var b = V.bins[0], next = V.agenda.filter(function (e) { return e.cal !== 'Bins' && (e.end || e.start) >= localISO(); }).slice(0, 5);
-    var P = livePower(), w = V.weather, np = nowPlaying();
+    var P = livePower(), w = V.weather, np = nowPlaying(), wk = wxKind(w && w.state), nt = isNight();
+    var d0 = w && w.daily && w.daily[0], hiLo = d0 && d0.temperature != null ? 'High ' + Math.round(d0.temperature) + '° · low ' + Math.round(d0.templow) + '°' : '';
     var chips = [
       ['lights', (V.lights_on ? V.lights_on + ' light' + (V.lights_on > 1 ? 's' : '') + ' on' : 'All lights off'), V.lights_on ? 'var(--solar)' : 'var(--dim)'],
       b ? ['calendar', esc(b.name) + ' · ' + binWhen(b).toLowerCase(), b.colour] : null,
@@ -142,19 +143,19 @@
     ].filter(Boolean);
     var onRooms = V.rooms.filter(function (r) { return r.any_on; });
     return header('Home', dateText(true)) + notConnected() +
-      '<section class="hero" style="background:' + (mode ? SCENE_BG[mode] : skyFor(h)) + '">' +
-      (mode ? '<img class="house-pic" src="/house/' + mode + '.jpg" alt="" data-go="energy">' : houseSvg(V.lights_on > 0)) +
+      '<section class="hero wx-hero" style="background:' + skyCss(wk, nt) + '">' + fxCanvas(wk, nt) +
+      (w ? '<button class="hero-wx" data-go="weather">' + wxIcon(w.state, 44, nt) + '<span class="num">' + Math.round(w.temp) + '°</span><span class="small">' + esc(wxText(w.state)) + (hiLo ? '<br>' + hiLo : '') + '</span></button>' : '') +
       '<div><h2>' + greet + '</h2><div class="line">' + esc(summaryLine()) + '</div></div>' +
       '<div class="chips">' + chips.map(function (c) { return '<button class="chip" data-go="' + c[0] + '"><i style="background:' + c[2] + '"></i>' + c[1] + '</button>'; }).join('') + '</div></section>' +
       '<div class="grid g4">' +
       tile('lights', 'Lights', V.lights_on ? V.lights_on + ' on' : 'All off', V.lights_on ? 'var(--solar)' : 'var(--ink)', onRooms.map(function (r) { return r.name; }).join(', ') || 'Tap to control') +
       tile('energy', 'Using now', P && P.home != null ? k1(P.home) + '<span class="unit"> kW</span>' : '–', 'var(--ink)', V.elec.current_rate ? pence(V.elec.current_rate) + '/kWh now' : '') +
       tile('calendar', 'Next bins', b ? binWhen(b) : '–', b && b.days <= 1 ? 'var(--solar)' : 'var(--ink)', b ? esc(V.bins.filter(function (x) { return x.date === b.date; }).map(function (x) { return x.name; }).join(' + ')) : 'No dates yet') +
-      (w ? tile('weather', 'Outside', Math.round(w.temp) + '°', 'var(--ink)', wxText(w.state)) : tile('energy', 'Solar tomorrow', f1(V.solar.tomorrow) + '<span class="unit"> kWh</span>', 'var(--solar)', 'Forecast')) +
+      tile('energy', 'Solar tomorrow', f1(V.solar.tomorrow) + '<span class="unit"> kWh</span>', 'var(--solar)', 'Forecast') +
       '</div><div class="grid g2">' +
       '<section class="card"><h2 class="lbl">Coming up</h2>' + (next.length ? next.map(evRow).join('') : '<div class="empty">Nothing in the calendar.</div>') + '</section>' +
       '<div class="stack">' +
-      (np ? '<button class="card mini-np" data-go="media" data-sel="' + np.entity + '"><span class="art sm"' + artStyle(np) + '>' + (np.picture ? '' : ic(np.kind === 'music' ? 'music' : 'media', 20)) + '</span><span class="mt"><b>' + esc(np.title || np.app || np.name) + '</b><span class="small">' + esc(np.name) + (np.artist ? ' · ' + esc(np.artist) : '') + '</span></span><span class="ib" data-act="m_play_pause" data-e="' + np.entity + '">' + ic(np.state === 'playing' ? 'pause' : 'play') + '</span></button>' : '') +
+      (np ? '<button class="card mini-np" data-go="media" data-sel="' + np.entity + '"><span class="art sm"' + artStyle(np) + '>' + (np.picture ? '' : ic(np.cat === 'music' ? 'music' : np.cat === 'game' ? 'game' : 'media', 20)) + '</span><span class="mt"><b>' + esc(np.title || np.app || np.name) + '</b><span class="small">' + esc(np.name) + (np.artist ? ' · ' + esc(np.artist) : '') + '</span></span><span class="ib" data-act="m_play_pause" data-e="' + np.entity + '">' + ic(np.state === 'playing' ? 'pause' : 'play') + '</span></button>' : '') +
       '<section class="card"><h2 class="lbl">Rooms</h2><div class="qrooms">' + V.rooms.map(function (r) {
         return '<button class="qroom' + (r.any_on ? ' on' : '') + '" data-act="room" data-on="' + (r.any_on ? 0 : 1) + '" data-ents="' + esc(r.entities.join(',')) + '">' + ic('lights', 18) + '<span>' + esc(r.name) + '</span></button>';
       }).join('') + '</div><button class="btn pri" data-act="all_off" style="margin-top:10px;width:100%">All lights off</button></section>' +
@@ -176,23 +177,33 @@
       '<span class="small" style="color:var(--ink2)">' + dayName(e.start).replace('Tomorrow', 'Tmrw') + '<br>' + when + '</span><span>' + esc(e.summary) + '<br><span class="small">' + esc(e.cal) + '</span></span></div>';
   }
 
+  function shortName(n, room) {
+    var r = String(room || '').replace(/['’]s room$/i, '').replace(/^indoor /i, '').trim();
+    var out = String(n || '').replace(new RegExp('\\b' + r.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'i'), '').replace(/\s+light$/i, '').replace(/\s{2,}/g, ' ').trim();
+    if (!out || /^(\d+|light)$/i.test(out)) out = String(n || '').replace(/\s+light$/i, '');
+    return out || n;
+  }
   function pgLights() {
-    var html = header('Lights', V.lights_on ? V.lights_on + ' on' : 'All off') + notConnected() +
-      '<div class="lbar"><span class="small">Tap a light to switch it. Slide to dim the room.</span><button class="btn pri" data-act="all_off">All lights off</button></div><div class="rooms">';
+    var on = V.rooms.filter(function (r) { return r.any_on; }).length;
+    var html = header('Lights', V.lights_on ? V.lights_on + ' on in ' + on + ' room' + (on > 1 ? 's' : '') : 'All off') + notConnected() +
+      '<div class="lbar"><span class="small">Tap a light to switch it · slide to dim the room</span><button class="btn pri" data-act="all_off">All lights off</button></div><div class="rooms">';
     V.rooms.forEach(function (r) {
       var list = r.lights.length ? r.lights : (r.group ? [r.group] : []);
       var dimmable = list.filter(function (l) { return l.dim && !l.unavailable; });
       var lit = dimmable.filter(function (l) { return l.on; });
       var bri = lit.length ? Math.round(lit.reduce(function (a, l) { return a + l.brightness; }, 0) / lit.length) : 0;
       var dimEnts = (lit.length ? lit : dimmable).map(function (l) { return l.entity; });
-      html += '<section class="card room' + (r.any_on ? ' lit' : '') + '"><div class="room-h"><div style="flex:1"><h2>' + esc(r.name) + '</h2><div class="small">' + (r.any_on ? r.on + ' of ' + r.count + ' on' : 'All off') + '</div></div>' +
-        '<button class="sw' + (r.any_on ? ' on' : '') + '" data-act="room" data-on="' + (r.any_on ? 0 : 1) + '" data-ents="' + esc(r.entities.join(',')) + '" aria-label="' + esc(r.name) + ' all lights" aria-pressed="' + r.any_on + '"></button></div>' +
+      var off = list.filter(function (l) { return l.unavailable; }).length;
+      html += '<section class="card room' + (r.any_on ? ' lit' : '') + '">' +
+        '<div class="room-h"><span class="rbulb' + (r.any_on ? ' on' : '') + '">' + ic('lights', 22) + '</span><div style="flex:1;min-width:0"><h2>' + esc(r.name) + '</h2><div class="small">' +
+        (r.any_on ? r.on + ' of ' + r.count + ' on' + (bri ? ' · ' + bri + '%' : '') : 'Off') + (off ? ' · ' + off + ' offline' : '') + '</div></div>' +
+        '<button class="sw big' + (r.any_on ? ' on' : '') + '" data-act="room" data-on="' + (r.any_on ? 0 : 1) + '" data-ents="' + esc(r.entities.join(',')) + '" aria-label="' + esc(r.name) + ' all lights" aria-pressed="' + r.any_on + '"></button></div>' +
         '<div class="lts">' + list.map(function (l) {
           var st = l.unavailable ? 'Offline' : l.on ? (l.dim ? l.brightness + '%' : 'On') : 'Off';
           return '<button class="lt' + (l.on ? ' on' : '') + '" data-act="toggle" data-e="' + l.entity + '" aria-pressed="' + l.on + '"' + (l.unavailable ? ' disabled' : '') + (l.on && l.dim ? ' style="--b:' + l.brightness + '%"' : '') + '>' +
-            '<span class="bulb' + (l.on ? ' on' : '') + '">' + ic('lights', 18) + '</span><span class="ln">' + esc(l.name === 'Whole room' ? r.name : l.name) + '</span><span class="ls">' + st + '</span></button>';
+            ic(l.unavailable ? 'off' : 'lights', 20) + '<span class="ln">' + esc(l.name === 'Whole room' ? 'Room' : shortName(l.name, r.name)) + '</span><span class="ls">' + st + '</span></button>';
         }).join('') + '</div>' +
-        (dimmable.length ? '<div class="rdim">' + ic('solar', 18) + '<input type="range" min="0" max="100" value="' + bri + '" style="--p:' + bri + '%" data-act="room_brightness" data-ents="' + esc(dimEnts.join(',')) + '" aria-label="' + esc(r.name) + ' brightness"><span class="small">' + (bri ? bri + '%' : '') + '</span></div>' : '') +
+        (dimmable.length ? '<div class="rdim">' + ic('solar', 18) + '<input type="range" min="0" max="100" value="' + bri + '" style="--p:' + bri + '%" data-act="room_brightness" data-ents="' + esc(dimEnts.join(',')) + '" aria-label="' + esc(r.name) + ' brightness"></div>' : '') +
         (r.scenes.length ? '<div class="scenes">' + r.scenes.map(function (sc) { return '<button class="scene" data-act="scene" data-e="' + sc.entity + '">' + esc(sc.name) + '</button>'; }).join('') + '</div>' : '') +
         '</section>';
     });
@@ -206,22 +217,35 @@
   }
   function artStyle(m) { return m.picture ? ' style="background-image:url(\'/media' + esc(m.picture) + '\')"' : ''; }
   function mmss(sec) { sec = Math.max(0, Math.round(sec || 0)); var h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s2 = sec % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s2).padStart(2, '0'); }
-  function pgMedia() {
-    if (!V.media.length) return header('Media', '') + notConnected() + '<div class="empty">No TVs or speakers found yet.</div>';
-    var m = V.media.find(function (x) { return x.entity === mediaSel; }) || nowPlaying() || V.media.find(isOn) || V.media[0];
-    mediaSel = m.entity;
+  var APPS_WATCH = [['com.netflix.ninja', 'Netflix', '#B1060F'], ['com.amazon.amazonvideo.livingroom', 'Prime Video', '#1A98FF'], ['com.disney.disneyplus', 'Disney+', '#113CCF'],
+    ['bbc.iplayer.android', 'BBC iPlayer', '#E5006B'], ['air.ITVMobilePlayer', 'ITVX', '#0B1F3A'], ['com.google.android.youtube.tv', 'YouTube', '#E62117'],
+    ['com.google.android.youtube.tvkids', 'YouTube Kids', '#F5B841'], ['com.channel4.ondemand', 'Channel 4', '#3C3C3C']];
+  var APPS_LISTEN = [['com.spotify.tv.android', 'Spotify', '#1DB954'], ['com.google.android.apps.youtube.music', 'YouTube Music', '#C4302B']];
+  function appTiles(tv, apps) {
+    return '<div class="apps">' + apps.map(function (a) {
+      var cur = tv.app === a[1];
+      return '<button class="appt' + (cur ? ' cur' : '') + '" style="--c:' + a[2] + '" data-act="m_launch" data-e="' + tv.entity + '" data-app="' + a[0] + '"><span>' + esc(a[1]) + '</span>' + (cur ? '<i class="small">On now</i>' : '') + '</button>';
+    }).join('') + '</div>';
+  }
+  function devCard(x) {
+    var xon = isOn(x);
+    return '<div class="card dev' + (active(x) ? ' playing' : '') + '" data-sel="' + x.entity + '" role="button" tabindex="0"><span class="art sm"' + artStyle(x) + '>' + (x.picture ? '' : ic(x.cat === 'music' ? 'music' : x.cat === 'game' ? 'game' : 'media', 20)) + '</span>' +
+      '<span class="mt"><b>' + esc(x.name) + '</b><span class="small">' + esc(xon ? (x.title || x.app || (x.state === 'on' ? 'On' : x.state)) : 'Off') + '</span></span>' +
+      (xon && (x.state === 'playing' || x.state === 'paused') ? '<button class="ib" data-act="m_play_pause" data-e="' + x.entity + '" aria-label="Play or pause">' + ic(x.state === 'playing' ? 'pause' : 'play') + '</button>' : '') +
+      '<button class="ib' + (xon ? ' on' : '') + '" data-act="m_toggle" data-e="' + x.entity + '" aria-label="Power">' + ic('power') + '</button></div>';
+  }
+  function featured(m) {
     var on = isOn(m), playing = m.state === 'playing';
     var pos = m.position;
     if (pos != null && playing && m.position_at) pos += (Date.now() - new Date(m.position_at).getTime()) / 1000;
     var pct = m.duration ? Math.min(100, (pos || 0) / m.duration * 100) : null;
-    var srcs = (m.sources || []).slice(0, 14);
-    var html = header('Media', mediaVal() || 'Nothing playing') + notConnected() +
-      '<section class="card np"' + (m.picture ? ' style="--art:url(\'/media' + esc(m.picture) + '\')"' : '') + '><div class="np-bg"></div><div class="np-in">' +
-      '<div class="art big' + (!m.picture && m.app && m.app !== 'Home screen' ? ' app' : '') + '"' + artStyle(m) + '>' + (m.picture ? '' : (m.app && m.app !== 'Home screen' ? '<span class="app-name">' + esc(m.app) + '</span>' : ic(m.kind === 'music' ? 'music' : 'media', 64))) + '</div>' +
+    var appTile = !m.picture && m.app && m.app !== 'Home screen';
+    return '<section class="card np"' + (m.picture ? ' style="--art:url(\'/media' + esc(m.picture) + '\')"' : '') + '><div class="np-bg"></div><div class="np-in">' +
+      '<div class="art big' + (appTile ? ' app' : '') + '"' + artStyle(m) + '>' + (m.picture ? '' : appTile ? '<span class="app-name">' + esc(m.app) + '</span>' : ic(m.cat === 'music' ? 'music' : m.cat === 'game' ? 'game' : 'media', 64)) + '</div>' +
       '<div class="np-main"><div class="np-dev"><span class="small">' + esc(m.name) + (m.area ? ' · ' + esc(m.area) : '') + '</span>' +
       '<button class="ib' + (on ? ' on' : '') + '" data-act="m_toggle" data-e="' + m.entity + '" aria-label="Power">' + ic('power') + '</button></div>' +
       '<div class="np-title">' + esc(on ? (m.title || m.app || (m.state === 'idle' ? 'Ready' : 'On')) : 'Off') + '</div>' +
-      '<div class="np-sub">' + esc([m.artist, m.album].filter(Boolean).join(' · ') || (on && m.app && m.app !== m.title ? m.app : on && !m.title && m.app && m.app !== 'Home screen' ? 'Watching on ' + m.name : '')) + '</div>' +
+      '<div class="np-sub">' + esc([m.artist, m.album].filter(Boolean).join(' · ') || (on && m.title && m.app && m.app !== m.title ? m.app : '')) + '</div>' +
       (pct != null ? '<div class="prog"><i style="width:' + pct + '%"></i></div><div class="prog-t"><span>' + mmss(pos) + '</span><span>' + mmss(m.duration) + '</span></div>' : '') +
       (on ? '<div class="np-ctrls"><button class="ib lg" data-act="m_previous" data-e="' + m.entity + '" aria-label="Previous">' + ic('prev', 24) + '</button>' +
         '<button class="ib xl" data-act="m_play_pause" data-e="' + m.entity + '" aria-label="Play or pause">' + ic(playing ? 'pause' : 'play', 30) + '</button>' +
@@ -230,17 +254,31 @@
           '<input type="range" class="blue" min="0" max="100" value="' + m.volume + '" style="--p:' + m.volume + '%" data-act="volume" data-e="' + m.entity + '" aria-label="Volume"><span class="num">' + m.volume + '</span></div>'
           : '<div class="np-vol"><button class="ib" data-act="m_volume_down" data-e="' + m.entity + '" aria-label="Volume down">' + ic('voldn') + '</button><button class="ib" data-act="m_volume_up" data-e="' + m.entity + '" aria-label="Volume up">' + ic('volup') + '</button></div>')
         : '<button class="btn pri" data-act="m_toggle" data-e="' + m.entity + '" style="align-self:flex-start;margin-top:8px">Turn on</button>') +
-      '</div></div>' +
-      (on && srcs.length ? '<div class="srcs"><span class="small">Watch or listen on</span><div>' + srcs.map(function (sv) { return '<button class="scene' + (sv === m.source ? ' cur' : '') + '" data-act="m_source" data-e="' + m.entity + '" data-src="' + esc(sv) + '">' + esc(sv) + '</button>'; }).join('') + '</div></div>' : '') +
-      '</section>';
-    var others = V.media.filter(function (x) { return x.entity !== m.entity; });
-    if (others.length) html += '<h2 class="lbl" style="margin:4px 2px 0">Other devices</h2><div class="devs">' + others.map(function (x) {
-      var xon = isOn(x);
-      return '<div class="card dev' + (x.state === 'playing' ? ' playing' : '') + '" data-sel="' + x.entity + '" role="button" tabindex="0"><span class="art sm"' + artStyle(x) + '>' + (x.picture ? '' : ic('media', 20)) + '</span>' +
-        '<span class="mt"><b>' + esc(x.name) + '</b><span class="small">' + esc(xon ? (x.title || x.app || (x.state === 'on' ? 'On' : x.state)) : 'Off') + '</span></span>' +
-        (xon && (x.state === 'playing' || x.state === 'paused') ? '<button class="ib" data-act="m_play_pause" data-e="' + x.entity + '" aria-label="Play or pause">' + ic(x.state === 'playing' ? 'pause' : 'play') + '</button>' : '') +
-        '<button class="ib' + (xon ? ' on' : '') + '" data-act="m_toggle" data-e="' + x.entity + '" aria-label="Power">' + ic('power') + '</button></div>';
-    }).join('') + '</div>';
+      '</div></div></section>';
+  }
+  function pgMedia() {
+    if (!V.media.length) return header('Media', '') + notConnected() + '<div class="empty">No TVs, speakers or consoles found yet.</div>';
+    var m = V.media.find(function (x) { return x.entity === mediaSel; }) || nowPlaying() || V.media.find(isOn) || V.media[0];
+    mediaSel = m.entity;
+    var by = function (c) { return V.media.filter(function (x) { return x.cat === c; }); };
+    var tvs = by('video'), music = by('music'), games = by('game');
+    var tv = tvs.find(function (x) { return x.remote; }) || null;
+    var html = header('Media', mediaVal() || 'Nothing on') + notConnected() + featured(m);
+    // Watch
+    html += '<div class="msec"><h2>' + ic('media', 20) + 'Watch</h2>' + (tv ? (isOn(tv) ? appTiles(tv, APPS_WATCH) : '<button class="btn pri" data-act="m_toggle" data-e="' + tv.entity + '">Turn on ' + esc(tv.name) + '</button>') : '') +
+      (tvs.length > 1 || (tvs.length && tvs[0] !== m) ? '<div class="devs">' + tvs.filter(function (x) { return x !== m; }).map(devCard).join('') + '</div>' : '') + '</div>';
+    // Listen
+    html += '<div class="msec"><h2>' + ic('music', 20) + 'Listen</h2>' +
+      (music.length ? '<div class="devs">' + music.filter(function (x) { return x !== m; }).map(devCard).join('') + '</div>' : '') +
+      (tv && isOn(tv) ? '<div class="small" style="margin:2px 2px 8px">On the TV</div>' + appTiles(tv, APPS_LISTEN) : '') +
+      (!music.length ? '<div class="small">The Echo speakers aren\u2019t connected to Home Assistant, so they can\u2019t show here.</div>' : '') + '</div>';
+    // Play
+    if (games.length) html += '<div class="msec"><h2>' + ic('game', 20) + 'Play</h2><div class="games">' + games.map(function (g) {
+      var gon = isOn(g);
+      return '<div class="card game' + (gon ? ' on' : '') + '" data-sel="' + g.entity + '" role="button" tabindex="0"><div class="gart"' + artStyle(g) + '>' + (g.picture ? '' : ic('game', 40)) + '</div>' +
+        '<div class="mt"><b>' + esc(g.name) + '</b><span class="small">' + esc(gon ? (g.title || 'On') : 'Off') + '</span></div>' +
+        '<button class="ib' + (gon ? ' on' : '') + '" data-act="m_toggle" data-e="' + g.entity + '" aria-label="Power">' + ic('power') + '</button></div>';
+    }).join('') + '</div></div>';
     return html;
   }
 
@@ -298,28 +336,38 @@
       stat('Price now', pence(rate), 'var(--grid)', e.next_rate ? 'Next ' + pence(e.next_rate) + ' · gas ' + pence(g.current_rate) : '') +
       stat('Solar today', so.today != null ? f1(so.today) + '<span class="unit"> kWh</span>' : '–', 'var(--solar)', so.remaining != null ? f1(so.remaining) + ' kWh still to come' : 'Forecast') +
       '</div>';
-    // Prices today
+    // Prices today: a short strip, or one line when the price is the same all day.
     if (V.rates.length) {
-      var max = Math.max.apply(null, V.rates.map(function (r) { return r.value || 0; })) || 1, nowT = Date.now();
-      html += '<section class="card"><div class="sec-h"><h2 class="lbl">Electricity prices today</h2><span class="small"><i class="key" style="background:var(--batt)"></i>cheap <i class="key" style="background:var(--grid)"></i>standard <i class="key" style="background:var(--bad)"></i>peak</span></div><div class="bars">' + V.rates.map(function (r) {
+      var vals = V.rates.map(function (r) { return r.value || 0; }), max = Math.max.apply(null, vals) || 1, min = Math.min.apply(null, vals), nowT = Date.now();
+      if (max - min < 0.005) html += '<section class="card flat"><span class="lbl" style="margin:0">Electricity price</span><span class="num" style="font-size:22px;color:var(--grid)">' + (max * 100).toFixed(1) + 'p</span><span class="small">the same all day · cheap night rates start with Octopus Flux</span></section>';
+      else html += '<section class="card"><div class="sec-h"><h2 class="lbl">Electricity prices today</h2><span class="small"><i class="key" style="background:var(--batt)"></i>cheap <i class="key" style="background:var(--grid)"></i>standard <i class="key" style="background:var(--bad)"></i>peak</span></div><div class="bars short">' + V.rates.map(function (r) {
         var cur = new Date(r.start).getTime() <= nowT && nowT < new Date(r.end).getTime(), v = r.value || 0;
         var col = v < 0.15 ? 'var(--batt)' : v > 0.30 ? 'var(--bad)' : 'var(--grid)';
-        return '<div class="' + (cur ? 'now' : '') + '" style="height:' + Math.max(2, v / max * 100) + '%;background:' + col + '" title="' + hhmm(r.start) + ' ' + (v * 100).toFixed(1) + 'p"></div>';
+        return '<div class="' + (cur ? 'now' : '') + '" style="height:' + Math.max(4, (v - min * .6) / (max - min * .6) * 100) + '%;background:' + col + '"></div>';
       }).join('') + '</div><div class="axis"><span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>24:00</span></div></section>';
     }
-    // Solar forecast + costs side by side
-    html += '<div class="grid g2">';
+    // Today against yesterday, as bars
+    var ec = (e.current_accumulative_cost || {}).value, ey = (e.previous_accumulative_cost || {}).value, gc = (g.current_accumulative_cost || {}).value, gy = (g.previous_accumulative_cost || {}).value;
+    var top = Math.max(ec || 0, ey || 0, gc || 0, gy || 0) || 1;
+    var bar = function (label, col, now, yday, used) {
+      return '<div class="cmp"><div class="cmp-h"><span><i class="key" style="background:' + col + '"></i>' + label + '</span><span class="num">' + (now != null ? '£' + now.toFixed(2) : '–') + '</span></div>' +
+        '<div class="cmp-b"><i style="width:' + ((now || 0) / top * 100) + '%;background:' + col + '"></i></div><div class="cmp-b y"><i style="width:' + ((yday || 0) / top * 100) + '%"></i></div>' +
+        '<div class="small">' + used + ' today · yesterday ' + (yday != null ? '£' + yday.toFixed(2) : '–') + '</div></div>';
+    };
+    var tot = (ec || 0) + (gc || 0), totY = (ey || 0) + (gy || 0);
+    html += '<div class="grid g2"><section class="card"><div class="sec-h"><h2 class="lbl">Today so far</h2><span class="num" style="font-size:20px">£' + tot.toFixed(2) + '</span></div>' +
+      bar('Electricity', 'var(--grid)', ec, ey, kwh(e.current_accumulative_consumption) + ' kWh') + bar('Gas', 'var(--warm)', gc, gy, kwh(g.current_accumulative_consumption_kwh) + ' kWh') +
+      '<div class="small" style="margin-top:8px">' + (totY ? (tot <= totY ? 'So far £' + (totY - tot).toFixed(2) + ' under' : '£' + (tot - totY).toFixed(2) + ' over') + ' yesterday\u2019s total · ' : '') +
+      'standing charges ' + pounds({ value: ((e.current_standing_charge || {}).value || 0) + ((g.current_standing_charge || {}).value || 0) }) + ' a day' + (V.points && V.points.value != null ? ' · ' + Math.round(V.points.value) + ' Octoplus points' : '') + '</div></section>';
     if (so.roofs.length) {
       var mx = Math.max.apply(null, so.roofs.map(function (r) { return Math.max(r.today || 0, r.tomorrow || 0); })) || 1;
-      html += '<section class="card"><div class="sec-h"><h2 class="lbl">Solar forecast</h2><span class="small">Today ' + f1(so.today) + ' · tomorrow ' + f1(so.tomorrow) + ' kWh</span></div>' + so.roofs.map(function (r) {
-        return '<div class="roof"><span>' + esc(r.name.replace(/^Solar\s*/, '')) + '</span><div><div class="track"><i style="width:' + ((r.today || 0) / mx * 100) + '%"></i></div><div class="track" style="margin-top:6px"><i style="width:' + ((r.tomorrow || 0) / mx * 100) + '%;opacity:.5"></i></div></div><span class="num" style="text-align:right">' + f1(r.today) + '<br><span class="small">' + f1(r.tomorrow) + '</span></span></div>';
-      }).join('') + (so.roofs[0].peak ? '<div class="small" style="margin-top:6px">Sunniest around ' + new Date(so.roofs[0].peak).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) + ' today</div>' : '') + '</section>';
+      html += '<section class="card"><div class="sec-h"><h2 class="lbl">Solar forecast</h2><span class="small"><i class="key" style="background:var(--solar)"></i>today <i class="key" style="background:var(--solar);opacity:.45"></i>tomorrow</span></div>' +
+        '<div class="sol-tot"><div><span class="num">' + f1(so.today) + '</span><span class="small"> kWh today</span></div><div><span class="num">' + f1(so.tomorrow) + '</span><span class="small"> kWh tomorrow</span></div></div>' +
+        so.roofs.map(function (r) {
+          return '<div class="roof"><span>' + esc(r.name.replace(/^Solar\s*/, '')) + '</span><div><div class="track"><i style="width:' + ((r.today || 0) / mx * 100) + '%"></i></div><div class="track" style="margin-top:5px"><i style="width:' + ((r.tomorrow || 0) / mx * 100) + '%;opacity:.45"></i></div></div><span class="num" style="text-align:right">' + f1(r.today) + '<br><span class="small">' + f1(r.tomorrow) + '</span></span></div>';
+        }).join('') + (so.roofs[0].peak ? '<div class="small" style="margin-top:6px">Sunniest around ' + new Date(so.roofs[0].peak).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) + ' today</div>' : '') + '</section>';
     }
-    html += '<section class="card"><h2 class="lbl">Today so far</h2><table class="costs"><tr><th></th><th>Used</th><th>Cost</th><th>Yesterday</th></tr>' +
-      '<tr><td><i class="key" style="background:var(--grid)"></i>Electricity</td><td>' + kwh(e.current_accumulative_consumption) + ' kWh</td><td>' + pounds(e.current_accumulative_cost) + '</td><td>' + pounds(e.previous_accumulative_cost) + '</td></tr>' +
-      '<tr><td><i class="key" style="background:var(--warm)"></i>Gas</td><td>' + kwh(g.current_accumulative_consumption_kwh) + ' kWh</td><td>' + pounds(g.current_accumulative_cost) + '</td><td>' + pounds(g.previous_accumulative_cost) + '</td></tr></table>' +
-      '<div class="small" style="margin-top:8px">Standing charges ' + pounds({ value: ((e.current_standing_charge || {}).value || 0) + ((g.current_standing_charge || {}).value || 0) }) + ' a day' +
-      (V.points && V.points.value != null ? ' · Octoplus ' + Math.round(V.points.value) + ' points' : '') + '</div></section></div>';
+    html += '</div>';
     return html;
   }
   function cheapestAhead() {
@@ -331,11 +379,71 @@
   function k1(v) { return v == null ? '–' : (Math.round(Math.abs(v) * 10) / 10).toFixed(1); }
   function stat(label, value, colour, sub) { return '<section class="card"><h2 class="lbl">' + label + '</h2><div class="num big" style="color:' + colour + '">' + value + '</div><div class="small">' + (sub || '') + '</div></section>'; }
 
+  function compass(deg) { return deg == null ? '' : ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(((deg % 360) + 360) % 360 / 45) % 8]; }
+  function tHM(iso) { return iso ? new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '–'; }
+  function wxStory(w) {
+    var hr = w.hourly || [], wet = function (f) { return (f.precipitation_probability || 0) >= 50 || /rain|pour|snow|lightning/.test(f.condition || ''); };
+    if (!hr.length) return '';
+    var nowWet = wet(hr[0]), k = hr.findIndex(function (f) { return wet(f) !== nowWet; });
+    var mins = hr.slice(0, 12).map(function (f) { return f.temperature; }), lo = Math.min.apply(null, mins);
+    var a = nowWet ? (k > 0 ? 'Wet until about ' + hTime(hr[k].datetime) + ', then drier.' : 'Wet for the next while.') : (k > 0 ? 'Dry until about ' + hTime(hr[k].datetime) + ', then rain.' : 'Staying dry.');
+    return a + ' Down to ' + Math.round(lo) + '° over the next 12 hours.';
+  }
+  function hTime(iso) { return String(new Date(iso).getHours()).padStart(2, '0') + ':00'; }
+  function wxTips(w) {
+    var tips = [], hr = (w.hourly || []).slice(0, 14), cold = Math.min.apply(null, hr.map(function (f) { return f.temperature; }).concat([w.temp]));
+    var rainy = hr.filter(function (f) { return (f.precipitation_probability || 0) >= 50; });
+    if (rainy.length) tips.push(['rain', 'Umbrella and wellies', 'Rain likely around ' + hTime(rainy[0].datetime)]);
+    if (cold <= 2) tips.push(['snow', 'Frosty', 'Down to ' + Math.round(cold) + '°: scrape the car, hats and gloves']);
+    else if (cold <= 8) tips.push(['cloud', 'Warm coats', 'Only ' + Math.round(cold) + '° at its coldest']);
+    if ((w.gust || w.wind || 0) >= 40) tips.push(['wind', 'Windy', 'Gusts to ' + Math.round(w.gust || w.wind) + ' ' + (w.wind_unit || 'km/h') + ': bring in the bins and toys']);
+    if ((w.uv || 0) >= 4) tips.push(['sunny', 'Sun cream', 'UV ' + Math.round(w.uv) + ' today']);
+    if (!tips.length) tips.push(['partlycloudy', 'Nice and easy', 'No rain or cold to worry about']);
+    return tips;
+  }
+  function hourChart(hr) {
+    if (!hr.length) return '';
+    var W = 960, H = 200, padT = 44, padB = 54, n = hr.length, step = W / n;
+    var t = hr.map(function (f) { return f.temperature; }), hi = Math.max.apply(null, t), lo = Math.min.apply(null, t), span = Math.max(4, hi - lo);
+    var y = function (v) { return padT + (1 - (v - lo) / span) * (H - padT - padB); };
+    var pts = hr.map(function (f, i) { return [step * i + step / 2, y(f.temperature)]; });
+    var line = pts.map(function (p, i) { return (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1); }).join(' ');
+    var area = line + ' L' + pts[n - 1][0] + ' ' + (H - padB) + ' L' + pts[0][0] + ' ' + (H - padB) + 'Z';
+    var bars = hr.map(function (f, i) { var pp = f.precipitation_probability || 0; return pp ? '<rect x="' + (step * i + step * .2) + '" y="' + (H - padB - pp / 100 * 60) + '" width="' + step * .6 + '" height="' + pp / 100 * 60 + '" rx="3" fill="rgba(90,169,255,.35)"/>' : ''; }).join('');
+    var labels = hr.map(function (f, i) {
+      return (i % 3 ? '' : '<text x="' + pts[i][0] + '" y="' + (pts[i][1] - 12) + '" class="ct">' + Math.round(f.temperature) + '°</text>') +
+        (i % 3 ? '' : '<text x="' + pts[i][0] + '" y="' + (H - 30) + '" class="cx">' + hTime(f.datetime).replace(':00', '') + '</text>') +
+        (i % 3 ? '' : '<text x="' + pts[i][0] + '" y="' + (H - 12) + '" class="cp">' + (f.precipitation_probability != null ? f.precipitation_probability + '%' : '') + '</text>');
+    }).join('');
+    return '<svg class="hchart" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" role="img" aria-label="Temperature and chance of rain, next 24 hours">' +
+      '<defs><linearGradient id="tg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F5B841" stop-opacity=".35"/><stop offset="1" stop-color="#F5B841" stop-opacity="0"/></linearGradient></defs>' +
+      bars + '<path d="' + area + '" fill="url(#tg)"/><path d="' + line + '" fill="none" stroke="#F5B841" stroke-width="3" stroke-linejoin="round"/>' + labels + '</svg>';
+  }
   function pgWeather() {
-    var w = V.weather, html = header('Weather', '') + '<div class="grid g3">' + stat('Now', Math.round(w.temp) + '°', 'var(--ink)', wxText(w.state)) +
-      stat('Wind', w.wind != null ? Math.round(w.wind) + '<span class="unit"> km/h</span>' : '–', 'var(--ink)', '') + stat('Humidity', w.humidity != null ? w.humidity + '%' : '–', 'var(--ink)', '') + '</div>';
-    if (w.hourly && w.hourly.length) html += '<section class="card"><h2 class="lbl">Next 12 hours</h2><div class="grid" style="grid-template-columns:repeat(12,1fr);text-align:center">' + w.hourly.map(function (f) {
-      return '<div><div class="small">' + hhmm(f.datetime) + '</div><div class="num" style="font-size:20px">' + Math.round(f.temperature) + '°</div><div class="small">' + (f.precipitation_probability != null ? f.precipitation_probability + '%' : '') + '</div></div>'; }).join('') + '</div></section>';
+    var w = V.weather, k = wxKind(w.state), nt = isNight(), d = w.daily || [], d0 = d[0] || {};
+    var html = header('Weather', 'Forecast from Met.no');
+    html += '<section class="card wx-big" style="background:' + skyCss(k, nt) + '">' + fxCanvas(k, nt) + '<div class="wx-in">' +
+      '<div class="wx-now">' + wxIcon(w.state, 84, nt) + '<span class="num t">' + Math.round(w.temp) + '°</span><div><div class="c">' + esc(wxText(w.state)) + '</div>' +
+      '<div class="small">' + (w.feels != null ? 'Feels like ' + Math.round(w.feels) + '° · ' : '') + (d0.temperature != null ? 'High ' + Math.round(d0.temperature) + '° · low ' + Math.round(d0.templow) + '°' : '') + '</div></div></div>' +
+      '<div class="wx-story">' + esc(wxStory(w)) + '</div></div></section>';
+    html += '<div class="tips">' + wxTips(w).map(function (t) { return '<div class="card tip">' + wxIcon(t[0], 34, false) + '<div><b>' + esc(t[1]) + '</b><div class="small">' + esc(t[2]) + '</div></div></div>'; }).join('') + '</div>';
+    if (w.hourly && w.hourly.length) html += '<section class="card"><div class="sec-h"><h2 class="lbl">Next 24 hours</h2><span class="small"><i class="key" style="background:#F5B841"></i>temperature <i class="key" style="background:rgba(90,169,255,.6)"></i>chance of rain</span></div>' +
+      '<div class="hicons">' + w.hourly.filter(function (f, i) { return !(i % 3); }).map(function (f) { return '<span>' + wxIcon(f.condition, 26, (function (h) { return h < 7 || h >= 17; })(new Date(f.datetime).getHours())) + '</span>'; }).join('') + '</div>' + hourChart(w.hourly) + '</section>';
+    if (d.length) {
+      var lo = Math.min.apply(null, d.map(function (x) { return x.templow; })), hi = Math.max.apply(null, d.map(function (x) { return x.temperature; })), sp = Math.max(1, hi - lo);
+      html += '<section class="card"><h2 class="lbl">Next 7 days</h2>' + d.map(function (x, i) {
+        return '<div class="day7"><span class="dn">' + (i ? new Date(x.datetime).toLocaleDateString('en-GB', { weekday: 'short' }) : 'Today') + '</span>' + wxIcon(x.condition, 30, false) +
+          '<span class="small rp">' + (x.precipitation_probability ? x.precipitation_probability + '%' : '') + '</span><span class="num lo">' + Math.round(x.templow) + '°</span>' +
+          '<span class="rng"><i style="left:' + ((x.templow - lo) / sp * 100) + '%;right:' + ((hi - x.temperature) / sp * 100) + '%"></i></span><span class="num hi">' + Math.round(x.temperature) + '°</span></div>';
+      }).join('') + '</section>';
+    }
+    var arrow = '<svg class="needle" width="64" height="64" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="29" fill="none" stroke="var(--line2)" stroke-width="2"/>' +
+      '<text x="32" y="12" class="cn">N</text><g transform="rotate(' + ((w.bearing || 0) + 180) + ' 32 32)"><path d="M32 12l6 20h-12z" fill="#5AA9FF"/><path d="M32 52l-6-20h12z" fill="#2C333C"/></g></svg>';
+    html += '<div class="grid g3 wx-det">' +
+      '<section class="card"><h2 class="lbl">Wind</h2><div class="wind">' + arrow + '<div><span class="num big">' + (w.wind != null ? Math.round(w.wind) : '–') + '</span><span class="unit"> ' + esc(w.wind_unit || 'km/h') + '</span><div class="small">From the ' + (compass(w.bearing) || '–') + (w.gust ? ' · gusts ' + Math.round(w.gust) : '') + '</div></div></div></section>' +
+      '<section class="card"><h2 class="lbl">Sun</h2><div class="sunr"><div>' + wxIcon('sunny', 26) + '<span class="num">' + tHM(w.sunrise) + '</span><span class="small">rise</span></div><div>' + wxIcon('clear-night', 26) + '<span class="num">' + tHM(w.sunset) + '</span><span class="small">set</span></div></div></section>' +
+      '<section class="card"><h2 class="lbl">Air</h2><div class="air"><div><span class="num">' + (w.humidity != null ? Math.round(w.humidity) + '%' : '–') + '</span><span class="small">humidity</span></div><div><span class="num">' + (w.pressure != null ? Math.round(w.pressure) : '–') + '</span><span class="small">hPa</span></div>' +
+      '<div><span class="num">' + (w.uv != null ? Math.round(w.uv) : '–') + '</span><span class="small">UV</span></div><div><span class="num">' + (w.cloud != null ? Math.round(w.cloud) + '%' : '–') + '</span><span class="small">cloud</span></div></div></section></div>';
     return html;
   }
 
@@ -347,6 +455,137 @@
     return html;
   }
 
+  /* ---------------- weather: kinds, icons and animated skies ---------------- */
+  function wxKind(st) {
+    st = String(st || '');
+    if (/lightning/.test(st)) return 'storm';
+    if (/pouring/.test(st)) return 'pour';
+    if (/snowy-rainy/.test(st)) return 'sleet';
+    if (/snow|hail/.test(st)) return 'snow';
+    if (/rain/.test(st)) return 'rain';
+    if (/fog/.test(st)) return 'fog';
+    if (/wind/.test(st)) return 'wind';
+    if (/partly/.test(st)) return 'partly';
+    if (/cloud/.test(st)) return 'cloud';
+    if (/clear-night/.test(st)) return 'night';
+    if (/sunny|clear/.test(st)) return 'sun';
+    return 'cloud';
+  }
+  function isNight() { var w = V && V.weather; if (w && typeof w.sun_up === 'boolean') return !w.sun_up; var h = new Date().getHours(); return h < 7 || h >= 17; }
+  var SKY = {
+    sun: ['#3A78B8', '#7FB2DF'], partly: ['#3D6A96', '#7C9DBC'], cloud: ['#3E4C5C', '#66788A'], fog: ['#525C66', '#87919B'],
+    rain: ['#25313F', '#46576A'], pour: ['#1C2531', '#36434F'], storm: ['#191B27', '#3A3550'], snow: ['#5A6B7E', '#A9B8C8'],
+    sleet: ['#3E4C5C', '#7D8C9B'], wind: ['#36597C', '#6E93B5'], night: ['#0A1020', '#1B2744']
+  };
+  function skyCss(kind, night) {
+    var c = night ? (kind === 'sun' || kind === 'night' || kind === 'partly' ? SKY.night : [shade(SKY[kind][0], -.45), shade(SKY[kind][1], -.5)]) : SKY[kind];
+    return 'linear-gradient(170deg,' + c[0] + ' 0%,' + c[1] + ' 100%)';
+  }
+  function shade(hex, f) {
+    var n = parseInt(hex.slice(1), 16), r = n >> 16, g = n >> 8 & 255, b = n & 255;
+    var m = function (v) { return Math.max(0, Math.min(255, Math.round(v * (1 + f)))); };
+    return '#' + [m(r), m(g), m(b)].map(function (v) { return v.toString(16).padStart(2, '0'); }).join('');
+  }
+  function wxIcon(st, size, night) {
+    var k = wxKind(st), z = size || 28, sw = 1.8;
+    var sun = '<circle cx="12" cy="12" r="4.2" fill="#F5B841"/><g stroke="#F5B841" stroke-width="' + sw + '" stroke-linecap="round"><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></g>';
+    var moon = '<path d="M15.5 3.5a8 8 0 1 0 5 13.4A7 7 0 0 1 15.5 3.5z" fill="#E8D9A8"/>';
+    var cloud = function (y, c) { return '<path d="M7 ' + (18 + y) + 'h10a4 4 0 0 0 .4-7.98A5.5 5.5 0 0 0 6.6 11.3 3.4 3.4 0 0 0 7 ' + (18 + y) + 'z" fill="' + (c || '#C9D1DB') + '"/>'; };
+    var drops = '<g stroke="#5AA9FF" stroke-width="' + sw + '" stroke-linecap="round"><path d="M8.5 19.5l-1 2.5M12.5 19.5l-1 2.5M16.5 19.5l-1 2.5"/></g>';
+    var flakes = '<g fill="#fff"><circle cx="8" cy="20.5" r="1.2"/><circle cx="12" cy="22" r="1.2"/><circle cx="16" cy="20.5" r="1.2"/></g>';
+    var bolt = '<path d="M12.5 16l-2.5 4h2.5l-1 3.5 3.5-5h-2.5l1.2-2.5z" fill="#F5B841"/>';
+    var body = {
+      sun: night ? moon : sun,
+      night: moon,
+      partly: '<g transform="translate(-3 -4) scale(.8)">' + (night ? moon : sun) + '</g>' + cloud(1),
+      cloud: cloud(0, '#AEB7C3'),
+      fog: '<g stroke="#AEB7C3" stroke-width="' + sw + '" stroke-linecap="round"><path d="M4 9h16M3 13h18M5 17h14"/></g>',
+      rain: cloud(-3) + drops, pour: cloud(-3, '#8D97A5') + drops + '<path d="M10.5 19.5l-1 2.5M14.5 19.5l-1 2.5" stroke="#5AA9FF" stroke-width="' + sw + '" stroke-linecap="round"/>',
+      storm: cloud(-3, '#8D97A5') + bolt, snow: cloud(-3) + flakes, sleet: cloud(-3) + '<circle cx="9" cy="20.5" r="1.2" fill="#fff"/><path d="M13.5 19.5l-1 2.5" stroke="#5AA9FF" stroke-width="' + sw + '" stroke-linecap="round"/>',
+      wind: '<g stroke="#C9D1DB" stroke-width="' + sw + '" fill="none" stroke-linecap="round"><path d="M3 9h11a3 3 0 1 0-3-3M3 13h15a3 3 0 1 1-3 3M3 17h7"/></g>'
+    }[k];
+    return '<svg width="' + z + '" height="' + z + '" viewBox="0 0 24 24" aria-hidden="true">' + body + '</svg>';
+  }
+  function fxCanvas(kind, night) { return '<canvas class="fx" data-fx="' + kind + '" data-night="' + (night ? 1 : 0) + '" aria-hidden="true"></canvas>'; }
+
+  /* One animation loop for every sky on the page. Light enough for the wall screen. */
+  var FX = new WeakMap(), lastFx = 0;
+  function rnd(a, b) { return a + Math.random() * (b - a); }
+  function fxInit(c, kind, night, w, h) {
+    var n = { rain: 140, pour: 260, storm: 200, snow: 110, sleet: 120, wind: 40, fog: 6, cloud: 7, partly: 5, sun: 0, night: 0 }[kind] || 0, p = [];
+    for (var i = 0; i < n; i++) p.push({ x: rnd(0, w), y: rnd(0, h), v: rnd(.6, 1.4), r: rnd(.6, 1.8), o: rnd(0, 6.28) });
+    var stars = [];
+    if (night && (kind === 'sun' || kind === 'night' || kind === 'partly')) for (i = 0; i < 70; i++) stars.push({ x: rnd(0, w), y: rnd(0, h * .8), r: rnd(.4, 1.5), o: rnd(0, 6.28) });
+    return { kind: kind, night: night, w: w, h: h, p: p, stars: stars, flash: 0 };
+  }
+  function fxFrame(t) {
+    requestAnimationFrame(fxFrame);
+    if (document.hidden || t - lastFx < 33) return;
+    var dt = Math.min(60, t - lastFx) / 16.7; lastFx = t;
+    document.querySelectorAll('canvas.fx').forEach(function (c) {
+      var dpr = Math.min(1.5, window.devicePixelRatio || 1), w = c.clientWidth, h = c.clientHeight;
+      if (!w || !h) return;
+      var kind = c.dataset.fx, night = c.dataset.night === '1', S = FX.get(c);
+      if (!S || S.kind !== kind || S.night !== night || S.w !== w || S.h !== h) {
+        c.width = w * dpr; c.height = h * dpr; S = fxInit(c, kind, night, w, h); FX.set(c, S);
+      }
+      var x = c.getContext('2d'); x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, w, h);
+      var i, q, sec = t / 1000;
+      S.stars.forEach(function (s) { x.globalAlpha = .35 + .35 * Math.sin(sec * 1.5 + s.o); x.fillStyle = '#fff'; x.beginPath(); x.arc(s.x, s.y, s.r, 0, 6.28); x.fill(); });
+      x.globalAlpha = 1;
+      if ((kind === 'sun' || kind === 'partly') && !night) {
+        var sx = w * .82, sy = h * .22, g = x.createRadialGradient(sx, sy, 0, sx, sy, h * .9);
+        g.addColorStop(0, 'rgba(255,230,160,.55)'); g.addColorStop(.25, 'rgba(255,210,120,.18)'); g.addColorStop(1, 'rgba(255,210,120,0)');
+        x.fillStyle = g; x.fillRect(0, 0, w, h);
+        x.save(); x.translate(sx, sy); x.rotate(sec * .05); x.strokeStyle = 'rgba(255,236,190,.10)'; x.lineWidth = 14;
+        for (i = 0; i < 12; i++) { x.rotate(Math.PI / 6); x.beginPath(); x.moveTo(h * .18, 0); x.lineTo(h * .9, 0); x.stroke(); }
+        x.restore();
+        x.fillStyle = '#FFE7A8'; x.beginPath(); x.arc(sx, sy, h * .09, 0, 6.28); x.fill();
+      }
+      if ((kind === 'sun' || kind === 'night' || kind === 'partly') && night) {
+        x.fillStyle = 'rgba(232,217,168,.9)'; x.beginPath(); x.arc(w * .82, h * .24, h * .08, 0, 6.28); x.fill();
+        x.fillStyle = 'rgba(10,16,32,1)'; x.beginPath(); x.arc(w * .82 + h * .035, h * .24 - h * .02, h * .075, 0, 6.28); x.fill();
+      }
+      if (kind === 'cloud' || kind === 'partly' || kind === 'fog' || kind === 'rain' || kind === 'pour' || kind === 'storm' || kind === 'snow' || kind === 'sleet') {
+        var cl = kind === 'fog' ? 'rgba(220,226,232,.10)' : night ? 'rgba(160,172,190,.10)' : 'rgba(255,255,255,.14)';
+        var nc = kind === 'partly' ? 4 : kind === 'cloud' || kind === 'fog' ? 7 : 5;
+        for (i = 0; i < nc; i++) {
+          var cx = ((sec * (6 + i * 2) + i * w / nc * 1.3) % (w + 400)) - 200, cy = h * (kind === 'fog' ? .2 + i * .12 : .08 + (i % 3) * .1);
+          x.fillStyle = cl; x.beginPath(); x.ellipse(cx, cy, 160 + i * 20, kind === 'fog' ? 22 : 40, 0, 0, 6.28); x.fill();
+          if (kind !== 'fog') { x.beginPath(); x.ellipse(cx + 70, cy - 18, 90, 34, 0, 0, 6.28); x.fill(); }
+        }
+      }
+      if (kind === 'rain' || kind === 'pour' || kind === 'storm' || kind === 'sleet') {
+        x.strokeStyle = 'rgba(180,210,255,.45)'; x.lineWidth = kind === 'pour' ? 1.4 : 1.1; x.beginPath();
+        for (i = 0; i < S.p.length; i++) {
+          q = S.p[i]; if (kind === 'sleet' && i % 2) continue;
+          var sp = (kind === 'pour' ? 17 : 12) * q.v * dt, len = (kind === 'pour' ? 18 : 13) * q.v;
+          q.y += sp; q.x -= sp * .18; if (q.y > h) { q.y = -20; q.x = rnd(0, w + 60); }
+          x.moveTo(q.x, q.y); x.lineTo(q.x + len * .18, q.y - len);
+        }
+        x.stroke();
+      }
+      if (kind === 'snow' || kind === 'sleet') {
+        x.fillStyle = 'rgba(255,255,255,.85)';
+        for (i = 0; i < S.p.length; i++) {
+          q = S.p[i]; if (kind === 'sleet' && !(i % 2)) continue;
+          q.y += 1.1 * q.v * dt; q.x += Math.sin(sec + q.o) * .5 * dt; if (q.y > h) { q.y = -5; q.x = rnd(0, w); }
+          x.beginPath(); x.arc(q.x, q.y, q.r * 1.6, 0, 6.28); x.fill();
+        }
+      }
+      if (kind === 'wind') {
+        x.strokeStyle = 'rgba(255,255,255,.22)'; x.lineWidth = 1.5; x.beginPath();
+        for (i = 0; i < S.p.length; i++) { q = S.p[i]; q.x += 9 * q.v * dt; if (q.x > w + 80) { q.x = -120; q.y = rnd(0, h); } x.moveTo(q.x, q.y); x.quadraticCurveTo(q.x + 40, q.y - 6, q.x + 90 * q.v, q.y); }
+        x.stroke();
+      }
+      if (kind === 'storm') {
+        if (S.flash <= 0 && Math.random() < .004 * dt) S.flash = 1;
+        if (S.flash > 0) { x.fillStyle = 'rgba(230,235,255,' + (.35 * S.flash) + ')'; x.fillRect(0, 0, w, h); S.flash -= .08 * dt; }
+      }
+    });
+  }
+  requestAnimationFrame(fxFrame);
+
   var PAGES = { home: pgHome, lights: pgLights, media: pgMedia, calendar: pgCalendar, energy: pgEnergy, weather: pgWeather, system: pgSystem };
 
   /* ---------------- drawing and data ---------------- */
@@ -357,9 +596,36 @@
     if (OLD_PAGES[page]) page = OLD_PAGES[page];
     if (!PAGES[page] || (page === 'weather' && !V.weather)) page = 'home';
     drawNav();
-    var st = $('main').scrollTop;
-    $('main').innerHTML = PAGES[page]();
-    $('main').scrollTop = st;
+    var tmp = document.createElement('div');
+    tmp.innerHTML = PAGES[page]();
+    var main = $('main');
+    if (main.dataset.page !== page) { main.innerHTML = ''; main.dataset.page = page; }
+    morphKids(main, tmp);
+  }
+  /* Update the page in place: unchanged pictures, sliders and animations are left alone. */
+  function morphKids(a, b) {
+    var ak = a.childNodes, bk = b.childNodes, i;
+    for (i = 0; i < bk.length; i++) {
+      if (i >= ak.length) a.appendChild(bk[i].cloneNode(true));
+      else morph(ak[i], bk[i]);
+    }
+    while (ak.length > bk.length) a.removeChild(a.lastChild);
+  }
+  function morph(a, b) {
+    if (a.nodeType !== b.nodeType || a.nodeName !== b.nodeName) { a.parentNode.replaceChild(b.cloneNode(true), a); return; }
+    if (a.nodeType === 3 || a.nodeType === 8) { if (a.nodeValue !== b.nodeValue) a.nodeValue = b.nodeValue; return; }
+    if (a.nodeType !== 1) return;
+    var busy = a === document.activeElement && a.tagName === 'INPUT';
+    var i, at;
+    for (i = a.attributes.length - 1; i >= 0; i--) { at = a.attributes[i].name; if (!b.hasAttribute(at)) a.removeAttribute(at); }
+    for (i = 0; i < b.attributes.length; i++) {
+      at = b.attributes[i];
+      if (a.getAttribute(at.name) !== at.value && !(busy && (at.name === 'value' || at.name === 'style'))) a.setAttribute(at.name, at.value);
+    }
+    if (a.tagName === 'INPUT' && !busy && a.value !== b.getAttribute('value') && b.hasAttribute('value')) a.value = b.getAttribute('value');
+    if (a.tagName === 'SELECT') { var bs = b.querySelector('option[selected]'); if (bs && a.value !== bs.textContent) a.value = bs.textContent; }
+    if (a.tagName === 'CANVAS') return;
+    morphKids(a, b);
   }
   function tick() { $('time').textContent = clockText(); $('date').textContent = dateText(); var p = document.querySelector('.ptop .num'); if (p) p.textContent = clockText(); }
   function load() {
@@ -387,6 +653,7 @@
     else if (a === 'room') { b.classList.toggle('on'); act({ action: 'room', on: b.dataset.on === '1', entities: b.dataset.ents.split(',') }); }
     else if (a === 'all_off') { act({ action: 'all_lights_off' }); toast('Turning every light off'); }
     else if (a === 'scene') { act({ entity: e, action: 'on' }); toast(b.textContent + ' on'); }
+    else if (a === 'm_launch') { act({ entity: e, action: 'launch', value: b.dataset.app }); toast('Opening ' + b.textContent.replace('On now', '')); }
     else if (a === 'm_source') { act({ entity: e, action: 'source', value: b.dataset.src }); toast(b.dataset.src); }
     else if (a.indexOf('m_') === 0) { act({ entity: e, action: a.slice(2), value: b.dataset.v === '1' }); }
     else if (a === 'update') { fetch('/api/admin/update', { method: 'POST', body: '{}' }).then(function () { toast('Checking for an update. The page reloads if there is one.'); setTimeout(function () { location.reload(); }, 20000); }); }

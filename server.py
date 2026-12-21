@@ -93,14 +93,16 @@ def poll_loop():
                 with LOCK: STATE['events'] = ev
                 last_cal = t
             if t - last_wx > 900:
-                wx = [e for e in states if e.startswith('weather.')]
+                wx = sorted((e for e in states if e.startswith('weather.')), key=lambda e: e != 'weather.home')
                 if wx:
-                    try:
-                        r = ha('POST', '/api/services/weather/get_forecasts?return_response', {'entity_id': wx[0], 'type': 'hourly'})
-                        fc = (r.get('service_response') or {}).get(wx[0], {}).get('forecast', [])
-                        with LOCK: STATE['weather'] = {'entity': wx[0], 'hourly': fc[:12]}
-                    except Exception:
-                        pass
+                    out = {'entity': wx[0], 'hourly': [], 'daily': []}
+                    for kind, n in (('hourly', 24), ('daily', 7)):
+                        try:
+                            r = ha('POST', '/api/services/weather/get_forecasts?return_response', {'entity_id': wx[0], 'type': kind})
+                            out[kind] = ((r.get('service_response') or {}).get(wx[0], {}).get('forecast', []))[:n]
+                        except Exception:
+                            pass
+                    with LOCK: STATE['weather'] = out
                 last_wx = t
         except urllib.error.HTTPError as e:
             STATE.update(ok=False, error='Home Assistant refused the token (HTTP %d). Open /setup to enter a new one.' % e.code if e.code == 401 else 'Home Assistant error %d' % e.code)
@@ -220,7 +222,10 @@ def build():
         title = a.get('media_title') or ''
         if title and '.' in title and ' ' not in title:
             title = app_label(title)
-        media.append({'entity': e, 'name': a.get('friendly_name', e), 'state': s['state'], 'area': A.get(e, ''), 'remote': 'app_id' in a,
+        nm = (e + ' ' + a.get('friendly_name', '')).lower()
+        cat = 'game' if re.search(r'playstation|ps5|ps4|xbox|nintendo|switch_|steam', nm) else \
+              'video' if ('app_id' in a or re.search(r'\btv\b|_tv|television|chromecast|fire|roku|apple_tv|shield', nm)) else 'music'
+        media.append({'entity': e, 'name': a.get('friendly_name', e), 'state': s['state'], 'area': A.get(e, ''), 'remote': 'app_id' in a, 'cat': cat,
                       'title': title, 'artist': a.get('media_artist') or a.get('media_series_title') or '',
                       'volume': round((a.get('volume_level') or 0) * 100) if a.get('volume_level') is not None else None,
                       'muted': bool(a.get('is_volume_muted')), 'source': a.get('source'), 'sources': (a.get('source_list') or [])[:30],
@@ -351,9 +356,14 @@ def build():
 
     weather = None
     if WX and WX['entity'] in S:
-        w = S[WX['entity']]
-        weather = {'state': w['state'], 'temp': w['attributes'].get('temperature'), 'unit': w['attributes'].get('temperature_unit', '°C'),
-                   'wind': w['attributes'].get('wind_speed'), 'humidity': w['attributes'].get('humidity'), 'hourly': WX['hourly']}
+        w = S[WX['entity']]; wa = w['attributes']; sun = S.get('sun.sun', {}).get('attributes', {})
+        weather = {'state': w['state'], 'temp': wa.get('temperature'), 'unit': wa.get('temperature_unit', '°C'),
+                   'feels': wa.get('apparent_temperature'), 'wind': wa.get('wind_speed'), 'gust': wa.get('wind_gust_speed'),
+                   'bearing': wa.get('wind_bearing'), 'humidity': wa.get('humidity'), 'pressure': wa.get('pressure'),
+                   'uv': wa.get('uv_index'), 'dew': wa.get('dew_point'), 'cloud': wa.get('cloud_coverage'),
+                   'wind_unit': wa.get('wind_speed_unit', 'km/h'), 'sunrise': sun.get('next_rising'), 'sunset': sun.get('next_setting'),
+                   'sun_up': S.get('sun.sun', {}).get('state') == 'above_horizon',
+                   'hourly': WX.get('hourly', []), 'daily': WX.get('daily', [])}
 
     return {'ok': ok, 'error': err, 'updated': upd, 'now': now().isoformat(timespec='seconds'), 'rooms': room_list, 'lights_on': lights_on,
             'media': media, 'bins': bins, 'calendars': cals, 'agenda': agenda, 'elec': elec, 'gas': gas, 'rates': rates, 'points': points,
@@ -393,6 +403,11 @@ def do_action(b):
         if act == 'mute': return call('media_player', 'volume_mute', {'entity_id': e, 'is_volume_muted': bool(b.get('value'))})
         if act == 'volume': return call('media_player', 'volume_set', {'entity_id': e, 'volume_level': max(0, min(100, int(b.get('value', 0)))) / 100})
         if act == 'source': return call('media_player', 'select_source', {'entity_id': e, 'source': str(b.get('value', ''))})
+        if act == 'launch':
+            app = str(b.get('value', ''))
+            if app not in APP_NAMES or 'app_id' not in S[e]['attributes']:
+                raise ValueError('not allowed')
+            return call('media_player', 'play_media', {'entity_id': e, 'media_content_type': 'app', 'media_content_id': app})
     if d == 'switch' and 'adguard' in e and 'dhcp' not in e and act == 'toggle':
         return call('switch', 'toggle', {'entity_id': e})
     raise ValueError('not allowed')
@@ -459,7 +474,8 @@ class H(BaseHTTPRequestHandler):
         self.send_response(code)
         self.send_header('Content-Type', ctype)
         self.send_header('Content-Length', str(len(body)))
-        self.send_header('Cache-Control', 'no-store')
+        if 'Cache-Control' not in (extra or {}):
+            self.send_header('Cache-Control', 'no-store')
         for k, v in (extra or {}).items():
             self.send_header(k, v)
         self.end_headers()
