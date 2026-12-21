@@ -297,13 +297,17 @@
     var nice = function (n) { var t = String(n).slice(board === 'Dartboard' ? 0 : board.length).trim(); return t.charAt(0).toUpperCase() + t.slice(1); };
     var val = function (x) { return /^(unknown|unavailable)$/.test(x.state) ? '–' : x.binary ? x.state : x.state.replace(/_/g, ' ') + (x.unit ? ' ' + x.unit : ''); };
     var st = d.find(function (x) { return /status|state|connect|online/i.test(x.name); });
-    var order = ['score', 'last dart', 'in visit', 'player', 'mode', 'checkout'];
-    var rest = d.filter(function (x) { return x !== st && !/^binary_sensor\./.test(x.entity); })
-      .sort(function (a, b) { var r = function (x) { var k = order.findIndex(function (o) { return x.name.toLowerCase().indexOf(o) >= 0; }); return k < 0 ? 99 : k; }; return r(a) - r(b); }).slice(0, 4);
-    var live = st ? !/off|unavail|disconn|stopp|idle|false|unknown/i.test(st.state) : d.some(function (x) { return !/^binary_sensor\./.test(x.entity) && !/^(unknown|unavailable|0)$/.test(x.state); });
+    var today = d.find(function (x) { return /darts today/i.test(x.name); });
+    var order = ['last dart score', '3-dart average', 'training darts', 'in visit'];
+    var rank = function (x) { var k = order.findIndex(function (o) { return x.name.toLowerCase().indexOf(o) >= 0; }); return k < 0 ? 99 : k; };
+    var rest = d.filter(function (x) { return x !== st && x !== today && !/^binary_sensor\./.test(x.entity) && rank(x) < 99; })
+      .sort(function (a, b) { return rank(a) - rank(b); }).slice(0, 4);
+    var visit = d.find(function (x) { return /in visit/i.test(x.name); });
+    var live = st ? !/off|unavail|disconn|stopp|idle|false|unknown/i.test(st.state) : !!(visit && +visit.state > 0);
+    var head = st ? val(st) : live ? 'In play' : today && +today.state > 0 ? today.state + ' darts today' : 'Ready to play';
     return '<div class="mcard game darts"><div class="art mc-art dart-art' + (live ? ' on' : '') + '">' + ic('darts', 52) + '</div><div class="mc-main">' +
       '<div class="np-dev"><span class="small">Autodarts · ' + esc(board) + ' board</span></div>' +
-      '<div class="mc-title">' + esc(st ? val(st) : live ? 'In play' : 'Ready') + '</div>' +
+      '<div class="mc-title">' + esc(head) + '</div>' +
       (rest.length ? '<div class="dchips">' + rest.map(function (x) { return '<span><b>' + esc(val(x)) + '</b>' + esc(nice(x.name)) + '</span>'; }).join('') + '</div>' : '') +
       '</div></div>';
   }
