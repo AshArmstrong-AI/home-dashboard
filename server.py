@@ -61,7 +61,9 @@ STATE = {'states': {}, 'areas': {}, 'floors': {}, 'events': {}, 'weather': None,
 AREA_TPL = ("{% for d in ['light','media_player','scene','switch'] %}{% for s in states[d] %}"
             "{% set e = s.entity_id %}{% set a = area_id(e) %}{% set dv = device_id(e) %}"
             "{% set ls = (labels(e) + (labels(dv) if dv else []) + (labels(a) if a else [])) | map('label_name') | join('|') %}"
-            "{{ e }}\t{{ area_name(e) or '' }}\t{{ (floor_name(a) if a else '') or '' }}\t{{ ls }}\n{% endfor %}{% endfor %}")
+            "{{ e }}\t{{ area_name(e) or '' }}\t{{ (floor_name(a) if a else '') or '' }}\t{{ ls }}\n{% endfor %}{% endfor %}"
+            # Straight from the floor list: every area on every floor.
+            "{% for f in floors() %}{% for a in floor_areas(f) %}#AREA\t{{ area_name(a) }}\t{{ floor_name(f) }}\n{% endfor %}{% endfor %}")
 AREA_TPL_SIMPLE = ("{% for d in ['light','media_player','scene','switch'] %}{% for s in states[d] %}"
                    "{{ s.entity_id }}\t{{ area_name(s.entity_id) or '' }}\n{% endfor %}{% endfor %}")
 # Words that mean a floor, whether set as a Home Assistant floor or as a label.
@@ -88,6 +90,10 @@ def poll_loop():
                 for line in str(txt).splitlines():
                     parts = (line + '\t\t\t').split('\t')
                     ent, area, floor, labs = parts[0].strip(), parts[1].strip(), parts[2].strip(), parts[3].strip()
+                    if ent == '#AREA':
+                        if area and floor:
+                            floors[area] = floor
+                        continue
                     if not ent:
                         continue
                     areas[ent] = area
