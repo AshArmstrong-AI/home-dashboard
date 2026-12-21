@@ -5,13 +5,16 @@ only talk to this server. Devices are found automatically (lights by area, media
 players, bins, Octopus, solar forecast, calendars, AdGuard), so nothing personal is
 kept in the code.
 """
-import datetime, json, os, re, subprocess, threading, time, urllib.error, urllib.parse, urllib.request
+import base64, datetime, json, os, re, subprocess, threading, time, urllib.error, urllib.parse, urllib.request
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse
 
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 STATIC = os.path.join(APP_DIR, 'static')
 DATA_DIR = os.environ.get('HOMEDASH_DATA', os.path.join(APP_DIR, 'data'))
+# Pictures of the house live with the settings, never in the public repo.
+HOUSE_DIR = os.path.join(DATA_DIR, 'house')
+HOUSE_NAMES = ('night', 'midday', 'peak')
 CONF = os.path.join(DATA_DIR, 'config.json')
 PORT = int(os.environ.get('HOMEDASH_PORT', '8090'))
 try:
@@ -269,6 +272,22 @@ def build():
     soc = sensor(S, '^sensor\\..*(sigen|battery).*(state_of_charge|_soc)$')
     battery = {'soc': soc} if soc else None
 
+    # Live power for the house picture (kW). Sigenergy names are matched loosely;
+    # check them once the integration is added after the install.
+    def kw(pattern):
+        x = sensor(S, pattern)
+        if not x or x['value'] is None:
+            return None
+        v = x['value'] / 1000.0 if x['unit'] == 'W' else x['value']
+        return round(v, 2)
+    power = {'solar': kw(r'^sensor\..*sigen.*(pv|photovoltaic).*power$'),
+             'home': kw(r'^sensor\..*sigen.*(consumed|load|consumption).*power$'),
+             'battery': kw(r'^sensor\..*sigen.*(battery|ess).*(charge_discharge_)?power$'),
+             'grid': kw(r'^sensor\..*sigen.*grid.*(active_)?power$')}
+    if all(v is None for v in power.values()):
+        power = None
+    house = [n for n in HOUSE_NAMES if os.path.isfile(os.path.join(HOUSE_DIR, n + '.jpg'))]
+
     # System
     system = []
     for e, s in sorted(S.items()):
@@ -283,7 +302,7 @@ def build():
 
     return {'ok': ok, 'error': err, 'updated': upd, 'now': now().isoformat(timespec='seconds'), 'rooms': room_list, 'lights_on': lights_on,
             'media': media, 'bins': bins, 'calendars': cals, 'agenda': agenda, 'elec': elec, 'gas': gas, 'rates': rates, 'points': points,
-            'solar': solar, 'battery': battery, 'system': system, 'weather': weather}
+            'solar': solar, 'battery': battery, 'system': system, 'weather': weather, 'power': power, 'house': house}
 
 # ---------------------------------------------------------------- actions
 
@@ -331,6 +350,42 @@ SETUP = '''<!doctype html><meta name="viewport" content="width=device-width,init
 <label>Token<br><textarea name="token" rows="5" style="width:100%%;padding:12px;margin:6px 0 16px;border-radius:10px;border:1px solid #2C333C;background:#12161C;color:#E6EAF0"></textarea></label>
 <button style="padding:14px 22px;border-radius:12px;border:0;background:#4FD18B;color:#07090C;font-weight:600">Save and connect</button></form>%s</body>'''
 
+HOUSE_PAGE = '''<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>House pictures</title>
+<body style="background:#07090C;color:#E6EAF0;font:16px system-ui;max-width:560px;margin:40px auto;padding:0 20px">
+<h1 style="font-weight:600">House pictures</h1>
+<p style="color:#8D97A5">Pick each picture from your phone. They stay on this dashboard only.</p>
+%s
+<p><a href="/" style="color:#4FD18B">Back to the dashboard</a></p>
+<script>
+document.querySelectorAll('input[type=file]').forEach(function (inp) {
+  inp.onchange = function () {
+    var f = inp.files[0], out = document.getElementById('m-' + inp.name); if (!f) return;
+    out.textContent = 'Uploading...';
+    var r = new FileReader();
+    r.onload = function () {
+      fetch('/api/house', {method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({name: inp.name, data: r.result.split(',')[1]})})
+        .then(function (x) { return x.json(); })
+        .then(function (j) { out.textContent = j.ok ? 'Saved' : (j.error || 'Failed'); if (j.ok) location.reload(); })
+        .catch(function () { out.textContent = 'Failed'; });
+    };
+    r.readAsDataURL(f);
+  };
+});
+</script></body>'''
+HOUSE_LABELS = {'night': 'Night (dark windows)', 'midday': 'Daytime', 'peak': 'Evening (lit windows)'}
+
+def house_page():
+    rows = ''
+    for n in HOUSE_NAMES:
+        have = os.path.isfile(os.path.join(HOUSE_DIR, n + '.jpg'))
+        rows += ('<div style="margin:18px 0;padding:16px;border:1px solid #2C333C;border-radius:14px">'
+                 '<b>%s</b> <span id="m-%s" style="color:%s">%s</span><br>%s'
+                 '<input type="file" accept="image/*" name="%s" style="margin-top:10px"></div>') % (
+            HOUSE_LABELS[n], n, '#4FD18B' if have else '#8D97A5', 'Saved' if have else 'Not added yet',
+            '<img src="/house/%s.jpg?t=%d" style="width:100%%;border-radius:10px;margin-top:10px">' % (n, int(time.time())) if have else '', n)
+    return HOUSE_PAGE % rows
+
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
@@ -361,6 +416,15 @@ class H(BaseHTTPRequestHandler):
             return self.send(200, SETUP % (CFG['ha_url'], ''), MIME['.html'])
         if p.startswith('/static/'):
             return self.static(os.path.basename(p))
+        if p == '/house':
+            return self.send(200, house_page(), MIME['.html'])
+        m = re.match(r'^/house/(night|midday|peak)\.jpg$', p)
+        if m:
+            path = os.path.join(HOUSE_DIR, m.group(1) + '.jpg')
+            if not os.path.isfile(path):
+                return self.send(404, {'error': 'no picture'})
+            with open(path, 'rb') as f:
+                return self.send(200, f.read(), 'image/jpeg', {'Cache-Control': 'max-age=86400'})
         if p == '/api/view':
             return self.send(200, build())
         if p == '/health':
@@ -408,6 +472,22 @@ class H(BaseHTTPRequestHandler):
             b = json.loads(raw or b'{}')
         except ValueError:
             return self.send(400, {'error': 'bad request'})
+        if p == '/api/house':
+            name = b.get('name')
+            if name not in HOUSE_NAMES:
+                return self.send(400, {'error': 'Unknown picture'})
+            try:
+                data = base64.b64decode(b.get('data') or '', validate=True)
+            except (ValueError, TypeError):
+                return self.send(400, {'error': 'Could not read that picture'})
+            if not data.startswith(b'\xff\xd8') or len(data) > 5 * 1024 * 1024:
+                return self.send(400, {'error': 'Please pick a JPEG picture under 5 MB'})
+            os.makedirs(HOUSE_DIR, exist_ok=True)
+            tmp = os.path.join(HOUSE_DIR, name + '.tmp')
+            with open(tmp, 'wb') as f:
+                f.write(data)
+            os.replace(tmp, os.path.join(HOUSE_DIR, name + '.jpg'))
+            return self.send(200, {'ok': True})
         if p == '/api/do':
             try:
                 do_action(b)

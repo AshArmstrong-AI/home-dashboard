@@ -73,12 +73,58 @@
     return '<svg class="house" viewBox="0 0 320 240" aria-hidden="true">' +
       '<path d="M20 120L120 50l100 70v110H20z" fill="#1A222D"/><path d="M220 120l80-40v120l-80 30z" fill="#141B24"/>' +
       '<path d="M10 124L120 46l110 78" fill="none" stroke="#2C3846" stroke-width="8" stroke-linejoin="round"/><path d="M120 46l70-34 110 68-80 44z" fill="#0F151D"/>' +
-      '<g fill="#22344A" stroke="#3B5370" stroke-width="1">' + [0, 1, 2, 3].map(function (i) { return '<path d="M' + (140 + i * 22) + ' ' + (36 + i * 13) + 'l20-10 26 16-20 10z"/>'; }).join('') + '</g>' +
       '<rect x="48" y="140" width="40" height="34" rx="3" fill="' + win + '"/><rect x="150" y="140" width="40" height="34" rx="3" fill="' + win + '"/>' +
-      '<rect x="98" y="168" width="30" height="62" rx="3" fill="#0D1218"/><rect x="246" y="140" width="34" height="28" rx="3" fill="' + (lit ? '#E9B65C' : '#222B36') + '"/></svg>';
+      '<rect x="98" y="168" width="30" height="62" rx="3" fill="#0D1218"/></svg>';
+  }
+  /* The house picture from the design, with live energy flows drawn over it. */
+  var SCENE_BG = { night: '#080B10', midday: '#1A222C', peak: '#110F15' };
+  var FLOWS = {
+    sh: ['M309.0 269.6 Q420.8 184.4 532.7 234.4', '#F5B841'], sb: ['M309.0 269.6 Q480.9 219.6 652.9 318.1', '#F5B841'],
+    sg: ['M309.0 269.6 Q247.2 219.6 185.4 313.4', '#F5B841'], bh: ['M652.9 318.1 Q592.8 184.4 532.7 234.4', '#4FD18B'],
+    bg: ['M652.9 318.1 Q419.1 263.4 185.4 313.4', '#4FD18B'], gh: ['M185.4 313.4 Q359.1 184.4 532.7 234.4', '#5AA9FF'],
+    gb: ['M185.4 313.4 Q419.1 263.4 652.9 318.1', '#5AA9FF']
+  };
+  function sceneMode(h) {
+    var want = (h >= 7 && h < 16) ? 'midday' : (V.lights_on > 0 ? 'peak' : 'night');
+    var have = V.house || [];
+    if (have.indexOf(want) >= 0) return want;
+    return have.length ? have[0] : null;
+  }
+  function houseScene(mode) {
+    var P = V.power, act = [];
+    if (P) {
+      var so = P.solar || 0, bt = P.battery || 0, gr = P.grid || 0, on = 0.05;
+      if (so > on) act.push('sh');
+      if (so > on && bt > on) act.push('sb');
+      if (so > on && gr < -on) act.push('sg');
+      if (bt < -on) act.push('bh');
+      if (bt < -on && gr < -on && so <= on) act.push('bg');
+      if (gr > on) act.push('gh');
+      if (gr > on && bt > on && so <= on) act.push('gb');
+    }
+    var k = function (v) { return v == null ? '–' : Math.abs(v).toFixed(1); };
+    var svg = '<svg class="scene-art" viewBox="0 0 1080 542" role="img" aria-label="The house">' +
+      '<image href="/house/' + mode + '.jpg" x="0" y="0" width="1080" height="542"/>';
+    if (P) {
+      svg += '<g transform="translate(0,-130) scale(1.2)">' + act.map(function (a) {
+        var f = FLOWS[a];
+        return '<path d="' + f[0] + '" fill="none" stroke="' + f[1] + '" stroke-width="2" stroke-opacity=".3"/><path d="' + f[0] + '" class="fl" stroke="' + f[1] + '"/>';
+      }).join('') + '</g>' +
+        '<g fill="none" stroke="rgba(230,234,240,.45)" stroke-width="1.5"><polyline points="371,194 371,120 200,120 200,96"/><polyline points="639,151 639,96"/>' +
+        '<polyline points="783,252 960,252 960,420"/><polyline points="222,246 120,246 120,420"/></g>' +
+        '<circle cx="371" cy="194" r="9" fill="#F5B841"/><circle cx="639" cy="151" r="9" fill="#E6EAF0"/><circle cx="783" cy="252" r="9" fill="#4FD18B"/><circle cx="222" cy="246" r="9" fill="#5AA9FF"/>' +
+        '<g class="scene-lbl">' +
+        '<text x="40" y="66" class="v">' + k(P.solar) + ' kW</text><text x="40" y="90" fill="#F5B841">SOLAR</text>' +
+        '<text x="600" y="66" class="v">' + k(P.home) + ' kW</text><text x="600" y="90" fill="#E6EAF0">HOME</text>' +
+        '<text x="1040" y="468" class="v" text-anchor="end">' + k(P.battery) + ' kW' + (V.battery && V.battery.soc.value != null ? ' · ' + Math.round(V.battery.soc.value) + '%' : '') + '</text>' +
+        '<text x="1040" y="492" fill="#4FD18B" text-anchor="end">BATTERY · ' + ((P.battery || 0) > 0.05 ? 'CHARGING' : (P.battery || 0) < -0.05 ? 'DISCHARGING' : 'IDLE') + '</text>' +
+        '<text x="40" y="468" class="v">' + k(P.grid) + ' kW</text><text x="40" y="492" fill="#5AA9FF">GRID · ' + ((P.grid || 0) > 0.05 ? 'IMPORTING' : (P.grid || 0) < -0.05 ? 'EXPORTING' : 'IDLE') + '</text>' +
+        '</g>';
+    }
+    return svg + '</svg>';
   }
   function pgHome() {
-    var h = new Date().getHours(), greet = h < 5 ? 'Hello' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
+    var h = new Date().getHours(), mode = sceneMode(h), greet = h < 5 ? 'Hello' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
     var b = V.bins[0], next = V.agenda.filter(function (e) { return e.cal !== 'Bins' && (e.end || e.start) >= localISO(); }).slice(0, 5);
     var playing = V.media.filter(function (m) { return m.state === 'playing' || m.state === 'on' || m.state === 'paused'; });
     var chips = [
@@ -88,9 +134,12 @@
       V.solar.tomorrow != null ? ['solar', f1(V.solar.tomorrow) + ' kWh sun tomorrow', 'var(--solar)'] : null
     ].filter(Boolean);
     var html = header('Home', dateText(true)) + notConnected() +
-      '<section class="hero" style="background:' + skyFor(h) + '">' + houseSvg(V.lights_on > 0) +
+      (mode ? '<section class="hero hero-house" style="background:' + SCENE_BG[mode] + '">' : '<section class="hero" style="background:' + skyFor(h) + '">' + houseSvg(V.lights_on > 0)) +
+      (mode ? '<div class="hh-top">' : '') +
       '<div><h2>' + greet + '</h2><div class="line">' + esc(summaryLine()) + '</div></div>' +
-      '<div class="chips">' + chips.map(function (c) { return '<button class="chip" data-go="' + c[0] + '"><i style="background:' + c[2] + '"></i>' + c[1] + '</button>'; }).join('') + '</div></section>' +
+      '<div class="chips">' + chips.map(function (c) { return '<button class="chip" data-go="' + c[0] + '"><i style="background:' + c[2] + '"></i>' + c[1] + '</button>'; }).join('') + '</div>' +
+      (mode ? '</div>' : '') +
+      (mode ? houseScene(mode) + (V.power ? '' : '<div class="scene-note">Live solar and battery figures appear here after the install on 12 January.</div>') : '') + '</section>' +
       '<div class="grid g4">' +
       tile('lights', 'Lights', V.lights_on ? V.lights_on + ' on' : 'All off', V.lights_on ? 'var(--solar)' : 'var(--ink)', V.rooms.filter(function (r) { return r.any_on; }).map(function (r) { return r.name; }).join(', ') || 'Tap to control') +
       tile('bins', 'Next bins', b ? binWhen(b) : '–', b && b.days <= 1 ? 'var(--solar)' : 'var(--ink)', b ? esc(V.bins.filter(function (x) { return x.date === b.date; }).map(function (x) { return x.name; }).join(' + ')) : 'No dates yet') +

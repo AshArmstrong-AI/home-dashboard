@@ -49,6 +49,16 @@ header.pg .sub { font-size: 13px; color: var(--mute); }
 .hero .chips { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
 .chip { display: inline-flex; align-items: center; gap: 8px; background: rgba(10,12,16,.55); border: 1px solid rgba(255,255,255,.12); border-radius: 999px; padding: 8px 14px; font-size: 14px; cursor: pointer; }
 .chip i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+.hero.hero-house { padding: 20px 26px 0; justify-content: flex-start; }
+.hh-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; position: relative; z-index: 1; }
+.hh-top .chips { margin-top: 4px; justify-content: flex-end; }
+.hero-house h2 { font-size: 28px; }
+.scene-art { display: block; flex: 1 1 auto; min-height: 0; width: 100%; height: 100%; margin-top: -10px; }
+.scene-art .fl { fill: none; stroke-width: 6; stroke-linecap: round; stroke-dasharray: 1 18; animation: dash 1s linear infinite; }
+@keyframes dash { to { stroke-dashoffset: -19; } }
+.scene-lbl text { font-family: 'Space Grotesk', sans-serif; font-size: 16px; letter-spacing: .1em; }
+.scene-lbl text.v { font-size: 44px; fill: #E6EAF0; letter-spacing: 0; font-weight: 600; }
+.scene-note { font-size: 13px; color: #8D97A5; padding: 0 0 16px; text-align: center; }
 .hero svg.house { position: absolute; right: 24px; bottom: 0; height: 88%; opacity: .95; pointer-events: none; }
 
 /* Buttons and switches */

@@ -14,6 +14,8 @@ curl -fsSL https://raw.githubusercontent.com/AshArmstrong-AI/home-dashboard/main
 
 Then open `http://<address>/` and paste a Home Assistant long-lived access token.
 
+House pictures for the Home page are added at `http://<address>/house` and kept in `/var/lib/homedash/house` (never in this repo).
+
 ## Updates
 
 Checks GitHub at about 3:20am and installs a new commit, with the same health check and automatic rollback as the timetable. Update now: `pct exec 105 -- /usr/local/bin/homedash-update`. Settings and token live in `/var/lib/homedash/config.json` and are never touched by updates.
