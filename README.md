@@ -9,7 +9,7 @@ A dark tablet and wall-screen app for Home Assistant: Home, Lights (by room, wit
 ## Install (inside a Debian container, as root)
 
 ```
-curl -fsSL https://raw.githubusercontent.com/AshArmstrong-AI/visual-timetable/main/dashboard/install.sh | bash -s AshArmstrong-AI
+curl -fsSL https://raw.githubusercontent.com/AshArmstrong-AI/home-dashboard/main/install.sh | bash -s AshArmstrong-AI
 ```
 
 Then open `http://<address>/` and paste a Home Assistant long-lived access token.

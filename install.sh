@@ -2,11 +2,11 @@
 # Installs the home dashboard inside a Debian container, with nightly
 # self-updates from GitHub and automatic rollback.
 # Usage (inside the container, as root):
-#   curl -fsSL https://raw.githubusercontent.com/AshArmstrong-AI/visual-timetable/main/dashboard/install.sh | bash -s AshArmstrong-AI
+#   curl -fsSL https://raw.githubusercontent.com/AshArmstrong-AI/home-dashboard/main/install.sh | bash -s AshArmstrong-AI
 # Safe to run again at any time. Data in /var/lib/homedash is never touched.
 set -euo pipefail
 GH_USER="${1:-}"
-REPO="${2:-visual-timetable}"
+REPO="${2:-home-dashboard}"
 BRANCH="${3:-main}"
 if [ -z "$GH_USER" ]; then
   echo "Please add your GitHub name at the end:  ... | bash -s YOUR_GITHUB_NAME"; exit 1
@@ -21,7 +21,7 @@ printf 'GH_USER=%s\nREPO=%s\nBRANCH=%s\n' "$GH_USER" "$REPO" "$BRANCH" > /etc/ho
 mkdir -p /opt/homedash /var/lib/homedash
 
 echo "Fetching the updater..."
-curl -fsSL "https://raw.githubusercontent.com/$GH_USER/$REPO/$BRANCH/dashboard/update.sh" -o /usr/local/bin/homedash-update
+curl -fsSL "https://raw.githubusercontent.com/$GH_USER/$REPO/$BRANCH/update.sh" -o /usr/local/bin/homedash-update
 chmod 755 /usr/local/bin/homedash-update
 
 echo "Setting up services..."

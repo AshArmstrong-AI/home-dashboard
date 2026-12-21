@@ -52,7 +52,7 @@ if ! curl -fsSL "https://github.com/$GH_USER/$REPO/archive/$REF.tar.gz" | tar xz
   say "Download failed. Nothing changed."
   exit 1
 fi
-SRC=$(find "$TMP" -mindepth 1 -maxdepth 1 -type d | head -1)/dashboard
+SRC=$(find "$TMP" -mindepth 1 -maxdepth 1 -type d | head -1)
 if ! [ -f "$SRC/server.py" ] || ! [ -f "$SRC/static/app.js" ] || ! python3 -m py_compile "$SRC/server.py" 2>/dev/null; then
   say "The new version looks broken (missing files or a Python error). Nothing changed."
   exit 1
