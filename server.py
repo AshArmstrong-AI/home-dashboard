@@ -423,7 +423,7 @@ def build():
         if m['cat'] != 'game':
             continue
         last = LAST_GAMES.get(m['entity'])
-        if m['state'] in ('playing', 'on', 'paused') and m['title'] and (not last or last.get('title') != m['title'] or time.time() - last.get('t', 0) > 300):
+        if m['state'] in ('playing', 'on', 'paused') and m['title'] and (not last or last.get('title') != m['title'] or not last.get('file') or time.time() - last.get('t', 0) > 300):
             remember_game(m)
             last = LAST_GAMES.get(m['entity'])
         cover = next((st['attributes'].get('entity_picture') for e2, st in S.items() if e2.startswith('image.') and e2.endswith('_now_playing') and st['attributes'].get('entity_picture')), '')

@@ -172,7 +172,7 @@
     var m = np || tv;
     if (!m) return '<button class="card hmedia" data-go="media"><span class="lbl">Media</span><span class="mt"><b>Nothing on</b></span></button>';
     var on = isOn(m), colour = (APPS_WATCH.concat(APPS_LISTEN).find(function (a) { return a[1] === m.app; }) || [])[2];
-    var pic = m.picture ? '/media' + m.picture : (m.cat === 'game' && (m.last_picture || (m.cover ? '/media' + m.cover : '')));
+    var pic = m.picture ? '/media' + m.picture : (m.cat === 'game' && m.last_picture);
     return '<div class="card hmedia" data-go="media" role="button" tabindex="0"' + (pic ? ' style="--art:url(\'' + esc(pic) + '\')"' : '') + '><div class="np-bg"></div>' +
       '<div class="hm-top"><span class="art hm-art' + (!pic && m.app ? ' app' : '') + '"' + (pic ? ' style="background-image:url(\'' + esc(pic) + '\')"' : colour ? ' style="background:linear-gradient(150deg,rgba(0,0,0,.1),rgba(0,0,0,.55)),' + colour + '"' : '') + '>' +
       (pic ? '' : m.app && m.app !== 'Home screen' ? '<span class="app-name">' + esc(m.app) + '</span>' : ic(m.cat === 'music' ? 'music' : m.cat === 'game' ? 'game' : 'media', 34)) + '</span>' +
@@ -391,7 +391,7 @@
     // Play: the console, with the game now or the last one played
     var darts = V.darts || [];
     if (games.length) html += '<section class="card msec"><h2>' + ic('game', 20) + 'Play</h2>' + games.map(function (g) {
-      var gon = isOn(g), now = gon && g.title, pic = now && g.picture ? '/media' + g.picture : (g.last_picture || (g.cover ? '/media' + g.cover : ''));
+      var gon = isOn(g), now = gon && g.title, pic = now && g.picture ? '/media' + g.picture : (g.last_picture || '');
       return '<div class="mcard game"' + (pic ? ' style="--art:url(\'' + esc(pic) + '\')"' : '') + '><div class="np-bg"></div><div class="art mc-art gart"' + (pic ? ' style="background-image:url(\'' + esc(pic) + '\')"' : '') + '>' + (pic ? '' : ic('game', 40)) + '</div>' +
         '<div class="mc-main"><div class="np-dev"><span class="small">' + esc(g.name) + ' · ' + (gon ? 'on' : 'off') + '</span><button class="ib' + (gon ? ' on' : '') + '" data-act="m_toggle" data-e="' + g.entity + '" aria-label="Power">' + ic('power') + '</button></div>' +
         '<div class="mc-title">' + esc(now ? g.title : g.last_title || 'No games yet') + '</div><div class="np-sub">' + (now ? 'Playing now' : g.last_title ? 'Last played ' + ago(g.last_when) : 'The last game played will show here') + '</div></div></div>';
