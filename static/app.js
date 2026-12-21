@@ -196,10 +196,10 @@
       var off = list.filter(function (l) { return l.unavailable; }).length;
       html += '<section class="card room' + (r.any_on ? ' lit' : '') + '">' +
         '<div class="room-h"><span class="rbulb' + (r.any_on ? ' on' : '') + '">' + ic('lights', 22) + '</span><div style="flex:1;min-width:0"><h2>' + esc(r.name) + '</h2><div class="small">' +
-        (r.any_on ? r.on + ' of ' + r.count + ' on' + (bri ? ' · ' + bri + '%' : '') : 'Off') + (off ? ' · ' + off + ' off at the switch' : '') + '</div></div>' +
+        (r.any_on ? r.on + ' of ' + r.count + ' on' + (bri ? ' · ' + bri + '%' : '') : 'Off') + (off ? ' · ' + off + ' offline' : '') + '</div></div>' +
         '<button class="sw big' + (r.any_on ? ' on' : '') + '" data-act="room" data-on="' + (r.any_on ? 0 : 1) + '" data-ents="' + esc(r.entities.join(',')) + '" aria-label="' + esc(r.name) + ' all lights" aria-pressed="' + r.any_on + '"></button></div>' +
         '<div class="lts">' + list.map(function (l) {
-          var st = l.unavailable ? 'Off at the switch' : l.on ? (l.dim ? l.brightness + '%' : 'On') : 'Off';
+          var st = l.unavailable ? 'Offline' : l.on ? (l.dim ? l.brightness + '%' : 'On') : 'Off';
           return '<button class="lt' + (l.on ? ' on' : '') + '" data-act="toggle" data-e="' + l.entity + '" aria-pressed="' + l.on + '"' + (l.unavailable ? ' disabled' : '') + (l.on && l.dim ? ' style="--b:' + l.brightness + '%"' : '') + '>' +
             ic(l.unavailable ? 'off' : 'lights', 20) + '<span class="ln">' + esc(l.name === 'Whole room' ? 'Room' : shortName(l.name, r.name)) + '</span><span class="ls">' + st + '</span></button>';
         }).join('') + '</div>' +
