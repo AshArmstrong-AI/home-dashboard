@@ -381,7 +381,9 @@
     // Listen: Spotify (or YouTube Music) playing on the TV, or any speaker Home Assistant knows
     var musicOnTv = tv && isOn(tv) && (tv.app === 'Spotify' || tv.app === 'YouTube Music');
     var speaker = music.find(active) || music.find(isOn) || music[0];
-    html += '<section class="card msec"><h2>' + ic('music', 20) + 'Listen</h2>';
+    // On the wall screen (Android), a button that opens the Spotify app on the screen itself.
+    var here = /Android/i.test(navigator.userAgent) ? '<a class="btn hdr-btn" href="intent:#Intent;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;package=com.spotify.music;end">' + ic('music', 16) + 'Spotify on this screen</a>' : '';
+    html += '<section class="card msec"><h2>' + ic('music', 20) + 'Listen' + here + '</h2>';
     if (musicOnTv) html += playerCard(tv, 'music', { label: tv.app + ' on ' + tv.name, title: tv.title || tv.app });
     else if (speaker) html += playerCard(speaker, 'music', {});
     else html += '<div class="mcard empty-m"><div class="art mc-art" style="background:linear-gradient(150deg,rgba(0,0,0,.1),rgba(0,0,0,.55)),#1DB954">' + ic('music', 44) + '</div>' +

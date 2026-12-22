@@ -437,3 +437,5 @@ select { background: var(--card2); color: var(--ink); border: 1px solid var(--li
 .appt:disabled { cursor: default; opacity: 1; }
 .tt-frame { flex: 1; width: 100%; min-height: 0; border: 0; border-radius: var(--r); background: #fff; }
 #main[data-page="timetable"] { overflow: hidden; padding-bottom: 0; }
+
+.msec h2 .hdr-btn { margin-left: auto; min-height: 36px; padding: 0 14px; font-size: 14px; display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
