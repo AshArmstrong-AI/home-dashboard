@@ -81,10 +81,7 @@ def poll_loop():
             with LOCK:
                 STATE['states'] = states; STATE['ok'] = True; STATE['error'] = ''; STATE['updated'] = t
                 STATE['version'] += 1
-            try:
-                track_darts(states)
-            except Exception as ex:
-                print('darts tracking: %r' % ex, flush=True)
+            find_dart_base(states)
             if t - last_area > 120:
                 try:
                     txt = ha('POST', '/api/template', {'template': AREA_TPL})
@@ -218,25 +215,33 @@ try:
 except (OSError, ValueError):
     LAST_GAMES = {}
 
+def fetch_picture(pic):
+    url = pic if pic.startswith('http') else CFG['ha_url'].rstrip('/') + pic
+    req = urllib.request.Request(url, headers={} if pic.startswith('http') else {'Authorization': 'Bearer ' + CFG['token']})
+    with urllib.request.urlopen(req, timeout=8) as r:
+        data = r.read()
+    if len(data) < 500:
+        raise ValueError('picture too small')
+    return data
+
 def remember_game(m, when=None):
-    rec = {'title': m['title'], 'when': (when or now().isoformat())[:16], 't': time.time(), 'file': ''}
+    """Keep the game and its cover. Tries the PlayStation Network cover first, then the console's own picture."""
+    rec = {'title': m['title'], 'when': (when or now().isoformat())[:16], 't': time.time(), 'file': '', 'tried': time.time()}
     old = LAST_GAMES.get(m['entity'], {})
     if old.get('title') == m['title']:
         rec['file'] = old.get('file', '')
-    if m.get('picture') and not rec['file']:
-        try:
-            pic = m['picture']
-            url = pic if pic.startswith('http') else CFG['ha_url'].rstrip('/') + pic
-            req = urllib.request.Request(url, headers={} if pic.startswith('http') else {'Authorization': 'Bearer ' + CFG['token']})
-            with urllib.request.urlopen(req, timeout=8) as r:
-                data = r.read()
-            name = re.sub(r'[^a-z0-9]+', '_', m['entity'].lower()) + '.jpg'
-            os.makedirs(os.path.join(DATA_DIR, 'lastgame'), exist_ok=True)
-            with open(os.path.join(DATA_DIR, 'lastgame', name), 'wb') as f:
-                f.write(data)
-            rec['file'] = name + '?v=' + str(int(time.time()))
-        except Exception as ex:
-            print('game picture failed: %r' % ex, flush=True)
+    if not rec['file']:
+        for pic in [x for x in (m.get('cover'), m.get('picture')) if x]:
+            try:
+                data = fetch_picture(pic)
+                name = re.sub(r'[^a-z0-9]+', '_', m['entity'].lower()) + '.jpg'
+                os.makedirs(os.path.join(DATA_DIR, 'lastgame'), exist_ok=True)
+                with open(os.path.join(DATA_DIR, 'lastgame', name), 'wb') as f:
+                    f.write(data)
+                rec['file'] = name + '?v=' + str(int(time.time()))
+                break
+            except Exception as ex:
+                print('game picture failed (%s): %r' % (pic[:60], ex), flush=True)
     LAST_GAMES[m['entity']] = rec
     try:
         with open(LAST_FILE + '.tmp', 'w') as f:
@@ -285,34 +290,74 @@ try:
 except (OSError, ValueError):
     DARTS = _darts_blank()
 
-def track_darts(states):
-    """Follow the board's 'Darts in visit' count (0 to 3) and 'Last dart' sensors to build today's visits."""
+DART_BASE = {'base': None}
+
+def dart_kind(seg):
+    """'T' for a treble, 'B' for either bull, 'D' for a double, else 'S'."""
+    g = str(seg or '').upper().replace(' ', '')
+    if re.match(r'^(BULL|DB|D25|50|BULLSEYE|INNERBULL|25|SB|S25|OUTERBULL)$', g):
+        return 'B'
+    return g[0] if g[:1] in ('T', 'D') and g[1:].isdigit() else 'S'
+
+def count_dart(seg):
+    k = dart_kind(seg); c = DARTS.setdefault('counts', {})
+    c[k] = c.get(k, 0) + 1
+
+def find_dart_base(states):
+    last = next((e for e in states if e.startswith('sensor.') and e.endswith('_last_dart')), None)
+    DART_BASE['base'] = last[:-len('last_dart')] if last else None
+
+def track_darts(st):
+    """st: the board's 'last_dart', 'last_dart_score' and 'darts_in_visit' states, read every half second.
+    A dart counts when 'Darts in visit' goes up, or when 'Last dart' changes even if the count was missed
+    (the third dart is often followed at once by the board resetting the count)."""
     global DARTS
-    last = next((s for e, s in states.items() if e.startswith('sensor.') and e.endswith('_last_dart')), None)
-    if not last:
-        return
-    base = last['entity_id'][:-len('last_dart')]
-    score_s = states.get(base + 'last_dart_score', {}); visit_s = states.get(base + 'darts_in_visit', {})
+    last, score_s, visit_s = st
     if DARTS.get('date') != now().date().isoformat():
         DARTS = _darts_blank()
     n = int(num(visit_s.get('state'), 0) or 0)
-    prev = DARTS.get('n')
-    DARTS['n'] = n
-    if prev is None or n == prev:
-        return
-    if n < prev:                      # darts taken out: the visit is over
-        close_visit()
-        if n == 0:
-            save_darts(); return
-        prev = 0
-    for k in range(n - prev):         # one or more new darts (the newest carries the reading)
-        newest = k == n - prev - 1
-        DARTS['visit'].append({'seg': last['state'] if newest else '?', 'score': int(num(score_s.get('state'), 0) or 0) if newest else 0})
-        if newest and last['state'] not in ('unknown', 'unavailable', ''):
-            hits = DARTS.setdefault('hits', {}); hits[last['state']] = hits.get(last['state'], 0) + 1
-    if len(DARTS['visit']) >= 3:
-        close_visit()
-    save_darts()
+    seg = last.get('state'); lu = last.get('last_updated') or ''
+    ok = seg not in (None, 'unknown', 'unavailable', '')
+    fresh = ok and lu and lu != DARTS.get('lu')
+    reading = {'seg': seg, 'score': int(num(score_s.get('state'), 0) or 0)}
+    prev = DARTS.get('n'); DARTS['n'] = n
+    if prev is None:
+        DARTS['lu'] = lu; return
+    changed = False
+    v = DARTS['visit']
+    if n > prev:
+        for k in range(n - prev):
+            newest = k == n - prev - 1
+            if newest and fresh:
+                v.append(dict(reading)); count_dart(seg); DARTS['lu'] = lu
+            else:
+                v.append({'seg': '?', 'score': 0})
+        changed = True
+    elif fresh:
+        pend = next((d for d in v if d['seg'] == '?'), None)
+        if pend:                                   # the reading arrived just after the count
+            pend.update(reading); count_dart(seg)
+        elif len(v) < 3 and (v or n < prev):       # a dart the count never showed (often the third)
+            v.append(dict(reading)); count_dart(seg)
+        DARTS['lu'] = lu; changed = True
+    if n < prev or len(v) >= 3:                    # darts taken out, or three thrown: the visit is over
+        close_visit(); changed = True
+    if changed:
+        save_darts()
+
+def darts_loop():
+    """Watch the dartboard closely: the main poll (every 2 s) is too slow to see every dart."""
+    while True:
+        b = DART_BASE['base']
+        if b and CFG.get('token'):
+            try:
+                st = [ha('GET', '/api/states/' + b + x, timeout=3) for x in ('last_dart', 'last_dart_score', 'darts_in_visit')]
+                with LOCK:
+                    track_darts(st)
+            except Exception as ex:
+                print('darts watch: %r' % ex, flush=True)
+                time.sleep(5)
+        time.sleep(0.4)
 
 def close_visit():
     v = DARTS['visit']
@@ -428,11 +473,16 @@ def build():
         if m['cat'] != 'game':
             continue
         last = LAST_GAMES.get(m['entity'])
-        if m['state'] in ('playing', 'on', 'paused') and m['title'] and (not last or last.get('title') != m['title'] or not last.get('file') or time.time() - last.get('t', 0) > 300):
-            remember_game(m)
-            last = LAST_GAMES.get(m['entity'])
         cover = next((st['attributes'].get('entity_picture') for e2, st in S.items() if e2.startswith('image.') and e2.endswith('_now_playing') and st['attributes'].get('entity_picture')), '')
         m['cover'] = cover
+        if m['state'] in ('playing', 'on', 'paused') and m['title']:
+            same = last and last.get('title') == m['title']
+            # A new game, or no cover saved yet (try again each minute), or refresh the time every 5 minutes.
+            if not same or (not last.get('file') and time.time() - last.get('tried', 0) > 60) or time.time() - last.get('t', 0) > 300:
+                remember_game(m)
+                last = LAST_GAMES.get(m['entity'])
+            # Show the saved cover: it is known to load, unlike the console's live picture link.
+            m['now_picture'] = '/lastgame/' + last['file'] if last and last.get('title') == m['title'] and last.get('file') else ''
         if last:
             m['last_title'] = last.get('title'); m['last_when'] = last.get('when')
             m['last_picture'] = '/lastgame/' + last['file'] if last.get('file') else ''
@@ -566,7 +616,7 @@ def build():
             'media': media, 'bins': bins, 'calendars': cals, 'agenda': agenda, 'elec': elec, 'gas': gas, 'rates': rates, 'points': points,
             'solar': solar, 'battery': battery, 'system': system, 'weather': weather, 'power': power, 'house': house, 'darts': darts, 'timetable': CFG.get('timetable_url') or '',
             'dart_day': {'visit': DARTS.get('visit', []), 'last': DARTS.get('last_visit'), 'visits': len(DARTS.get('visits', [])),
-                         'best': max(DARTS.get('visits') or [0]), 'hits': DARTS.get('hits', {}), 'avg': round(sum(DARTS['visits']) / len(DARTS['visits']), 1) if DARTS.get('visits') else None,
+                         'best': max(DARTS.get('visits') or [0]), 'counts': DARTS.get('counts', {}), 'avg': round(sum(DARTS['visits']) / len(DARTS['visits']), 1) if DARTS.get('visits') else None,
                          'tons': sum(1 for v in DARTS.get('visits', []) if v >= 100), 'max': sum(1 for v in DARTS.get('visits', []) if v == 180)} if darts else None}
 
 # ---------------------------------------------------------------- actions
@@ -798,5 +848,6 @@ class H(BaseHTTPRequestHandler):
 
 if __name__ == '__main__':
     threading.Thread(target=poll_loop, daemon=True).start()
+    threading.Thread(target=darts_loop, daemon=True).start()
     print('Home dashboard on port %d, data in %s' % (PORT, DATA_DIR), flush=True)
     ThreadingHTTPServer(('0.0.0.0', PORT), H).serve_forever()

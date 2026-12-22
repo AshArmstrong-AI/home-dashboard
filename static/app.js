@@ -315,7 +315,7 @@
       '<div class="np-sub">' + esc(on ? ([m.artist, m.album].filter(Boolean).join(' · ') || (m.title && m.app && m.app !== m.title ? m.app : '')) : '') + '</div>' +
       (on ? ctrlRow(m) : '<button class="btn pri" data-act="m_toggle" data-e="' + m.entity + '" style="align-self:flex-start">Turn on</button>') + '</div></div>';
   }
-  /* A dartboard drawn as a heat map of today's darts, with this visit's darts marked. */
+  /* A dartboard that lights up where this visit's darts landed (or the last visit's, faded, between visits). */
   var BOARD = [20, 1, 18, 4, 13, 6, 10, 15, 2, 17, 3, 19, 7, 16, 8, 11, 14, 9, 12, 5];
   function segKey(seg) {
     seg = String(seg || '').toUpperCase().replace(/\s+/g, '');
@@ -330,24 +330,23 @@
     var p = function (r, a) { a = (a - 90) * Math.PI / 180; return (100 + r * Math.cos(a)).toFixed(2) + ' ' + (100 + r * Math.sin(a)).toFixed(2); };
     return 'M' + p(r1, a1) + ' L' + p(r2, a1) + ' A' + r2 + ' ' + r2 + ' 0 0 1 ' + p(r2, a2) + ' L' + p(r1, a2) + ' A' + r1 + ' ' + r1 + ' 0 0 0 ' + p(r1, a1) + 'Z';
   }
-  function boardSvg(hits, visit) {
-    var counts = {}, max = 0;
-    Object.keys(hits || {}).forEach(function (k) { var key = segKey(k); if (key) { counts[key] = (counts[key] || 0) + hits[k]; max = Math.max(max, counts[key]); } });
-    var now = {}; (visit || []).forEach(function (x) { var k = segKey(x.seg); if (k) now[k] = true; });
-    var heat = function (k, base) { var c = counts[k] || 0; return c ? 'rgba(245,184,65,' + (0.35 + 0.65 * c / max).toFixed(2) + ')' : base; };
-    var out = '<svg class="dboard" viewBox="-12 -12 224 224" role="img" aria-label="Where today\u2019s darts landed">';
+  function boardSvg(visit, live) {
+    var now = {}; (visit || []).forEach(function (x) { var k = segKey(x.seg); if (k) now[k] = (now[k] || 0) + 1; });
+    var lit = live ? '#F5B841' : 'rgba(245,184,65,.55)';
+    var fill = function (k, base) { return now[k] ? lit : base; };
+    var out = '<svg class="dboard' + (live ? ' live' : '') + '" viewBox="-12 -12 224 224" role="img" aria-label="Where this visit\u2019s darts landed">';
     BOARD.forEach(function (n, i) {
       var a1 = i * 18 - 9, a2 = a1 + 18, dark = i % 2 === 0;
       var ring = [['S', 9.4, 58], ['T', 58, 63], ['S', 63, 92], ['D', 92, 98]];
       ring.forEach(function (r) {
         var k = r[0] + n, base = r[0] === 'S' ? (dark ? '#1A1F26' : '#2A313B') : (dark ? '#5A2A2A' : '#25473A');
-        out += '<path d="' + arc(r[1], r[2], a1, a2) + '" fill="' + heat(k, base) + '" stroke="#0B0E12" stroke-width=".6"' + (now[k] ? ' class="now"' : '') + '/>';
+        out += '<path d="' + arc(r[1], r[2], a1, a2) + '" fill="' + fill(k, base) + '" stroke="#0B0E12" stroke-width=".6"' + (now[k] ? ' class="now"' : '') + '/>';
       });
       var a = (i * 18 - 90) * Math.PI / 180;
       out += '<text x="' + (100 + 106 * Math.cos(a)).toFixed(1) + '" y="' + (100 + 106 * Math.sin(a) + 3.5).toFixed(1) + '">' + n + '</text>';
     });
-    out += '<circle cx="100" cy="100" r="9.4" fill="' + heat('SB', '#25473A') + '" stroke="#0B0E12" stroke-width=".6"' + (now.SB ? ' class="now"' : '') + '/>' +
-      '<circle cx="100" cy="100" r="3.8" fill="' + heat('DB', '#5A2A2A') + '" stroke="#0B0E12" stroke-width=".6"' + (now.DB ? ' class="now"' : '') + '/>';
+    out += '<circle cx="100" cy="100" r="9.4" fill="' + fill('SB', '#25473A') + '" stroke="#0B0E12" stroke-width=".6"' + (now.SB ? ' class="now"' : '') + '/>' +
+      '<circle cx="100" cy="100" r="3.8" fill="' + fill('DB', '#5A2A2A') + '" stroke="#0B0E12" stroke-width=".6"' + (now.DB ? ' class="now"' : '') + '/>';
     return out + '</svg>';
   }
   function dartsSection(d, day) {
@@ -359,13 +358,13 @@
     var tot = v.reduce(function (a, x) { return a + (x.score || 0); }, 0);
     var slots = [0, 1, 2].map(function (k) { var x = v[k]; return '<span class="dart' + (x ? (live ? ' hit' : ' old') : '') + '">' + (x ? esc(x.seg === '?' ? '•' : x.seg) : '') + '</span>'; }).join('');
     var stat = function (val, label) { return '<div><b class="num">' + (val == null ? '–' : esc(String(val))) + '</b><span>' + label + '</span></div>'; };
-    var dartsToday = get(/darts today/i);
+    var dartsToday = get(/darts today/i), c = day.counts || {};
     return '<section class="card msec"><h2>' + ic('darts', 20) + 'Darts' + (board ? '<span class="small" style="font-weight:400;margin-left:6px">· ' + esc(board) + ' board</span>' : '') + '</h2>' +
-      '<div class="dgrid">' + boardSvg(day.hits, live ? day.visit : []) +
+      '<div class="dgrid">' + boardSvg(v, live) +
       '<div class="dright"><div class="dvisit' + (live ? ' live' : '') + '"><div class="dv-h"><span class="small">' + (live ? 'This visit' : v.length ? 'Last visit' : (+dartsToday ? 'Ready' : 'No darts yet today')) + '</span><span class="num dtot">' + (v.length ? tot : '') + '</span></div>' +
       '<div class="dslots">' + slots + '</div></div>' +
-      '<div class="dstats">' + stat(dartsToday || 0, 'Darts today') + stat(day.visits ? day.best : null, 'Best visit') + stat(day.avg, 'Visit average') + '</div>' +
-      '<div class="small dnote">' + (day.tons ? day.tons + ' visit' + (day.tons > 1 ? 's' : '') + ' of 100+' + (day.max ? ' · ' + day.max + ' × 180' : '') + ' today' : 'The board lights up where darts land') + '</div></div></div></section>';
+      '<div class="dstats">' + stat(dartsToday || 0, 'Darts today') + stat(c.T || 0, 'Trebles') + stat(c.B || 0, 'Bulls') +
+      stat(day.max || 0, '180s') + stat(day.visits ? day.best : null, 'Best visit') + stat(day.avg, 'Visit average') + '</div></div></div></section>';
   }
   function pgMedia() {
     var by = function (c) { return V.media.filter(function (x) { return x.cat === c; }); };
@@ -392,7 +391,7 @@
     // Play: the console, with the game now or the last one played
     var darts = V.darts || [];
     if (games.length) html += '<section class="card msec"><h2>' + ic('game', 20) + 'Play</h2>' + games.map(function (g) {
-      var gon = isOn(g), now = gon && g.title, pic = now && g.picture ? '/media' + g.picture : (g.last_picture || '');
+      var gon = isOn(g), now = gon && g.title, pic = now ? (g.now_picture || '') : (g.last_picture || '');
       return '<div class="mcard game"' + (pic ? ' style="--art:url(\'' + esc(pic) + '\')"' : '') + '><div class="np-bg"></div><div class="art mc-art gart"' + (pic ? ' style="background-image:url(\'' + esc(pic) + '\')"' : '') + '>' + (pic ? '' : ic('game', 40)) + '</div>' +
         '<div class="mc-main"><div class="np-dev"><span class="small">' + esc(g.name) + ' · ' + (gon ? 'on' : 'off') + '</span><button class="ib' + (gon ? ' on' : '') + '" data-act="m_toggle" data-e="' + g.entity + '" aria-label="Power">' + ic('power') + '</button></div>' +
         '<div class="mc-title">' + esc(now ? g.title : g.last_title || 'No games yet') + '</div><div class="np-sub">' + (now ? 'Playing now' : g.last_title ? 'Last played ' + ago(g.last_when) : 'The last game played will show here') + '</div></div></div>';
