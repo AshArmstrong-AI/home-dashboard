@@ -27,6 +27,8 @@
     pause: 'M8 5v14M16 5v14', timetable: 'M4 5h16v15H4zM4 9h16M9 13h2M9 16h2M13 13h4M13 16h4M8 3v4M16 3v4', darts: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10zM12 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2zM14 10l7-7M18 3h3v3', game: 'M6 9h12a4 4 0 0 1 3.9 4.9l-.8 3.4a2.3 2.3 0 0 1-4 1L15 16H9l-2.1 2.3a2.3 2.3 0 0 1-4-1l-.8-3.4A4 4 0 0 1 6 9zM8 11v4M6 13h4M15.5 12.5h.01M17.5 14.5h.01', music: 'M9 18V5l12-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM21 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z',
     off: 'M3 3l18 18M9 18h6M10 21h4M8.2 8.2A6 6 0 0 0 8.5 13.9c.6.5 1 1.2 1 2.1h5c0-.4.1-.8.2-1.1M17.6 13.5A6 6 0 0 0 9.4 3.6'
   };
+  // Artwork is either a Home Assistant link (fetched through this server) or a full web address.
+  function picUrl(p) { return !p ? '' : /^https?:/.test(p) ? p : '/media' + p; }
   function ic(n, s) { return '<svg width="' + (s || 20) + '" height="' + (s || 20) + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + I[n] + '"/></svg>'; }
 
   function dayName(iso, long) {
@@ -173,7 +175,7 @@
     var m = np || tv;
     if (!m) return '<button class="card hmedia" data-go="media"><span class="lbl">Media</span><span class="mt"><b>Nothing on</b></span></button>';
     var on = isOn(m), colour = (APPS_WATCH.concat(APPS_LISTEN).find(function (a) { return a[1] === m.app; }) || [])[2];
-    var pic = m.picture ? '/media' + m.picture : (m.cat === 'game' && m.last_picture);
+    var pic = m.picture ? picUrl(m.picture) : (m.cat === 'game' && m.last_picture);
     return '<div class="card hmedia" data-go="media" role="button" tabindex="0"' + (pic ? ' style="--art:url(\'' + esc(pic) + '\')"' : '') + '><div class="np-bg"></div>' +
       '<div class="hm-top"><span class="art hm-art' + (!pic && m.app ? ' app' : '') + '"' + (pic ? ' style="background-image:url(\'' + esc(pic) + '\')"' : colour ? ' style="background:linear-gradient(150deg,rgba(0,0,0,.1),rgba(0,0,0,.55)),' + colour + '"' : '') + '>' +
       (pic ? '' : m.app && m.app !== 'Home screen' ? '<span class="app-name">' + esc(m.app) + '</span>' : ic(m.cat === 'music' ? 'music' : m.cat === 'game' ? 'game' : 'media', 34)) + '</span>' +
@@ -244,7 +246,7 @@
   function nowPlaying() {
     return V.media.find(function (m) { return m.state === 'playing'; }) || V.media.find(inApp) || V.media.find(function (m) { return m.state === 'paused'; }) || null;
   }
-  function artStyle(m) { return m.picture ? ' style="background-image:url(\'/media' + esc(m.picture) + '\')"' : ''; }
+  function artStyle(m) { return m.picture ? ' style="background-image:url(\'' + esc(picUrl(m.picture)) + '\')"' : ''; }
   function mmss(sec) { sec = Math.max(0, Math.round(sec || 0)); var h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s2 = sec % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s2).padStart(2, '0'); }
   var APPS_WATCH = [['com.netflix.ninja', 'Netflix', '#B1060F'], ['com.amazon.amazonvideo.livingroom', 'Prime Video', '#1A98FF'], ['com.disney.disneyplus', 'Disney+', '#113CCF'],
     ['com.google.android.youtube.tv', 'YouTube', '#E62117']];
@@ -268,7 +270,7 @@
     if (pos != null && playing && m.position_at) pos += (Date.now() - new Date(m.position_at).getTime()) / 1000;
     var pct = m.duration ? Math.min(100, (pos || 0) / m.duration * 100) : null;
     var appTile = !m.picture && m.app && m.app !== 'Home screen';
-    return '<section class="card np"' + (m.picture ? ' style="--art:url(\'/media' + esc(m.picture) + '\')"' : '') + '><div class="np-bg"></div><div class="np-in">' +
+    return '<section class="card np"' + (m.picture ? ' style="--art:url(\'' + esc(picUrl(m.picture)) + '\')"' : '') + '><div class="np-bg"></div><div class="np-in">' +
       '<div class="art big' + (appTile ? ' app' : '') + '"' + artStyle(m) + '>' + (m.picture ? '' : appTile ? '<span class="app-name">' + esc(m.app) + '</span>' : ic(m.cat === 'music' ? 'music' : m.cat === 'game' ? 'game' : 'media', 64)) + '</div>' +
       '<div class="np-main"><div class="np-dev"><span class="small">' + esc(m.name) + (m.area ? ' · ' + esc(m.area) : '') + '</span>' +
       '<button class="ib' + (on ? ' on' : '') + '" data-act="m_toggle" data-e="' + m.entity + '" aria-label="Power">' + ic('power') + '</button></div>' +
@@ -306,7 +308,7 @@
   function playerCard(m, kind, opts) {
     var on = isOn(m), appTile = !m.picture && m.app && m.app !== 'Home screen';
     var colour = (APPS_WATCH.concat(APPS_LISTEN).find(function (a) { return a[1] === m.app; }) || [])[2];
-    return '<div class="mcard"' + (m.picture ? ' style="--art:url(\'/media' + esc(m.picture) + '\')"' : '') + '><div class="np-bg"></div>' +
+    return '<div class="mcard"' + (m.picture ? ' style="--art:url(\'' + esc(picUrl(m.picture)) + '\')"' : '') + '><div class="np-bg"></div>' +
       '<div class="art mc-art' + (appTile ? ' app' : '') + '"' + (m.picture ? artStyle(m) : colour ? ' style="background:linear-gradient(150deg,rgba(0,0,0,.1),rgba(0,0,0,.55)),' + colour + '"' : '') + '>' +
       (m.picture ? '' : appTile ? '<span class="app-name">' + esc(m.app) + '</span>' : ic(kind === 'music' ? 'music' : 'media', 44)) + '</div>' +
       '<div class="mc-main"><div class="np-dev"><span class="small">' + esc(opts.label || m.name) + '</span>' +
@@ -376,7 +378,7 @@
     echoSel = x.id;
     var playing = x.state === 'playing', d = ' data-dev="' + x.id + '"';
     // Artwork can be a Home Assistant link (fetched through this server) or a full web address.
-    var art = x.picture ? (/^https?:/.test(x.picture) ? x.picture : '/media' + x.picture) : '';
+    var art = picUrl(x.picture);
     var say = function (cmd, icn, label, cls) { return '<button class="ib' + (cls || '') + '" data-act="alexa"' + d + ' data-cmd="' + esc(cmd) + '" aria-label="' + label + '">' + ic(icn, cls ? 26 : 22) + '</button>'; };
     var pick = list.length > 1 ? '<div class="echo-pick">' + list.map(function (y) {
       return '<button class="chip' + (y.id === x.id ? ' on' : '') + '" data-act="echo_sel" data-dev="' + y.id + '">' + esc(y.group ? y.name : (y.area || y.name)) + '</button>'; }).join('') + '</div>' : '';
