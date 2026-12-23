@@ -429,7 +429,7 @@
   function homeDoor() {
     var c = (V.cameras || []).find(function (x) { return x.bell; }) || (V.cameras || [])[0]; if (!c) return '';
     var pic = camPic(c), bad = !pic || camBad[c.id] === pic, last = [c.ding ? 'Rang ' + ago(c.ding) : '', c.motion ? 'Movement ' + ago(c.motion) : ''].filter(Boolean);
-    return '<div class="card hd" data-go="cameras" role="button" tabindex="0" data-cam="' + esc(c.id) + '">' + (bad ? '<span class="hd-i">' + ic('cameras', 44) + '</span>' : '<img class="cam-pic" src="' + esc(pic) + '" alt="' + esc(c.name) + '">') +
+    return '<div class="card hdoor" data-go="cameras" role="button" tabindex="0" data-cam="' + esc(c.id) + '">' + (bad ? '<span class="hd-i">' + ic('cameras', 44) + '</span>' : '<img class="cam-pic" src="' + esc(pic) + '" alt="' + esc(c.name) + '">') +
       '<div class="hd-b"><span class="mt"><b>' + esc(c.name) + '</b><span class="small">' + esc(!c.online ? 'Offline' : last[c.motion && (!c.ding || c.motion > c.ding) ? last.length - 1 : 0] || 'Nothing yet') + '</span></span>' +
       (c.live ? '<button class="ib" data-act="live" data-cam="' + esc(c.id) + '" aria-label="Watch live">' + ic('play', 20) + '</button>' : '') + '</div></div>';
   }
