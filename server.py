@@ -281,6 +281,7 @@ def poll_loop():
 
 # ---------------------------------------------------------------- shopping list
 
+CAM_SHOT = {}       # camera -> when a new still was last asked for
 SHOP = {'entity': '', 'items': [], 'stale': True, 'at': 0, 'gone': {}}
 SHOP_KEEP = 8       # seconds a ticked item stays on the screen, so a slip can be put back
 
@@ -1006,51 +1007,72 @@ def echo_state(st):
 # ---------------------------------------------------------------- cameras
 
 CAM_PART = re.compile(r'_(live_view|last_recording|live|snapshot)$')
-SKIP_CAMS = re.compile(r'birdseye|_map$|vacuum', re.I)
+SKIP_CAMS = re.compile(r'birdseye|_map$|vacuum|^camera\.test(_|$)', re.I)
+# Words that say which view of a camera this is. Without them, "Front Door Stream" and "Front Door Snapshot" are one camera.
+CAM_VIEW = re.compile(r'[\s_-]*\b(live ?view|last recording|snapshots?|stream|fluent|clear|main|sub|hd|sd)$', re.I)
 CAM_LOG = {}        # camera -> [[iso time, 'ding' or 'motion'], ...] newest first, last two days
 
 def cam_base(e):
     return CAM_PART.sub('', e.split('.', 1)[1])
 
-def cam_events(S, b):
+def cam_name(S, e):
+    n = (S[e]['attributes'].get('friendly_name') or cam_base(e).replace('_', ' ')).strip()
+    while CAM_VIEW.sub('', n) not in ('', n):
+        n = CAM_VIEW.sub('', n).strip()
+    return n
+
+def cam_groups(S):
+    """Every way of seeing one camera, together: {id: [entities]}. The same doorbell can arrive through Ring, an add-on and Frigate."""
+    out = {}
+    for e in sorted(S):
+        if e.startswith('camera.') and not SKIP_CAMS.search(e):
+            out.setdefault(re.sub(r'[^a-z0-9]+', '_', cam_name(S, e).lower()).strip('_') or cam_base(e), []).append(e)
+    return out
+
+def cam_events(S, b, ents=()):
     """The entities that say when this camera's bell was pressed or saw movement."""
     out = {}
+    bases = [b] + [cam_base(e) for e in ents if cam_base(e) != b]
     for kind, names in (('ding', ('event.%s_ding', 'event.%s_doorbell', 'sensor.%s_last_ding')), ('motion', ('event.%s_motion', 'sensor.%s_last_motion', 'sensor.%s_last_activity'))):
-        out[kind] = next((n % b for n in names if n % b in S), None)
+        out[kind] = next((n % x for x in bases for n in names if n % x in S), None)
     return out
 
 def cameras(S):
-    """One entry per camera. Ring gives two (live view and last recording); they are shown as one."""
-    cams = {}
-    for e in sorted(S):
-        if not e.startswith('camera.') or SKIP_CAMS.search(e):
-            continue
-        a = S[e]['attributes']; b = cam_base(e); c = cams.setdefault(b, {'id': b, 'live': '', 'pic': '', 'name': '', 'key': '', 'online': False})
-        up = S[e]['state'] not in ('unavailable', 'unknown')
-        c['online'] = c['online'] or up
-        c['name'] = c['name'] or re.sub(r'\s*(live view|last recording|snapshot)$', '', a.get('friendly_name', b.replace('_', ' ')), flags=re.I)
-        if up and int(a.get('supported_features') or 0) & 2 and not e.endswith('_last_recording'):
-            c['live'] = e
-        if up and (not c['pic'] or e.endswith(('_last_recording', '_snapshot'))):
-            c['pic'] = e
-        if 'last_video_id' in a:              # Ring: the picture is from the last recording, and needs a Ring plan
-            c['recorded'] = True; c['key'] = str(a.get('last_video_id') or '')
-    for b, c in cams.items():
-        ev = cam_events(S, b)
+    """One entry per camera, however many entities it has: the best live view and the freshest still picture."""
+    cams = []
+    for b, ents in cam_groups(S).items():
+        c = {'id': b, 'live': '', 'pic': '', 'name': cam_name(S, ents[0]), 'key': '', 'online': False, 'bell': False, 'recorded': False, 'snap': ''}
+        up = [e for e in ents if S[e]['state'] not in ('unavailable', 'unknown')]
+        c['online'] = bool(up); at = lambda e: S[e]['attributes']
+        # Ring's own live view first: it needs nothing else to be running.
+        live = [e for e in up if int(at(e).get('supported_features') or 0) & 2 and not e.endswith('_last_recording')]
+        c['live'] = next(iter(sorted(live, key=lambda e: (not e.endswith('_live_view'), e))), '')
+        # A snapshot is a recent picture; Ring's own still is only the last recording, and needs a Ring plan.
+        pics = sorted(up, key=lambda e: (not e.endswith('_snapshot'), not e.endswith('_last_recording'), 'last_video_id' in at(e), e))
+        if pics:
+            e = c['pic'] = pics[0]
+            if 'last_video_id' in at(e):
+                c['recorded'] = True; c['key'] = str(at(e).get('last_video_id') or '')
+            elif e.endswith('_snapshot') and num(at(e).get('timestamp')):
+                t = num(at(e)['timestamp']); t = t / 1000 if t > 1e11 else t
+                c['snap'] = datetime.datetime.fromtimestamp(t, datetime.timezone.utc).isoformat(timespec='seconds'); c['key'] = str(int(t))
+        c['shot'] = next((k for k in ['button.%s_take_snapshot' % x for x in [b] + [cam_base(e) for e in ents]] if k in S), '')
+        ev = cam_events(S, b, ents)
         for kind, e in ev.items():
             t = parse_ts(S[e]['state']) if e else None
             c[kind] = t.isoformat(timespec='seconds') if t else ''
         c['bell'] = bool(ev['ding'])
-        bat = S.get('sensor.%s_battery' % b, {}).get('state')
+        bat = next((S[k]['state'] for k in ['sensor.%s_battery' % x for x in [b] + [cam_base(e) for e in ents]] if k in S), None)
         c['battery'] = num(bat, None)
         c['log'] = CAM_LOG.get(b, [])[:12]
-    return sorted(cams.values(), key=lambda c: (not c['bell'], c['name']))
+        cams.append(c)
+    return sorted(cams, key=lambda c: (not c['bell'], c['name']))
 
 def refresh_cam_log(S):
     start = now() - datetime.timedelta(days=2)
-    for b in {cam_base(e) for e in S if e.startswith('camera.') and not SKIP_CAMS.search(e)}:
+    for b, ents in cam_groups(S).items():
         got = set()
-        for kind, e in cam_events(S, b).items():
+        for kind, e in cam_events(S, b, ents).items():
             if not e:
                 continue
             q = '/api/history/period/' + urllib.parse.quote(start.isoformat(timespec='seconds')) + '?' + urllib.parse.urlencode(
@@ -1196,6 +1218,14 @@ def do_action(b):
         if b.get('remember'):
             echo_remember(b['remember'])
         return call('alexa_devices', 'send_text_command', {'device_id': dev, 'text_command': cmd})
+    if act == 'cam_shot':
+        c = next((x for x in cameras(S) if x['id'] == str(b.get('id', ''))), None)
+        if not c or not c['shot']:
+            raise ValueError('This camera cannot take a picture')
+        if time.time() - CAM_SHOT.get(c['id'], 0) < 60:      # easy on the doorbell's battery, however many screens ask
+            return {'ok': True}
+        CAM_SHOT[c['id']] = time.time()
+        return call('button', 'press', {'entity_id': c['shot']})
     if act == 'shop_tick':
         return shop_tick(str(b.get('uid', '')), bool(b.get('done')))
     if act == 'shop_add':

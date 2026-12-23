@@ -544,7 +544,7 @@
         : '<button class="btn pri" data-act="m_toggle" data-e="' + m.entity + '" style="align-self:flex-start;margin-top:8px">Turn on</button>') +
       '</div></div></section>';
   }
-  function ago(iso) {
+  function agoDay(iso) {
     if (!iso) return '';
     var d = Math.round((Date.now() - new Date(iso).getTime()) / 864e5);
     return d <= 0 ? 'today' : d === 1 ? 'yesterday' : d + ' days ago';
@@ -736,7 +736,7 @@
       var gon = isOn(g), now = gon && g.title, pic = now ? (g.now_picture || '') : (g.last_picture || '');
       return '<div class="mcard game"' + (pic ? ' style="--art:url(\'' + esc(pic) + '\')"' : '') + '><div class="np-bg"></div><div class="art mc-art gart"' + (pic ? ' style="background-image:url(\'' + esc(pic) + '\')"' : '') + '>' + (pic ? '' : ic('game', 40)) + '</div>' +
         '<div class="mc-main"><div class="np-dev"><span class="small">' + esc(g.name) + ' · ' + (gon ? 'on' : 'off') + '</span><button class="ib' + (gon ? ' on' : '') + '" data-act="m_toggle" data-e="' + g.entity + '" aria-label="Power">' + ic('power') + '</button></div>' +
-        '<div class="mc-title">' + esc(now ? g.title : g.last_title || 'No games yet') + '</div><div class="np-sub">' + (now ? 'Playing now' : g.last_title ? 'Last played ' + ago(g.last_when) : 'The last game played will show here') + '</div></div></div>';
+        '<div class="mc-title">' + esc(now ? g.title : g.last_title || 'No games yet') + '</div><div class="np-sub">' + (now ? 'Playing now' : g.last_title ? 'Last played ' + agoDay(g.last_when) : 'The last game played will show here') + '</div></div></div>';
     }).join('') + '</section>';
     if (darts.length) html += dartsSection(darts, V.dart_day);
     return html;
@@ -978,11 +978,20 @@
   function camPic(c) {
     if (!c.pic) return '';
     // A recorded picture changes only with a new recording; other cameras are looked at again every 10 seconds.
-    return '/media/api/camera_proxy/' + c.pic + '?k=' + (c.recorded ? encodeURIComponent(c.key || '0') : Math.floor(Date.now() / 10000));
+    return '/media/api/camera_proxy/' + c.pic + '?k=' + (c.recorded || c.snap ? encodeURIComponent(c.key || '0') : Math.floor(Date.now() / 10000));
   }
   function ago(iso) {
     if (!iso) return ''; var m = Math.round((Date.now() - Date.parse(iso)) / 60000);
-    return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? tHM(iso) : new Date(iso).toLocaleDateString('en-GB', { weekday: 'short' }) + ' ' + tHM(iso);
+    return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : new Date(iso).toDateString() === new Date().toDateString() ? tHM(iso) : new Date(iso).toLocaleDateString('en-GB', { weekday: 'short' }) + ' ' + tHM(iso);
+  }
+  /* Some doorbells only send a still when asked, so ask when the page is opened. */
+  var camAsk = {};
+  function camFresh() {
+    (V.cameras || []).forEach(function (c) {
+      if (!c.shot || Date.now() - Date.parse(c.snap || 0) < 120000 || Date.now() - (camAsk[c.id] || 0) < 60000) return;
+      camAsk[c.id] = Date.now(); setTimeout(function () { if (page === 'cameras') draw(); }, 20500);
+      fetch('/api/do', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'cam_shot', id: c.id }) }).catch(function () {});
+    });
   }
   function pgCameras() {
     var cs = V.cameras || [], html = header('Cameras', cs.length > 1 ? cs.length + ' cameras' : 'Live view stops by itself after 3 minutes');
@@ -993,7 +1002,7 @@
       return '<section class="card cam"><div class="cam-v" data-cam="' + esc(c.id) + '">' +
         (bad ? '<div class="cam-none">' + ic('cameras', 44) + '<b>' + (c.online ? 'No picture yet' : 'Offline') + '</b><span class="small">' + (!c.online ? 'Home Assistant cannot reach it at the moment.' : c.recorded ? 'Still pictures come from recordings, which need a Ring plan. Live view works without one.' : 'It will appear here when the camera sends one.') + '</span></div>'
           : '<img class="cam-pic" src="' + esc(pic) + '" alt="' + esc(c.name) + '">') +
-        '<div class="cam-bar"><div><b>' + esc(c.name) + '</b><span>' + (bad ? '' : c.recorded ? 'Last recording' + (latest ? ' \u00b7 ' + ago(latest) : '') : 'Now') + '</span></div>' +
+        '<div class="cam-bar"><div><b>' + esc(c.name) + '</b><span>' + (bad ? '' : c.recorded ? 'Last recording' + (latest ? ' \u00b7 ' + ago(latest) : '') : camAsk[c.id] > Date.parse(c.snap || 0) && Date.now() - camAsk[c.id] < 20000 ? 'Getting a new picture\u2026' : c.snap ? 'Picture from ' + ago(c.snap) : 'Now') + '</span></div>' +
         (c.live ? '<button class="btn pri" data-act="live" data-cam="' + esc(c.id) + '">' + ic('play', 18) + 'Watch live</button>' : '') + '</div></div>' +
         '<div class="cam-f">' + facts.map(function (f) { return '<div>' + ic(f[0], 20) + '<span class="small">' + f[1] + '</span><b>' + f[2] + '</b></div>'; }).join('') + '</div>' +
         (c.log.length && cs.length < 3 ? '<h2 class="lbl" style="margin-top:4px">Recently</h2><div class="cam-log">' + c.log.map(function (l) {
@@ -1132,7 +1141,7 @@
     if (OLD_PAGES[page]) page = OLD_PAGES[page];
     if (!PAGES[page] || (page === 'weather' && !V.weather) || (page === 'cameras' && !(V.cameras || []).length)) page = 'home';
     if (document.body.classList.contains('asleep')) { bellBanner(); return; }
-    drawNav(); bellBanner();
+    drawNav(); bellBanner(); if (page === 'cameras' && $('main').dataset.page !== page) camFresh();
     var tmp = document.createElement('div');
     try { tmp.innerHTML = PAGES[page](); }
     catch (err) {
@@ -1261,7 +1270,7 @@
   load();
   // Countdowns, greetings and "now" markers move on with the clock.
   setInterval(function () { var m = new Date().getMinutes(); if (m !== lastMin) { lastMin = m; if (V) paint(); } }, 1000);
-  setInterval(function () { if (V && page === 'cameras' && !live && !document.hidden && V.cameras.some(function (c) { return !c.recorded; })) paint(); }, 10000);
+  setInterval(function () { if (V && page === 'cameras' && !live && !document.hidden && V.cameras.some(function (c) { return !c.recorded && !c.snap; })) paint(); }, 10000);
   /* Pick up a new version after the nightly update without anyone touching the screen. */
   var build = null; setInterval(function () { fetch('/api/version').then(function (r) { return r.json(); }).then(function (j) { if (build && j.commit && j.commit !== build) location.reload(); build = j.commit || build; }).catch(function () {}); }, 600000);
 })();
