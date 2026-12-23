@@ -5,7 +5,7 @@ only talk to this server. Devices are found automatically (lights by area, media
 players, bins, Octopus, solar forecast, calendars, AdGuard), so nothing personal is
 kept in the code.
 """
-import base64, datetime, json, os, re, subprocess, threading, time, urllib.error, urllib.parse, urllib.request
+import base64, datetime, hashlib, json, os, re, secrets, socket, ssl, struct, subprocess, threading, time, urllib.error, urllib.parse, urllib.request
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse
 
@@ -81,19 +81,88 @@ AREA_TPL_SIMPLE = ("{% for d in ['light','media_player','scene','switch'] %}{% f
 # Words that mean a floor, whether set as a Home Assistant floor or as a label.
 FLOOR_WORD = re.compile(r'down|ground|up|first|1st|loft|attic|basement|outbuilding|garden|outside', re.I)
 
+COND = threading.Condition()       # wakes waiting screens when something changed
+POKE = threading.Event()           # asks the poll loop to look now (after a tap, while not live)
+STREAM = {'live': False, 'since': 0}
+
+def changed():
+    with COND:
+        STATE['version'] += 1
+        COND.notify_all()
+
+def apply_event(ev):
+    """One state change pushed by Home Assistant."""
+    d = ev.get('data') or {}
+    e, new = d.get('entity_id'), d.get('new_state')
+    if ev.get('event_type') != 'state_changed' or not e:
+        return
+    with LOCK:
+        states = dict(STATE['states'])        # a fresh copy, so a page being built never sees it change underneath
+        if new is None:
+            states.pop(e, None)
+        else:
+            states[e] = new
+        STATE['states'] = states
+    b = DART_BASE['base']
+    if b and e in (b + 'last_dart', b + 'darts_in_visit'):
+        darts_look(states)
+    if e.startswith('event.') and re.search(r'_(ding|doorbell|motion)$', e):
+        CAM_LOG['_stale'] = True; POKE.set()
+    changed()
+
+def stream_loop():
+    """Listen to Home Assistant's live event stream, so a change shows within a fraction of a second.
+    If it is not available (a token without admin rights, for one) the poll loop simply carries on every 2 seconds."""
+    wait = 2
+    while True:
+        if not CFG.get('token') or not STATE['states']:
+            time.sleep(1); continue
+        try:
+            req = urllib.request.Request(CFG['ha_url'].rstrip('/') + '/api/stream?restrict=state_changed',
+                                         headers={'Authorization': 'Bearer ' + CFG['token'], 'Accept': 'text/event-stream'})
+            # Home Assistant sends a ping every 50 seconds, so 70 seconds of silence means the line is dead.
+            with urllib.request.urlopen(req, timeout=70) as r:
+                STREAM.update(live=True, since=time.time()); wait = 2
+                POKE.set()                    # one full look, for anything missed while connecting
+                print('live updates: connected', flush=True)
+                for line in r:
+                    if line.startswith(b'data: {'):
+                        try:
+                            apply_event(json.loads(line[6:]))
+                        except Exception as ex:
+                            print('live update: %r' % ex, flush=True)
+        except urllib.error.HTTPError as ex:
+            print('live updates not available (HTTP %d); checking every 2 seconds instead' % ex.code, flush=True)
+            wait = 300
+        except Exception as ex:
+            print('live updates: %r' % ex, flush=True)
+        if STREAM['live']:
+            STREAM['live'] = False; POKE.set()
+        time.sleep(wait); wait = min(300, wait * 2)
+
 def poll_loop():
-    last_area = last_cal = last_wx = last_hist = 0
+    last_area = last_cal = last_wx = last_hist = last_states = last_cam = 0
+    states = {}
     while True:
         if not CFG.get('token'):
             STATE.update(ok=False, error='No Home Assistant token yet. Open /setup on this dashboard.')
             time.sleep(3); continue
         t = time.time()
         try:
-            states = {s['entity_id']: s for s in ha('GET', '/api/states')}
-            with LOCK:
-                STATE['states'] = states; STATE['ok'] = True; STATE['error'] = ''; STATE['updated'] = t
-                STATE['version'] += 1
-            find_dart_base(states)
+            # With live updates on, a full look once a minute is only a safety net.
+            if POKE.is_set() or not STREAM['live'] or not STATE['ok'] or t - last_states > 60:
+                POKE.clear()
+                states = {s['entity_id']: s for s in ha('GET', '/api/states')}
+                with LOCK:
+                    STATE['states'] = states; STATE['ok'] = True; STATE['error'] = ''; STATE['updated'] = t
+                last_states = t
+                changed()
+                find_dart_base(states)
+                if not STREAM['live']:
+                    darts_look(states)
+            else:
+                states = STATE['states']
+                STATE['updated'] = t
             try:
                 fryer_tick(states)
             except Exception as ex:
@@ -121,7 +190,7 @@ def poll_loop():
                         if area and area not in floors:
                             floors[area] = floor
                 with LOCK: STATE['areas'] = areas; STATE['floors'] = floors
-                last_area = t
+                last_area = t; changed()
                 try:
                     echos, amp = [], {}
                     lines = str(ha('POST', '/api/template', {'template': ALEXA_TPL})).splitlines()
@@ -157,7 +226,13 @@ def poll_loop():
                         try: ev[e] = ha('GET', '/api/calendars/' + e + q)
                         except Exception: ev[e] = []
                 with LOCK: STATE['events'] = ev
-                last_cal = t
+                last_cal = t; changed()
+            if t - last_cam > 600 or CAM_LOG.get('_stale'):
+                CAM_LOG.pop('_stale', None); last_cam = t
+                try:
+                    refresh_cam_log(states); changed()
+                except Exception as ex:
+                    print('camera history: %r' % ex, flush=True)
             if t - last_hist > 1800:
                 for e, st in states.items():
                     if e.startswith('media_player.') and re.search(r'playstation|ps5|ps4|xbox|nintendo|switch_|steam', (e + ' ' + st['attributes'].get('friendly_name', '')).lower()):
@@ -177,12 +252,14 @@ def poll_loop():
                         except Exception:
                             pass
                     with LOCK: STATE['weather'] = out
-                last_wx = t
+                last_wx = t; changed()
         except urllib.error.HTTPError as e:
             STATE.update(ok=False, error='Home Assistant refused the token (HTTP %d). Open /setup to enter a new one.' % e.code if e.code == 401 else 'Home Assistant error %d' % e.code)
         except Exception as e:
             STATE.update(ok=False, error='Cannot reach Home Assistant at %s (%s)' % (CFG['ha_url'], e.__class__.__name__))
-        time.sleep(2)
+        if not STATE['ok']:
+            changed()
+        POKE.wait(2)
 
 # ---------------------------------------------------------------- building the view
 
@@ -418,63 +495,97 @@ def find_dart_base(states):
     last = next((e for e in states if e.startswith('sensor.') and e.endswith('_last_dart')), None)
     DART_BASE['base'] = last[:-len('last_dart')] if last else None
 
-def track_darts(st):
-    """st: the board's 'last_dart', 'last_dart_score' and 'darts_in_visit' states, read every half second.
-    A dart counts when 'Darts in visit' goes up, or when 'Last dart' changes even if the count was missed
-    (the third dart is often followed at once by the board resetting the count)."""
+def seg_score(seg):
+    """Points for a segment name such as T20, D5, S1, 7, 25 or Bull; None when it is not one of those."""
+    g = str(seg or '').upper().replace(' ', '')
+    if re.match(r'^(BULL|DB|D25|50|BULLSEYE|INNERBULL)$', g): return 50
+    if re.match(r'^(25|SB|S25|OUTERBULL)$', g): return 25
+    if re.match(r'^(M\d*|MISS|OUT|OUTSIDE|NONE|0)$', g): return 0
+    m = re.match(r'^([TDS]?)(\d{1,2})$', g)
+    return int(m.group(2)) * {'T': 3, 'D': 2}.get(m.group(1), 1) if m and 1 <= int(m.group(2)) <= 20 else None
+
+DLOCK = threading.Lock()
+HELD = []          # a dart's name that arrived before the count went up: [{'seg', 'score', 't'}]
+
+def darts_look(states):
+    b = DART_BASE['base']
+    if b and b + 'last_dart' in states:
+        with DLOCK:
+            track_darts(states[b + 'last_dart'], states.get(b + 'last_dart_score', {}), states.get(b + 'darts_in_visit', {}))
+
+def track_darts(last, score_s, visit_s, t=None):
+    """Build up each visit from the board's 'last dart' and 'darts in visit'. The two arrive separately, in either
+    order. Two darts in the same bed give no second 'last dart' update, so a dart still unnamed after a second
+    is the same as the one before it."""
     global DARTS
-    last, score_s, visit_s = st
+    t = t or time.time()
     if DARTS.get('date') != now().date().isoformat():
         DARTS = _darts_blank()
     n = int(num(visit_s.get('state'), 0) or 0)
     seg = last.get('state'); lu = last.get('last_updated') or ''
-    ok = seg not in (None, 'unknown', 'unavailable', '')
-    fresh = ok and lu and lu != DARTS.get('lu')
-    reading = {'seg': seg, 'score': int(num(score_s.get('state'), 0) or 0)}
+    named = seg not in (None, 'unknown', 'unavailable', '')
     prev = DARTS.get('n'); DARTS['n'] = n
     if prev is None:
         DARTS['lu'] = lu; return
-    changed = False
-    v = DARTS['visit']
-    if n > prev:
-        for k in range(n - prev):
-            newest = k == n - prev - 1
-            if newest and fresh:
-                v.append(dict(reading)); count_dart(seg); DARTS['lu'] = lu
-            else:
-                v.append({'seg': '?', 'score': 0})
-        changed = True
-    elif fresh:
-        pend = next((d for d in v if d['seg'] == '?'), None)
-        if pend:                                   # the reading arrived just after the count
-            pend.update(reading); count_dart(seg)
-        elif len(v) < 3 and (v or n < prev):       # a dart the count never showed (often the third)
-            v.append(dict(reading)); count_dart(seg)
-        DARTS['lu'] = lu; changed = True
-    if n < prev or len(v) >= 3:                    # darts taken out, or three thrown: the visit is over
-        close_visit(); changed = True
-    if changed:
-        save_darts()
+    v = DARTS['visit']; did = False
+    def name(d, r):
+        d.update(seg=r['seg'], score=r['score']); d.pop('t', None); count_dart(r['seg'])
+    def reading():
+        pts = seg_score(seg)
+        return {'seg': seg, 'score': pts if pts is not None else int(num(score_s.get('state'), 0) or 0), 't': t}
+    if named and lu and lu != DARTS.get('lu'):
+        DARTS['lu'] = lu; did = True
+        gap = next((d for d in v if d['seg'] == '?'), None)
+        if gap: name(gap, reading())
+        else: HELD.append(reading())
+    def add(k):
+        for _ in range(k):
+            d = {'seg': '?', 'score': 0, 't': t}; v.append(d)
+            if HELD: name(d, HELD.pop(0))
+    if n < prev:                                   # darts taken out: finish this visit
+        while HELD and v and len(v) < 3:           # the third dart, when the board cleared the count at once
+            d = {'seg': '?', 'score': 0}; v.append(d); name(d, HELD.pop(0))
+        for d in v:
+            if d['seg'] == '?' and named: name(d, reading())
+        close_visit(); v = DARTS['visit']; add(n); did = True
+    elif n > prev:
+        add(n - prev); did = True
+    for d in v:
+        if d['seg'] == '?' and named and t - d.get('t', t) > 1.0:
+            name(d, reading()); did = True
+    if HELD and t - HELD[0]['t'] > 1.0:            # never claimed by a count
+        r = HELD.pop(0); lv = DARTS.get('last_visit')
+        if v and len(v) < 3:
+            d = {'seg': '?', 'score': 0}; v.append(d); name(d, r); did = True
+        elif not v and n == 0 and lv and len(lv['darts']) < 3 and r['t'] - lv.get('at', 0) < 2:
+            lv['darts'].append({'seg': r['seg'], 'score': r['score']}); count_dart(r['seg'])
+            lv['total'] += r['score']; DARTS['visits'][-1] = lv['total']; did = True
+    if len(v) >= 3 and not any(d['seg'] == '?' for d in v):
+        close_visit(); did = True
+    if did:
+        save_darts(); changed()
 
 def darts_loop():
-    """Watch the dartboard closely: the main poll (every 2 s) is too slow to see every dart."""
+    """Names the darts that need a moment, and watches the board closely when updates are not live."""
     while True:
         b = DART_BASE['base']
-        if b and CFG.get('token'):
-            try:
-                st = [ha('GET', '/api/states/' + b + x, timeout=3) for x in ('last_dart', 'last_dart_score', 'darts_in_visit')]
-                with LOCK:
-                    track_darts(st)
-            except Exception as ex:
-                print('darts watch: %r' % ex, flush=True)
-                time.sleep(5)
+        try:
+            if b and CFG.get('token'):
+                if STREAM['live']:
+                    if HELD or any(d.get('t') for d in DARTS.get('visit', [])):
+                        darts_look(STATE['states'])
+                else:
+                    darts_look({b + x: ha('GET', '/api/states/' + b + x, timeout=3) for x in ('last_dart', 'last_dart_score', 'darts_in_visit')})
+        except Exception as ex:
+            print('darts watch: %r' % ex, flush=True)
+            time.sleep(5)
         time.sleep(0.4)
 
 def close_visit():
     v = DARTS['visit']
     if v:
         tot = sum(d['score'] for d in v)
-        DARTS['visits'].append(tot); DARTS['last_visit'] = {'darts': v, 'total': tot}
+        DARTS['visits'].append(tot); DARTS['last_visit'] = {'darts': v, 'total': tot, 'at': time.time()}
     DARTS['visit'] = []
 
 def save_darts():
@@ -494,38 +605,39 @@ def build():
     # Lights, grouped into rooms by area. Light groups (Hue rooms, HA groups) become the room's master switch.
     rooms = {}
     lights = [s for e, s in S.items() if e.startswith('light.')]
-    members = set()
+    members, home_of = set(), {}
     for s in lights:
         m = s['attributes'].get('entity_id')
         if isinstance(m, list) and m:
             members.update(m)
+            for x in m:                       # a bulb with no room of its own belongs to its group's room
+                if A.get(s['entity_id']): home_of.setdefault(x, A[s['entity_id']])
     for s in sorted(lights, key=lambda s: s['attributes'].get('friendly_name', s['entity_id'])):
-        e = s['entity_id']; a = s['attributes']; area = A.get(e) or 'Other'
-        r = rooms.setdefault(area, {'name': area, 'group': None, 'lights': [], 'scenes': []})
+        e = s['entity_id']; a = s['attributes']; area = A.get(e) or home_of.get(e) or 'Other'
+        r = rooms.setdefault(area, {'name': area, 'grouped': False, 'lights': [], 'scenes': []})
         modes = a.get('supported_color_modes') or []
         item = {'entity': e, 'name': a.get('friendly_name', e), 'on': s['state'] == 'on', 'unavailable': s['state'] == 'unavailable',
                 'dim': any(m not in ('onoff',) for m in modes), 'brightness': round((a.get('brightness') or 0) / 2.55)}
         if isinstance(a.get('entity_id'), list) and a.get('entity_id') or a.get('is_hue_group'):
-            # A group is a switch for other lights, not a light itself: never count it.
-            if not r['group']:
-                r['group'] = item
+            # A group (a Hue room, say) only repeats what its bulbs do, and can still say "on" when they are all off.
+            # Use its bulbs, never the group; keep it only if Home Assistant has none of the bulbs themselves.
+            r['grouped'] = True
+            if not any(m in S for m in (a.get('entity_id') or [])):
+                r['lights'].append(item)
             continue
         r['lights'].append(item)
     for e, s in S.items():
         if e.startswith('scene.') and A.get(e) in rooms and not SKIP_SCENES.search(e + ' ' + s['attributes'].get('friendly_name', '')):
             rooms[A[e]]['scenes'].append({'entity': e, 'name': tidy_name(s['attributes'].get('friendly_name', e)).replace(A[e], '').strip() or 'Scene'})
     for r in rooms.values():
-        r['name'] = r['name']
-        if r['group']:
-            r['group']['name'] = 'Whole room'
         for l in r['lights']:
             if l['name'].lower().startswith(r['name'].lower() + ' '):
                 l['name'] = l['name'][len(r['name']) + 1:]
-        all_l = r['lights'] + ([r['group']] if r['group'] else [])
-        r['on'] = sum(1 for l in r['lights'] if l['on']) or (1 if r['group'] and r['group']['on'] else 0)
+        r['on'] = sum(1 for l in r['lights'] if l['on'])
         r['count'] = len(r['lights']) or 1
         r['any_on'] = r['on'] > 0
-        r['entities'] = [l['entity'] for l in all_l]
+        r['entities'] = [l['entity'] for l in r['lights']]
+    rooms = {k: r for k, r in rooms.items() if r['lights']}
     # Floors come from Home Assistant (Settings > Areas: give each area a floor). Downstairs first.
     def floor_rank(f):
         f = (f or '').lower()
@@ -728,11 +840,43 @@ def build():
             'media': media, 'bins': bins, 'calendars': cals, 'agenda': agenda, 'elec': elec, 'gas': gas, 'rates': rates, 'points': points,
             'solar': solar, 'battery': battery, 'system': system, 'weather': weather, 'power': power, 'house': house, 'darts': darts, 'timetable': CFG.get('timetable_url') or '',
             'echo_recent': ECHO_RECENT,
+            'cameras': cameras(S),
             'fryer': {'baskets': sorted(FRYER['baskets'].values(), key=lambda b: b['n']), 'sync': FRYER['sync']} if FRYER['seen'] else None,
             'echos': [dict(x, **echo_state(S.get(x['media']))) for x in STATE.get('echos', [])],
             'dart_day': {'visit': DARTS.get('visit', []), 'last': DARTS.get('last_visit'), 'visits': len(DARTS.get('visits', [])),
                          'best': max(DARTS.get('visits') or [0]), 'counts': DARTS.get('counts', {}), 'avg': round(sum(DARTS['visits']) / len(DARTS['visits']), 1) if DARTS.get('visits') else None,
                          'tons': sum(1 for v in DARTS.get('visits', []) if v >= 100), 'max': sum(1 for v in DARTS.get('visits', []) if v == 180)} if darts else None}
+
+VIEW = {'version': None, 'at': 0, 'hash': '', 'body': b''}
+VLOCK = threading.Lock()
+
+def view():
+    """The page's data and a fingerprint of it. Rebuilt only after a change (or every 30 s, for things that depend on the time)."""
+    with VLOCK:
+        ver = STATE['version']
+        if VIEW['version'] != ver or time.time() - VIEW['at'] > 30:
+            v = build()
+            stamp = {k: v.pop(k) for k in ('now', 'updated')}
+            h = hashlib.md5(json.dumps(v, sort_keys=True).encode()).hexdigest()[:16]
+            v.update(stamp, v=h)
+            VIEW.update(version=ver, at=time.time(), hash=h, body=json.dumps(v).encode())
+        return VIEW['hash'], VIEW['body']
+
+def view_when_changed(have, wait=25):
+    """Hold the request until there is something new to show, so screens update at once without asking over and over."""
+    end = time.time() + wait
+    while True:
+        seen = STATE['version']
+        h, body = view()
+        if h != have:
+            return body
+        left = end - time.time()
+        if left <= 0:
+            return json.dumps({'same': True, 'updated': STATE['updated']}).encode()
+        with COND:
+            if STATE['version'] == seen:
+                COND.wait(left)
+        time.sleep(0.08)                      # gather changes that arrive together (a whole room switching off)
 
 def echo_state(st):
     if not st:
@@ -741,6 +885,182 @@ def echo_state(st):
     return {'state': st.get('state', ''), 'title': a.get('media_title') or '', 'artist': a.get('media_artist') or '',
             'picture': a.get('entity_picture') or '', 'volume': round(a['volume_level'] * 100) if a.get('volume_level') is not None else None,
             'muted': bool(a.get('is_volume_muted')), 'source_app': a.get('source') or a.get('media_content_provider') or ''}
+
+# ---------------------------------------------------------------- cameras
+
+CAM_PART = re.compile(r'_(live_view|last_recording|live|snapshot)$')
+SKIP_CAMS = re.compile(r'birdseye|_map$|vacuum', re.I)
+CAM_LOG = {}        # camera -> [[iso time, 'ding' or 'motion'], ...] newest first, last two days
+
+def cam_base(e):
+    return CAM_PART.sub('', e.split('.', 1)[1])
+
+def cam_events(S, b):
+    """The entities that say when this camera's bell was pressed or saw movement."""
+    out = {}
+    for kind, names in (('ding', ('event.%s_ding', 'event.%s_doorbell', 'sensor.%s_last_ding')), ('motion', ('event.%s_motion', 'sensor.%s_last_motion', 'sensor.%s_last_activity'))):
+        out[kind] = next((n % b for n in names if n % b in S), None)
+    return out
+
+def cameras(S):
+    """One entry per camera. Ring gives two (live view and last recording); they are shown as one."""
+    cams = {}
+    for e in sorted(S):
+        if not e.startswith('camera.') or SKIP_CAMS.search(e):
+            continue
+        a = S[e]['attributes']; b = cam_base(e); c = cams.setdefault(b, {'id': b, 'live': '', 'pic': '', 'name': '', 'key': '', 'online': False})
+        up = S[e]['state'] not in ('unavailable', 'unknown')
+        c['online'] = c['online'] or up
+        c['name'] = c['name'] or re.sub(r'\s*(live view|last recording|snapshot)$', '', a.get('friendly_name', b.replace('_', ' ')), flags=re.I)
+        if up and int(a.get('supported_features') or 0) & 2 and not e.endswith('_last_recording'):
+            c['live'] = e
+        if up and (not c['pic'] or e.endswith(('_last_recording', '_snapshot'))):
+            c['pic'] = e
+        if 'last_video_id' in a:              # Ring: the picture is from the last recording, and needs a Ring plan
+            c['recorded'] = True; c['key'] = str(a.get('last_video_id') or '')
+    for b, c in cams.items():
+        ev = cam_events(S, b)
+        for kind, e in ev.items():
+            t = parse_ts(S[e]['state']) if e else None
+            c[kind] = t.isoformat(timespec='seconds') if t else ''
+        c['bell'] = bool(ev['ding'])
+        bat = S.get('sensor.%s_battery' % b, {}).get('state')
+        c['battery'] = num(bat, None)
+        c['log'] = CAM_LOG.get(b, [])[:12]
+    return sorted(cams.values(), key=lambda c: (not c['bell'], c['name']))
+
+def refresh_cam_log(S):
+    start = now() - datetime.timedelta(days=2)
+    for b in {cam_base(e) for e in S if e.startswith('camera.') and not SKIP_CAMS.search(e)}:
+        got = set()
+        for kind, e in cam_events(S, b).items():
+            if not e:
+                continue
+            q = '/api/history/period/' + urllib.parse.quote(start.isoformat(timespec='seconds')) + '?' + urllib.parse.urlencode(
+                {'filter_entity_id': e, 'end_time': now().isoformat(timespec='seconds'), 'minimal_response': '', 'no_attributes': ''})
+            rows = ha('GET', q, timeout=20) or []
+            for r in (rows[0] if rows and isinstance(rows[0], list) else rows):
+                t = parse_ts(r.get('state'))
+                if t and t >= start:
+                    got.add((t.isoformat(timespec='seconds'), kind))
+        CAM_LOG[b] = [list(x) for x in sorted(got, reverse=True)[:40]]
+
+class HAWS:
+    """A small WebSocket client for Home Assistant (live camera video can only be set up that way)."""
+    def __init__(self):
+        u = urlparse(CFG['ha_url']); tls = u.scheme == 'https'
+        self.s = socket.create_connection((u.hostname, u.port or (443 if tls else 80)), timeout=10)
+        if tls:
+            self.s = ssl.create_default_context().wrap_socket(self.s, server_hostname=u.hostname)
+        key = base64.b64encode(os.urandom(16)).decode()
+        self.s.sendall(('GET /api/websocket HTTP/1.1\r\nHost: %s\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: %s\r\nSec-WebSocket-Version: 13\r\n\r\n' % (u.netloc, key)).encode())
+        self.f = self.s.makefile('rb'); self.n = 0; self.wl = threading.Lock()
+        if b' 101 ' not in self.f.readline():
+            raise OSError('Home Assistant refused the connection')
+        while self.f.readline().strip():
+            pass
+        self.recv(); self.send({'type': 'auth', 'access_token': CFG['token']}, False)
+        if self.recv().get('type') != 'auth_ok':
+            raise OSError('Home Assistant refused the token')
+
+    def frame(self, op, data):
+        mask = os.urandom(4); n = len(data)
+        head = bytes([0x80 | op]) + (bytes([0x80 | n]) if n < 126 else bytes([0x80 | 126]) + struct.pack('>H', n) if n < 65536 else bytes([0x80 | 127]) + struct.pack('>Q', n))
+        with self.wl:
+            self.s.sendall(head + mask + bytes(c ^ mask[i & 3] for i, c in enumerate(data)))
+
+    def send(self, msg, number=True):
+        if number:
+            self.n += 1; msg = dict(msg, id=self.n)
+        self.frame(1, json.dumps(msg).encode()); return self.n
+
+    def recv(self):
+        buf = b''
+        while True:
+            h = self.f.read(2)
+            if len(h) < 2:
+                raise OSError('closed')
+            n = h[1] & 127
+            if n == 126: n = struct.unpack('>H', self.f.read(2))[0]
+            elif n == 127: n = struct.unpack('>Q', self.f.read(8))[0]
+            data = self.f.read(n); op = h[0] & 15
+            if op == 9: self.frame(10, data)
+            elif op == 8: raise OSError('closed')
+            elif op in (0, 1):
+                buf += data
+                if h[0] & 0x80:
+                    return json.loads(buf)
+
+    def close(self):
+        try: self.s.shutdown(socket.SHUT_RDWR)
+        except OSError: pass
+        self.s.close()
+
+LIVE = {}           # one entry per live view being watched
+LIVE_MAX = 180      # seconds; a battery doorbell should not be left streaming
+
+class LiveView(threading.Thread):
+    """Passes a browser's video set-up messages to Home Assistant and back. The video itself does not go through here."""
+    def __init__(self, entity):
+        super().__init__(daemon=True)
+        self.id = secrets.token_hex(8); self.entity = entity; self.out = []; self.cv = threading.Condition()
+        self.session = None; self.waiting = []; self.seen = self.start_at = time.time(); self.ws = HAWS(); self.ws.s.settimeout(LIVE_MAX + 30)
+
+    def ice(self):
+        i = self.ws.send({'type': 'camera/webrtc/get_client_config', 'entity_id': self.entity})
+        while True:
+            m = self.ws.recv()
+            if m.get('id') == i:
+                return (m.get('result') or {}) if m.get('success') else {}
+
+    def offer(self, sdp):
+        self.sub = self.ws.send({'type': 'camera/webrtc/offer', 'entity_id': self.entity, 'offer': sdp}); self.start()
+
+    def put(self, m):
+        with self.cv:
+            self.out.append(m); self.cv.notify_all()
+
+    def candidate(self, c):
+        if self.session: self.ws.send({'type': 'camera/webrtc/candidate', 'entity_id': self.entity, 'session_id': self.session, 'candidate': c})
+        else: self.waiting.append(c)
+
+    def run(self):
+        try:
+            while True:
+                m = self.ws.recv()
+                if m.get('id') != self.sub:
+                    continue
+                if m.get('type') == 'result' and not m.get('success'):
+                    self.put({'type': 'error', 'message': (m.get('error') or {}).get('message', 'No live view')}); break
+                ev = m.get('event')
+                if ev:
+                    if ev.get('type') == 'session':
+                        self.session = ev.get('session_id')
+                        for c in self.waiting: self.candidate(c)
+                        self.waiting = []
+                    else:
+                        self.put(ev)
+        except Exception as ex:
+            self.put({'type': 'error', 'message': 'The live view ended', 'why': repr(ex)[:80]})
+
+    def after(self, n, wait=20):
+        self.seen = time.time(); end = self.seen + wait
+        with self.cv:
+            while len(self.out) <= n and time.time() < end:
+                self.cv.wait(end - time.time())
+            return self.out[n:]
+
+    def stop(self):
+        LIVE.pop(self.id, None); self.ws.close()
+
+def live_sweeper():
+    """Ends a live view that was left running, or whose screen went away."""
+    while True:
+        time.sleep(5)
+        for v in list(LIVE.values()):
+            if time.time() - v.start_at > LIVE_MAX or time.time() - v.seen > 40:
+                v.put({'type': 'error', 'message': 'Stopped after 3 minutes to save the battery' if time.time() - v.start_at > LIVE_MAX else 'Stopped'})
+                v.stop()
 
 # ---------------------------------------------------------------- actions
 
@@ -859,6 +1179,12 @@ class H(BaseHTTPRequestHandler):
             body = json.dumps(body).encode()
         elif isinstance(body, str):
             body = body.encode()
+        try:
+            self.reply(code, body, ctype, extra)
+        except (BrokenPipeError, ConnectionResetError):
+            pass                              # the screen went away while waiting
+
+    def reply(self, code, body, ctype, extra):
         self.send_response(code)
         self.send_header('Content-Type', ctype)
         self.send_header('Content-Length', str(len(body)))
@@ -886,13 +1212,23 @@ class H(BaseHTTPRequestHandler):
                 return self.send(404, {'error': 'no picture'})
             with open(path, 'rb') as f:
                 return self.send(200, f.read(), 'image/jpeg', {'Cache-Control': 'max-age=86400'})
+        m = re.match(r'^/static/fonts/([a-z-]+\.woff2)$', p)
+        if m and os.path.isfile(os.path.join(STATIC, 'fonts', m.group(1))):
+            with open(os.path.join(STATIC, 'fonts', m.group(1)), 'rb') as f:
+                return self.send(200, f.read(), 'font/woff2', {'Cache-Control': 'max-age=31536000'})
         m = re.match(r'^/static/wx/([a-z-]+)\.svg$', p)
         if m:
-            path = os.path.join(STATIC, 'wx', m.group(1) + '.svg')
+            # name-still.svg is the same icon without movement: only the big one on a page needs to animate.
+            still = m.group(1).endswith('-still')
+            path = os.path.join(STATIC, 'wx', re.sub(r'-still$', '', m.group(1)) + '.svg')
             if not os.path.isfile(path):
                 return self.send(404, {'error': 'not found'})
-            with open(path, 'rb') as f:
-                return self.send(200, f.read(), MIME['.svg'], {'Cache-Control': 'max-age=604800'})
+            with open(path) as f:
+                svg = f.read()
+            if still:
+                svg = re.sub(r'<(animate\w*)\b[^>]*?/>', '', svg)
+                svg = re.sub(r'<(animate\w*)\b.*?</\1>', '', svg, flags=re.S)
+            return self.send(200, svg, MIME['.svg'], {'Cache-Control': 'max-age=604800'})
         if p.startswith('/static/'):
             return self.static(os.path.basename(p))
         if p == '/house':
@@ -905,9 +1241,15 @@ class H(BaseHTTPRequestHandler):
             with open(path, 'rb') as f:
                 return self.send(200, f.read(), 'image/jpeg', {'Cache-Control': 'max-age=86400'})
         if p == '/api/view':
-            return self.send(200, build())
+            q = urllib.parse.parse_qs(urlparse(self.path).query)
+            have = (q.get('v') or [''])[0]
+            return self.send(200, view_when_changed(have) if have else view()[1])
         if p == '/health':
             return self.send(200, {'ok': True, 'ha': STATE['ok']})
+        m = re.match(r'^/api/live/([0-9a-f]{16})$', p)
+        if m:
+            v = LIVE.get(m.group(1)); q = urllib.parse.parse_qs(urlparse(self.path).query)
+            return self.send(200, {'messages': v.after(int((q.get('n') or ['0'])[0])), 'open': v.id in LIVE}) if v else self.send(404, {'error': 'ended'})
         if p == '/api/version':
             info = {}
             try:
@@ -919,7 +1261,8 @@ class H(BaseHTTPRequestHandler):
         if p.startswith('/media/'):
             # Album art and TV pictures come from Home Assistant; fetch them with the token.
             q = self.path[len('/media'):]
-            if not q.startswith('/api/'):
+            # Pictures only: this uses the dashboard's own token, so nothing else in Home Assistant may be reached.
+            if not re.match(r'^/api/(media_player_proxy|image_proxy|camera_proxy)/[a-z_]+\.[a-z0-9_]+(/[^/?.]+)?(\?|$)', q):
                 return self.send(404, {'error': 'not found'})
             try:
                 req = urllib.request.Request(CFG['ha_url'].rstrip('/') + q, headers={'Authorization': 'Bearer ' + CFG['token']})
@@ -939,7 +1282,13 @@ class H(BaseHTTPRequestHandler):
     def do_POST(self):
         p = urlparse(self.path).path
         n = int(self.headers.get('Content-Length') or 0)
+        if n > 8 * 1024 * 1024:
+            return self.send(413, {'error': 'too big'})
         raw = self.rfile.read(n) if n else b''
+        # A page on another web site must not be able to press buttons here.
+        origin = self.headers.get('Origin')
+        if origin and origin != 'null' and urlparse(origin).netloc != self.headers.get('Host'):
+            return self.send(403, {'error': 'not allowed'})
         if p == '/setup':
             f = urllib.parse.parse_qs(raw.decode())
             tok = (f.get('token') or [''])[0].strip(); url = (f.get('ha_url') or [CFG['ha_url']])[0].strip()
@@ -970,11 +1319,33 @@ class H(BaseHTTPRequestHandler):
         if p == '/api/do':
             try:
                 do_action(b)
+                if not STREAM['live']:
+                    threading.Timer(0.4, POKE.set).start()
+                changed()
                 return self.send(200, {'ok': True})
             except ValueError as e:
                 return self.send(400, {'error': str(e)})
             except Exception as e:
                 return self.send(502, {'error': 'Home Assistant did not accept that (%s)' % e.__class__.__name__})
+        if p == '/api/live':
+            e = str(b.get('entity', ''))
+            if e not in [c['live'] for c in cameras(STATE['states']) if c['live']]:
+                return self.send(400, {'error': 'This camera has no live view'})
+            try:
+                v = LiveView(e); conf = v.ice(); LIVE[v.id] = v
+                return self.send(200, {'id': v.id, 'config': conf})
+            except Exception as ex:
+                print('live view: %r' % ex, flush=True)
+                return self.send(502, {'error': 'Could not start the live view'})
+        m = re.match(r'^/api/live/([0-9a-f]{16})/(offer|candidate|stop)$', p)
+        if m:
+            v = LIVE.get(m.group(1))
+            if not v:
+                return self.send(404, {'error': 'ended'})
+            if m.group(2) == 'offer': v.offer(str(b.get('sdp', '')))
+            elif m.group(2) == 'candidate': v.candidate(b.get('candidate') or {})
+            else: v.stop()
+            return self.send(200, {'ok': True})
         if p == '/api/admin/update':
             subprocess.Popen(['systemctl', 'start', '--no-block', 'homedash-update.service'])
             return self.send(200, {'ok': True, 'started': True})
@@ -983,5 +1354,7 @@ class H(BaseHTTPRequestHandler):
 if __name__ == '__main__':
     threading.Thread(target=poll_loop, daemon=True).start()
     threading.Thread(target=darts_loop, daemon=True).start()
+    threading.Thread(target=stream_loop, daemon=True).start()
+    threading.Thread(target=live_sweeper, daemon=True).start()
     print('Home dashboard on port %d, data in %s' % (PORT, DATA_DIR), flush=True)
     ThreadingHTTPServer(('0.0.0.0', PORT), H).serve_forever()

@@ -19,3 +19,11 @@ House pictures for the Home page are added at `http://<address>/house` and kept 
 ## Updates
 
 Checks GitHub at about 3:20am and installs a new commit, with the same health check and automatic rollback as the timetable. Update now: `pct exec 105 -- /usr/local/bin/homedash-update`. Settings and token live in `/var/lib/homedash/config.json` and are never touched by updates.
+
+## Notes
+
+- **Live updates:** changes are pushed by Home Assistant (`/api/stream`, needs a token from an admin user). Without that it checks every 2 seconds.
+- **Lights** are always the individual bulbs. Light groups, such as Hue rooms, are never used to decide what is on.
+- **Cameras** appear by themselves from `camera.*` entities. Live view is WebRTC, set up through this server, and stops after 3 minutes.
+- **House pictures** (`/house`) stay in the data folder. The browser cuts the house out of the midday picture, so all three need the same framing.
+- **Fonts:** Inter and Space Grotesk (SIL Open Font License), in `static/fonts`.

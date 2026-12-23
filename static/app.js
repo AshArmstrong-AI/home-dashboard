@@ -1,7 +1,7 @@
 /* Home dashboard: pages drawn from /api/view, which the server builds from Home Assistant. */
 (function () {
   'use strict';
-  var V = null, page = (location.hash || '#home').slice(1), busyUntil = 0, lastJson = '';
+  var V = null, page = (location.hash || '#home').slice(1), busyUntil = 0, lastMin = new Date().getMinutes();
   var $ = function (id) { return document.getElementById(id); };
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (m) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]; }); }
   function f1(n) { return n == null ? '–' : (Math.round(n * 10) / 10).toFixed(1); }
@@ -22,7 +22,7 @@
     weather: 'M7 18h10a4 4 0 0 0 .5-7.97A6 6 0 0 0 6.1 11.5 3.5 3.5 0 0 0 7 18z',
     system: 'M3 12h4l3-8 4 16 3-8h4',
     power: 'M12 3v9M6.3 6.3a8 8 0 1 0 11.4 0',
-    search: 'M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5 20 20', close: 'M6 6l12 12M18 6 6 18', flame: 'M12 3c1 3 5 5 5 10a5 5 0 0 1-10 0c0-2 1-3.5 2-4.5 0 2 1 3 2 3 0-3-1-5 1-8.5z', check: 'M5 12.5l4.5 4.5L19 7.5', play: 'M7 5l12 7-12 7z', prev: 'M6 5v14M18 5L8 12l10 7z', next: 'M18 5v14M6 5l10 7-10 7z',
+    cameras: 'M4 8h11a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1zM16 11.5l5-2.5v7l-5-2.5', bell: 'M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5h4', search: 'M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5 20 20', close: 'M6 6l12 12M18 6 6 18', flame: 'M12 3c1 3 5 5 5 10a5 5 0 0 1-10 0c0-2 1-3.5 2-4.5 0 2 1 3 2 3 0-3-1-5 1-8.5z', check: 'M5 12.5l4.5 4.5L19 7.5', play: 'M7 5l12 7-12 7z', prev: 'M6 5v14M18 5L8 12l10 7z', next: 'M18 5v14M6 5l10 7-10 7z',
     volup: 'M4 9h4l5-4v14l-5-4H4zM17 9v6M14 12h6', voldn: 'M4 9h4l5-4v14l-5-4H4zM15 12h5', mute: 'M4 9h4l5-4v14l-5-4H4zM16 9l5 6M21 9l-5 6',
     pause: 'M8 5v14M16 5v14', timetable: 'M4 5h16v15H4zM4 9h16M9 13h2M9 16h2M13 13h4M13 16h4M8 3v4M16 3v4', darts: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10zM12 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2zM14 10l7-7M18 3h3v3', game: 'M6 9h12a4 4 0 0 1 3.9 4.9l-.8 3.4a2.3 2.3 0 0 1-4 1L15 16H9l-2.1 2.3a2.3 2.3 0 0 1-4-1l-.8-3.4A4 4 0 0 1 6 9zM8 11v4M6 13h4M15.5 12.5h.01M17.5 14.5h.01', music: 'M9 18V5l12-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM21 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z',
     off: 'M3 3l18 18M9 18h6M10 21h4M8.2 8.2A6 6 0 0 0 8.5 13.9c.6.5 1 1.2 1 2.1h5c0-.4.1-.8.2-1.1M17.6 13.5A6 6 0 0 0 9.4 3.6'
@@ -47,6 +47,7 @@
       ['energy', 'Energy', pence(V.elec.current_rate)], ['calendar', 'Calendar', bin || (todayCount() ? todayCount() + ' today' : '')]];
     if (V.timetable) p.splice(1, 0, ['timetable', 'Timetable', '']);
     if (V.weather) p.push(['weather', 'Weather', V.weather.temp != null ? Math.round(V.weather.temp) + '°' : '']);
+    if (V.cameras && V.cameras.length) p.splice(p.findIndex(function (x) { return x[0] === 'energy'; }), 0, ['cameras', 'Cameras', '']);
     p.push(['system', 'System', V.ok ? 'OK' : 'check']);
     return p;
   }
@@ -64,33 +65,75 @@
   }
 
   /* ---------------- pages ---------------- */
-  function header(t, sub) { return '<div class="ptop"><span class="num">' + clockText() + '</span><span class="small">' + esc(dateText()) + '</span></div><header class="pg"><h1 class="num">' + t + '</h1><span class="sub">' + (sub || '') + '</span></header>'; }
-  function notConnected() { return V.ok ? '' : '<div class="note" style="border-color:var(--bad);color:var(--ink)">' + esc(V.error) + ' <a href="/setup" style="color:var(--solar)">Set up</a></div>'; }
+  function header(t, sub) { return '<div class="ptop"><span class="num">' + clockText() + '</span><span class="small"><b>' + esc(dateText(true)) + '</b><i>' + esc(dateText()) + '</i></span></div><header class="pg"><h1 class="num">' + t + '</h1><span class="sub">' + (sub || '') + '</span></header>' + notConnected(); }
+  function notConnected() { return V.ok ? '' : '<div class="note" style="border-color:var(--bad);color:var(--ink)">' + esc(V.error) + (/token/.test(V.error || '') ? ' <a href="/setup" style="color:var(--solar)">Set up</a>' : '') + '</div>'; }
 
-  function skyFor(h) {
-    if (h < 6 || h >= 21) return 'linear-gradient(160deg,#0B1424 0%,#111C33 55%,#1A2540 100%)';
-    if (h < 9) return 'linear-gradient(160deg,#2B3A5C 0%,#C9785A 70%,#F2B279 100%)';
-    if (h < 17) return 'linear-gradient(160deg,#2E6BB0 0%,#5FA0DA 60%,#A9D2F2 100%)';
-    return 'linear-gradient(160deg,#1E2A4A 0%,#7A4A6A 60%,#E08A5A 100%)';
+  /* The house: cut out of its own midday picture once, in the browser, so it can stand on any sky without a box
+     around it. The card stays dark day and night, so the figures always read well; the house itself changes. */
+  var ART = {}, artMask = null, artBusy = {};
+  function loadImg(src) { return new Promise(function (ok, no) { var i = new Image(); i.onload = function () { ok(i); }; i.onerror = no; i.src = src; }); }
+  function pixels(img) {
+    var c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight;
+    var x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(img, 0, 0); return { c: c, x: x, d: x.getImageData(0, 0, c.width, c.height) };
   }
-  function houseSvg(lit) {
-    var win = lit ? '#F5C66A' : '#26303C';
-    return '<svg class="house" viewBox="0 0 320 240" aria-hidden="true">' +
-      '<path d="M20 120L120 50l100 70v110H20z" fill="#1A222D"/><path d="M220 120l80-40v120l-80 30z" fill="#141B24"/>' +
-      '<path d="M10 124L120 46l110 78" fill="none" stroke="#2C3846" stroke-width="8" stroke-linejoin="round"/><path d="M120 46l70-34 110 68-80 44z" fill="#0F151D"/>' +
-      '<rect x="48" y="140" width="40" height="34" rx="3" fill="' + win + '"/><rect x="150" y="140" width="40" height="34" rx="3" fill="' + win + '"/>' +
-      '<rect x="98" y="168" width="30" height="62" rx="3" fill="#0D1218"/></svg>';
+  function cutMask(img) {
+    var P = pixels(img), W = P.c.width, H = P.c.height, d = P.d.data, n = W * H, near = new Uint8Array(n), x, y, i, k;
+    for (y = 0; y < H; y++) {
+      // The sky's colour on this row, from the left edge.
+      var c = [0, 1, 2].map(function (ch) { var v = []; for (k = 2; k < 14; k++) v.push(d[(y * W + k) * 4 + ch]); v.sort(function (p, q) { return p - q; }); return v[6]; });
+      for (x = 0; x < W; x++) { i = (y * W + x) * 4; near[y * W + x] = Math.abs(d[i] - c[0]) + Math.abs(d[i + 1] - c[1]) + Math.abs(d[i + 2] - c[2]) < 60 ? 1 : 0; }
+    }
+    var a = new Uint8Array(n).fill(1), stack = [], edge = 0, seed = function (p) { edge++; if (near[p] && a[p]) { a[p] = 0; stack.push(p); } };
+    for (x = 0; x < W; x++) { seed(x); seed((H - 1) * W + x); }
+    for (y = 0; y < H; y++) { seed(y * W); seed(y * W + W - 1); }
+    if (stack.length < edge * 0.5) return null;               // not a picture on a plain sky: use it as it is
+    while (stack.length) {
+      i = stack.pop(); x = i % W;
+      [x ? i - 1 : -1, x < W - 1 ? i + 1 : -1, i - W, i + W].forEach(function (q) { if (q >= 0 && q < n && near[q] && a[q]) { a[q] = 0; stack.push(q); } });
+    }
+    // Trim the ragged edge: shrink by 6, grow by 4, then soften.
+    var pass = function (src, r, step, max) {
+      var out = new Uint8Array(n);
+      for (var yy = 0; yy < H; yy++) for (var xx = 0; xx < W; xx++) {
+        var v = max ? 0 : 1, pos = step === 1 ? xx : yy, lim = step === 1 ? W : H, at = yy * W + xx;
+        for (var q = -r; q <= r; q++) { if (pos + q < 0 || pos + q >= lim) continue; if (src[at + q * step] === (max ? 1 : 0)) { v = max ? 1 : 0; break; } }
+        out[at] = v;
+      }
+      return out;
+    };
+    a = pass(pass(a, 6, 1, false), 6, W, false); a = pass(pass(a, 4, 1, true), 4, W, true);
+    var f = Float32Array.from(a), soft = function (src, step) {
+      var out = new Float32Array(n), w = [.06, .24, .4, .24, .06];
+      for (var p = 0; p < n; p++) { var t = 0; for (var q = -2; q <= 2; q++) { var z = p + q * step; t += w[q + 2] * (z >= 0 && z < n ? src[z] : src[p]); } out[p] = t; }
+      return out;
+    };
+    f = soft(soft(f, 1), W);
+    for (i = 0; i < n; i++) f[i] = Math.max(0, Math.min(1, (f[i] - .35) / .6)) * Math.min(1, (H - 1 - Math.floor(i / W)) / 12);
+    return { a: f, W: W, H: H };
   }
-  /* The house picture from the design, with live energy flows drawn over it. */
-  var SCENE_BG = { night: '#080B10', midday: 'linear-gradient(180deg,#76A0C4,#5C7A96)', peak: '#110F15' };
+  function houseArt(mode) {
+    if (ART[mode] || artBusy[mode]) return ART[mode] || '';
+    artBusy[mode] = true;
+    var plain = '/house/' + mode + '.jpg', done = function (u) { ART[mode] = u; draw(); };
+    if ((V.house || []).indexOf('midday') < 0) { done(plain); return plain; }
+    Promise.all([loadImg(plain), artMask ? null : loadImg('/house/midday.jpg')]).then(function (r) {
+      if (!artMask) artMask = cutMask(r[1]) || { none: true };
+      if (artMask.none || r[0].naturalWidth !== artMask.W || r[0].naturalHeight !== artMask.H) return done(plain);
+      var P = pixels(r[0]), d = P.d.data;
+      for (var i = 0; i < artMask.a.length; i++) d[i * 4 + 3] = Math.round(artMask.a[i] * 255);
+      P.x.putImageData(P.d, 0, 0);
+      P.c.toBlob(function (b) { done(b ? URL.createObjectURL(b) : plain); }, 'image/png');
+    }).catch(function () { done(plain); });
+    return '';
+  }
   var FLOWS = {
     sh: ['M309.0 269.6 Q420.8 184.4 532.7 234.4', '#F5B841'], sb: ['M309.0 269.6 Q480.9 219.6 652.9 318.1', '#F5B841'],
     sg: ['M309.0 269.6 Q247.2 219.6 185.4 313.4', '#F5B841'], bh: ['M652.9 318.1 Q592.8 184.4 532.7 234.4', '#4FD18B'],
     bg: ['M652.9 318.1 Q419.1 263.4 185.4 313.4', '#4FD18B'], gh: ['M185.4 313.4 Q359.1 184.4 532.7 234.4', '#5AA9FF'],
     gb: ['M185.4 313.4 Q419.1 263.4 652.9 318.1', '#5AA9FF']
   };
-  function sceneMode(h) {
-    var want = (h >= 7 && h < 16) ? 'midday' : (V.lights_on > 0 ? 'peak' : 'night');
+  function sceneMode() {
+    var want = !isNight() ? 'midday' : (V.lights_on > 0 ? 'peak' : 'night');
     var have = V.house || [];
     if (have.indexOf(want) >= 0) return want;
     return have.length ? have[0] : null;
@@ -114,27 +157,28 @@
       if (gr > on && bt > on && so <= on) act.push('gb');
     }
     var k = function (v) { return v == null ? '–' : Math.abs(v).toFixed(1) + ' kW'; };
-    var svg = '<svg class="scene-art" viewBox="0 0 1080 542" role="img" aria-label="The house">' +
-      '<image href="/house/' + mode + '.jpg" x="0" y="0" width="1080" height="542"/>';
+    var art = houseArt(mode), full = P && !P.meterOnly;
+    var tag = function (x, y, end, col, name, big, sub) {
+      var t = end ? ' text-anchor="end"' : '';
+      return '<text x="' + x + '" y="' + y + '" class="' + (big ? 'v' : 'w') + '"' + t + '>' + (big || sub) + '</text><text x="' + x + '" y="' + (y + 27) + '" fill="' + col + '"' + t + '>' + name + '</text>';
+    };
+    var lead = function (pts, cx, cy, col) { return '<polyline points="' + pts + '" fill="none" stroke="rgba(230,234,240,.4)" stroke-width="1.5"/><circle cx="' + cx + '" cy="' + cy + '" r="9" fill="' + col + '"/>'; };
+    var html = '<div class="hf-scene">' + (art ? '<img class="hf-art" src="' + art + '" alt="The house">' : '') + '<svg viewBox="0 0 1080 542" aria-hidden="true">';
     if (P) {
-      svg += '<g transform="translate(0,-130) scale(1.2)">' + act.map(function (a) {
+      var dir = function (v, up, down) { return (v || 0) > 0.05 ? up : (v || 0) < -0.05 ? down : 'Idle'; }, soc = V.battery && V.battery.soc.value;
+      html += '<g transform="translate(0,-130) scale(1.2)">' + act.map(function (a) {
         var f = FLOWS[a];
         return '<path d="' + f[0] + '" fill="none" stroke="' + f[1] + '" stroke-width="2" stroke-opacity=".3"/><path d="' + f[0] + '" class="fl" stroke="' + f[1] + '"/>';
       }).join('') + '</g>' +
-        '<g fill="none" stroke="rgba(230,234,240,.45)" stroke-width="1.5"><polyline points="371,194 371,120 200,120 200,96"/><polyline points="639,151 639,96"/>' +
-        '<polyline points="783,252 960,252 960,420"/><polyline points="222,246 120,246 120,420"/></g>' +
-        '<circle cx="371" cy="194" r="9" fill="#F5B841"/><circle cx="639" cy="151" r="9" fill="#E6EAF0"/><circle cx="783" cy="252" r="9" fill="#4FD18B"/><circle cx="222" cy="246" r="9" fill="#5AA9FF"/>' +
-        '<g class="scene-lbl">' +
-        '<text x="40" y="66" class="v">' + k(P.solar) + '</text><text x="40" y="90" fill="#F5B841">SOLAR</text>' +
-        '<text x="600" y="66" class="v">' + k(P.home) + '</text><text x="600" y="90" fill="#E6EAF0">HOME</text>' +
-        '<text x="1040" y="468" class="v" text-anchor="end">' + k(P.battery) + (V.battery && V.battery.soc.value != null ? ' · ' + Math.round(V.battery.soc.value) + '%' : '') + '</text>' +
-        '<text x="1040" y="492" fill="#4FD18B" text-anchor="end">BATTERY · ' + ((P.battery || 0) > 0.05 ? 'CHARGING' : (P.battery || 0) < -0.05 ? 'DISCHARGING' : 'IDLE') + '</text>' +
-        '<text x="40" y="468" class="v">' + k(P.grid) + '</text><text x="40" y="492" fill="#5AA9FF">GRID · ' + ((P.grid || 0) > 0.05 ? 'IMPORTING' : (P.grid || 0) < -0.05 ? 'EXPORTING' : 'IDLE') + '</text>' +
-        '</g>';
+        (full ? lead('371,194 371,120 190,120 190,98', 371, 194, '#F5B841') + lead('783,252 960,252 960,410', 783, 252, '#4FD18B') : '') +
+        lead('639,151 639,98', 639, 151, '#E6EAF0') + lead('222,246 110,246 110,410', 222, 246, '#5AA9FF') + '<g class="scene-lbl">' +
+        tag(36, 52, false, '#F5B841', 'Solar', full ? k(P.solar) : '', 'From 12 Jan') +
+        tag(600, 52, false, '#E6EAF0', 'House', k(P.home)) +
+        tag(1044, 460, true, '#4FD18B', full ? 'Battery \u00b7 ' + dir(P.battery, 'Charging', 'Powering the house') : 'Battery', full ? (soc != null ? Math.round(soc) + '%' : k(P.battery)) : '', 'From 12 Jan') +
+        tag(36, 460, false, '#5AA9FF', 'Grid \u00b7 ' + dir(P.grid, 'Buying', 'Selling'), k(P.grid)) + '</g>';
     }
-    return svg + '</svg>';
+    return html + '</svg></div>';
   }
-  /* Air fryer: one short line per basket while cooking, and for 10 minutes after it finishes. */
   function fryerLine() {
     var f = V.fryer; if (!f) return '';
     var now = Date.now(), parts = [];
@@ -159,9 +203,9 @@
       V.elec.current_rate ? ['energy', pence(V.elec.current_rate) + '/kWh now', 'var(--grid)'] : null
     ].filter(Boolean);
     var onRooms = V.rooms.filter(function (r) { return r.any_on; });
-    return header('Home', dateText(true)) + notConnected() +
-      '<section class="hero wx-hero" style="background:' + skyCss(wk, nt) + '">' + fxCanvas(wk, nt) +
-      (w ? '<button class="hero-wx" data-go="weather">' + wxIcon(w.state, 96, nt) + '<span class="num">' + Math.round(w.temp) + '°</span><span class="small">' + esc(wxText(w.state)) + (hiLo ? '<br>' + hiLo : '') + '</span></button>' : '') +
+    return header('Home', '') +
+      '<section class="hero wx-hero" style="background:' + skyCss(wk, nt) + '">' +
+      (w ? '<button class="hero-wx" data-go="weather">' + wxIcon(w.state, 84, nt) + '<span class="num">' + Math.round(w.temp) + '°</span><span class="small">' + esc(wxText(w.state)) + (hiLo ? '<br>' + hiLo : '') + '</span></button>' : '') +
       '<div><h2>' + greet + '</h2><div class="line">' + esc(summaryLine()) + '</div>' + fryerLine() + '</div></section>' +
       // Energy in one card: now, today, tomorrow's sun
       '<button class="card hen" data-go="energy">' +
@@ -191,7 +235,7 @@
     var on = isOn(m), colour = (APPS_WATCH.concat(APPS_LISTEN).find(function (a) { return a[1] === m.app; }) || [])[2];
     var pic = m.picture ? picUrl(m.picture) : (m.cat === 'game' && m.last_picture);
     return '<div class="card hmedia" data-go="media" role="button" tabindex="0"' + (pic ? ' style="--art:url(\'' + esc(pic) + '\')"' : '') + '><div class="np-bg"></div>' +
-      '<div class="hm-top"><span class="art hm-art' + (!pic && m.app ? ' app' : '') + '"' + (pic ? ' style="background-image:url(\'' + esc(pic) + '\')"' : colour ? ' style="background:linear-gradient(150deg,rgba(0,0,0,.1),rgba(0,0,0,.55)),' + colour + '"' : '') + '>' +
+      '<div class="hm-top"><span class="art hm-art' + (!pic && m.app ? ' app' : '') + '"' + (pic ? ' style="background-image:url(\'' + esc(pic) + '\')"' : colour ? ' style="background:linear-gradient(150deg,rgba(0,0,0,.28),rgba(0,0,0,.6)),' + colour + '"' : '') + '>' +
       (pic ? '' : m.app && m.app !== 'Home screen' ? '<span class="app-name">' + esc(m.app) + '</span>' : ic(m.cat === 'music' ? 'music' : m.cat === 'game' ? 'game' : 'media', 34)) + '</span>' +
       '<span class="mt"><span class="small">' + esc(m.name) + '</span><b>' + esc(on ? (m.title || m.app || 'On') : 'Off') + '</b><span class="small">' + esc(on ? [m.artist, m.title && m.app !== m.title ? m.app : ''].filter(Boolean).join(' · ') : 'Tap to open Media') + '</span></span></div>' +
       (on ? '<div class="hm-ctrls"><button class="ib" data-act="m_previous" data-e="' + m.entity + '" aria-label="Previous">' + ic('prev') + '</button><button class="ib xl" data-act="m_play_pause" data-e="' + m.entity + '" aria-label="Play or pause">' + ic(m.state === 'playing' ? 'pause' : 'play', 24) + '</button><button class="ib" data-act="m_next" data-e="' + m.entity + '" aria-label="Next">' + ic('next') + '</button><button class="ib" data-act="m_toggle" data-e="' + m.entity + '" aria-label="Power">' + ic('power') + '</button></div>'
@@ -220,8 +264,7 @@
   }
   function pgLights() {
     var on = V.rooms.filter(function (r) { return r.any_on; }).length;
-    var html = header('Lights', V.lights_on ? V.lights_on + ' on in ' + on + ' room' + (on > 1 ? 's' : '') : 'All off') + notConnected() +
-      '<div class="lbar"><span class="small">Tap a light to switch it · slide to dim the room</span><button class="btn pri" data-act="all_off">All lights off</button></div>';
+    var html = header('Lights', (V.lights_on ? V.lights_on + ' on in ' + on + ' room' + (on > 1 ? 's' : '') : 'All off') + ' \u00b7 slide a light to dim it' + (V.lights_on ? '<button class="btn pri" data-act="all_off">All lights off</button>' : ''));
     var curFloor = null, floors = V.rooms.some(function (r) { return r.floor; });
     if (!floors) html += '<div class="rooms">';
     V.rooms.forEach(function (r) {
@@ -232,7 +275,7 @@
           (fon.length ? '<button class="btn" data-act="room" data-on="0" data-ents="' + esc(fents.join(',')) + '">Turn ' + esc((r.floor || 'these').toLowerCase()) + ' off</button>' : '') + '</div><div class="rooms">';
         curFloor = r.floor;
       }
-      var list = r.lights.length ? r.lights : (r.group ? [r.group] : []);
+      var list = r.lights;
       var dimmable = list.filter(function (l) { return l.dim && !l.unavailable; });
       var lit = dimmable.filter(function (l) { return l.on; });
       var bri = lit.length ? Math.round(lit.reduce(function (a, l) { return a + l.brightness; }, 0) / lit.length) : 0;
@@ -245,10 +288,10 @@
         '<button class="sw big' + (r.any_on ? ' on' : '') + '" data-act="room" data-on="' + (r.any_on ? 0 : 1) + '" data-ents="' + esc(r.entities.join(',')) + '" aria-label="' + esc(r.name) + ' all lights" aria-pressed="' + r.any_on + '"></button></div>' +
         '<div class="lts">' + list.map(function (l) {
           var st = l.unavailable ? 'Offline' : l.on ? (l.dim ? l.brightness + '%' : 'On') : 'Off';
-          return '<button class="lt' + (l.on ? ' on' : '') + '" data-act="toggle" data-e="' + l.entity + '" aria-pressed="' + l.on + '"' + (l.unavailable ? ' disabled' : '') + (l.on && l.dim ? ' style="--b:' + l.brightness + '%"' : '') + '>' +
-            ic(l.unavailable ? 'off' : 'lights', 20) + '<span class="ln">' + esc(l.name === 'Whole room' ? 'Room' : shortName(l.name, r.name)) + '</span><span class="ls">' + st + '</span></button>';
+          return '<button class="lt' + (l.on ? ' on' : '') + '" data-act="toggle" data-e="' + l.entity + '" aria-pressed="' + l.on + '"' + (l.unavailable ? ' disabled' : '') + (l.dim ? ' data-dim="' + (l.on ? l.brightness : 0) + '"' : '') + (l.on && l.dim ? ' style="--b:' + l.brightness + '%"' : '') + '>' +
+            ic(l.unavailable ? 'off' : 'lights', 20) + '<span class="ln">' + esc(shortName(l.name, r.name)) + '</span><span class="ls">' + st + '</span></button>';
         }).join('') + '</div>' +
-        (dimmable.length ? '<div class="rdim">' + ic('solar', 18) + '<input type="range" min="0" max="100" value="' + bri + '" style="--p:' + bri + '%" data-act="room_brightness" data-ents="' + esc(dimEnts.join(',')) + '" aria-label="' + esc(r.name) + ' brightness"></div>' : '') +
+        (dimmable.length > 1 && !r.grouped ? '<div class="rdim">' + ic('solar', 18) + '<input type="range" min="0" max="100" value="' + bri + '" style="--p:' + bri + '%" data-act="room_brightness" data-ents="' + esc(dimEnts.join(',')) + '" aria-label="' + esc(r.name) + ' brightness"></div>' : '') +
         (r.scenes.length ? '<div class="scenes">' + r.scenes.map(function (sc) { return '<button class="scene" data-act="scene" data-e="' + sc.entity + '">' + esc(sc.name) + '</button>'; }).join('') + '</div>' : '') +
         '</section>';
     });
@@ -323,7 +366,7 @@
     var on = isOn(m), appTile = !m.picture && m.app && m.app !== 'Home screen';
     var colour = (APPS_WATCH.concat(APPS_LISTEN).find(function (a) { return a[1] === m.app; }) || [])[2];
     return '<div class="mcard"' + (m.picture ? ' style="--art:url(\'' + esc(picUrl(m.picture)) + '\')"' : '') + '><div class="np-bg"></div>' +
-      '<div class="art mc-art' + (appTile ? ' app' : '') + '"' + (m.picture ? artStyle(m) : colour ? ' style="background:linear-gradient(150deg,rgba(0,0,0,.1),rgba(0,0,0,.55)),' + colour + '"' : '') + '>' +
+      '<div class="art mc-art' + (appTile ? ' app' : '') + '"' + (m.picture ? artStyle(m) : colour ? ' style="background:linear-gradient(150deg,rgba(0,0,0,.28),rgba(0,0,0,.6)),' + colour + '"' : '') + '>' +
       (m.picture ? '' : appTile ? '<span class="app-name">' + esc(m.app) + '</span>' : ic(kind === 'music' ? 'music' : 'media', 44)) + '</div>' +
       '<div class="mc-main"><div class="np-dev"><span class="small">' + esc(opts.label || m.name) + '</span>' +
       '<button class="ib' + (on ? ' on' : '') + '" data-act="m_toggle" data-e="' + m.entity + '" aria-label="Power">' + ic('power') + '</button></div>' +
@@ -333,7 +376,7 @@
   }
   /* Echo player: ask Alexa to play things, as if said out loud. Works with Spotify Free through the Echo. */
   var ECHO_TILES = [['Liked songs', 'play my liked songs on Spotify', '#1DB954'], ['Discover', 'play Discover Weekly on Spotify', '#1A8D4A'],
-    ['Kids\u2019 songs', 'play kids songs on Spotify', '#E8A33D'], ['Calm music', 'play calm music on Spotify', '#4F7CAC'], ['Radio 2', 'play BBC Radio 2', '#E4572E']];
+    ['Kids\u2019 songs', 'play kids songs on Spotify', '#C27F22'], ['Calm music', 'play calm music on Spotify', '#4F7CAC'], ['Radio 2', 'play BBC Radio 2', '#E4572E']];
   var echoSel = null;
   // What to say to Alexa for something typed in the Play box.
   // Saying what kind of thing it is ("the song …", "the playlist …") makes Alexa far more accurate.
@@ -397,7 +440,7 @@
     var pick = list.length > 1 ? '<div class="echo-pick">' + list.map(function (y) {
       return '<button class="chip' + (y.id === x.id ? ' on' : '') + '" data-act="echo_sel" data-dev="' + y.id + '">' + esc(y.group ? y.name : (y.area || y.name)) + '</button>'; }).join('') + '</div>' : '';
     return '<div class="mcard echo"' + (art ? ' style="--art:url(\'' + esc(art) + '\')"' : '') + '><div class="np-bg"></div>' +
-      '<div class="art mc-art"' + (art ? ' style="background-image:url(\'' + esc(art) + '\')"' : ' style="background:linear-gradient(150deg,rgba(0,0,0,.1),rgba(0,0,0,.55)),#1DB954"') + '>' + (x.picture ? '' : ic('music', 44)) + '</div>' +
+      '<div class="art mc-art"' + (art ? ' style="background-image:url(\'' + esc(art) + '\')"' : ' style="background:linear-gradient(150deg,rgba(0,0,0,.28),rgba(0,0,0,.6)),#1DB954"') + '>' + (x.picture ? '' : ic('music', 44)) + '</div>' +
       '<div class="mc-main">' + (pick || '<div class="np-dev"><span class="small">' + esc(x.name) + (x.area && !x.group ? ' \u00b7 ' + esc(x.area) : '') + '</span></div>') +
       '<div class="mc-title">' + esc(x.title || (playing ? 'Playing' : 'Pick something to play')) + '</div>' +
       (x.artist ? '<div class="np-sub">' + esc(x.artist) + '</div>' : '') +
@@ -464,7 +507,7 @@
     var by = function (c) { return V.media.filter(function (x) { return x.cat === c; }); };
     var tvs = by('video'), music = by('music'), games = by('game');
     var tv = tvs.find(function (x) { return x.remote; }) || tvs[0] || null;
-    var html = header('Media', mediaVal() || 'Nothing on') + notConnected();
+    var html = header('Media', mediaVal() || 'Nothing on');
     if (!V.media.length) return html + '<div class="empty">No TVs, speakers or consoles found yet.</div>';
     // Watch: the TV, with the four apps underneath
     if (tv) html += '<section class="card msec"><h2>' + ic('media', 20) + 'Watch</h2>' + playerCard(tv, 'video', {}) +
@@ -482,7 +525,7 @@
     if (musicOnTv) html += playerCard(tv, 'music', { label: tv.app + ' on ' + tv.name, title: tv.title || tv.app });
     else if (echos.length) html += echoCard(echos);
     else if (speaker) html += playerCard(speaker, 'music', {});
-    else html += '<div class="mcard empty-m"><div class="art mc-art" style="background:linear-gradient(150deg,rgba(0,0,0,.1),rgba(0,0,0,.55)),#1DB954">' + ic('music', 44) + '</div>' +
+    else html += '<div class="mcard empty-m"><div class="art mc-art" style="background:linear-gradient(150deg,rgba(0,0,0,.28),rgba(0,0,0,.6)),#1DB954">' + ic('music', 44) + '</div>' +
       '<div class="mc-main"><div class="mc-title">Nothing playing</div><div class="np-sub">Put Spotify on the TV, then pick music from your phone.</div>' +
       (tv ? '<button class="btn pri" data-act="' + (isOn(tv) ? 'm_launch' : 'm_toggle') + '" data-e="' + tv.entity + '" data-app="com.spotify.tv.android" style="align-self:flex-start">Open Spotify on the TV</button>' : '') + '</div></div>';
     html += '</section>';
@@ -517,7 +560,7 @@
 
 
   function pgCalendar() {
-    var html = header('Calendar', 'Next two weeks') + notConnected();
+    var html = header('Calendar', 'Next two weeks');
     if (V.bins.length) html += '<div class="bins-row">' + V.bins.map(function (b) {
       var soon = b.days != null && b.days <= 1;
       return '<section class="card bin' + (soon ? ' soon' : '') + '">' + binSvg(b.colour) + '<div style="flex:1;min-width:0"><div class="small">' + esc(b.name) + '</div>' +
@@ -539,38 +582,29 @@
   }
 
   function pgEnergy() {
-    var e = V.elec, g = V.gas, h = new Date().getHours(), mode = sceneMode(h), P = livePower(), so = V.solar;
-    var main = !P ? null : P.meterOnly ? 'Grid' : (P.solar || 0) > 0.05 ? 'Solar' : (P.battery || 0) < -0.05 ? 'Battery' : 'Grid';
-    var mainCol = { Grid: 'var(--grid)', Solar: 'var(--solar)', Battery: 'var(--batt)' }[main] || 'var(--ink)';
+    var e = V.elec, g = V.gas, mode = sceneMode(), P = livePower(), so = V.solar;
+    var main = !P ? null : P.meterOnly ? 'the grid' : (P.solar || 0) > 0.05 ? 'solar' : (P.battery || 0) < -0.05 ? 'the battery' : 'the grid';
     var rate = e.current_rate, cheap = rate && rate.value != null && rate.value < 0.15;
-    var spare = P && !P.meterOnly ? (P.solar || 0) - (P.home || 0) : 0;
-    var best = cheapestAhead();
-    var tip = spare > 1.5 ? ['Good time for big loads', 'Spare solar now: run the dishwasher or washing.']
+    var spare = P && !P.meterOnly ? (P.solar || 0) - (P.home || 0) : 0, best = cheapestAhead();
+    var tip = spare > 1.5 ? ['Good time for big loads', 'There is spare solar, so run the dishwasher or washing.']
       : cheap ? ['Cheap electricity now', 'Good time for the dishwasher or washing.']
       : best ? ['Cheapest time later', 'From ' + hhmm(best.start) + ' at ' + (best.value * 100).toFixed(1) + 'p/kWh.'] : null;
-    var dots = [
-      V.ok ? ['Home Assistant OK', 'var(--batt)'] : ['Not connected', 'var(--bad)'],
-      rate && rate.value != null ? [pence(rate) + '/kWh now', 'var(--grid)'] : null,
-      V.battery && V.battery.soc.value != null ? ['Battery ' + Math.round(V.battery.soc.value) + '%', 'var(--batt)'] : null
-    ].filter(Boolean);
-    var html = header('Energy', 'Now, prices, solar and costs') + notConnected() +
-      (mode ? '<section class="card house-full" style="background:' + SCENE_BG[mode] + '">' +
-        '<div class="hf-top"><h2>Home</h2><div class="hf-dots">' + dots.map(function (d) { return '<span><i style="background:' + d[1] + '"></i>' + d[0] + '</span>'; }).join('') + '</div></div>' +
-        houseScene(mode) +
-        (tip ? '<div class="hf-tip"><b>' + tip[0] + '</b><span>' + tip[1] + '</span></div>' : '') +
-        (V.power ? '' : '<div class="hf-note">Solar and battery figures appear after the install on 12 January.</div>') +
-        '</section>' : '') +
-      '<div class="grid g4">' +
-      stat('House running on', main || '–', mainCol, P ? k1(P.home) + ' kW being used now' : '') +
-      stat('Battery', V.battery && V.battery.soc.value != null ? Math.round(V.battery.soc.value) + '%' : '–', 'var(--batt)', V.battery ? '' : 'From 12 January') +
-      stat('Price now', pence(rate), 'var(--grid)', e.next_rate ? 'Next ' + pence(e.next_rate) + ' · gas ' + pence(g.current_rate) : '') +
-      stat('Solar today', so.today != null ? f1(so.today) + '<span class="unit"> kWh</span>' : '–', 'var(--solar)', so.remaining != null ? f1(so.remaining) + ' kWh still to come' : 'Forecast') +
+    var sub = [P && P.home != null ? 'Using ' + k1(P.home) + ' kW' : '', rate && rate.value != null ? pence(rate) + '/kWh' : ''].filter(Boolean).join(' \u00b7 ');
+    var vals = V.rates.map(function (r) { return r.value || 0; }), max = Math.max.apply(null, vals.concat(0)) || 1, min = Math.min.apply(null, vals.concat(max)), flat = V.rates.length && max - min < 0.005;
+    var html = header('Energy', 'Now, prices, solar and costs') +
+      (mode ? '<section class="card house-full ' + { night: 'sk-night', midday: 'sk-day', peak: 'sk-eve' }[mode] + '">' +
+        '<div class="hf-top"><h2>' + (main ? 'Running on ' + main : 'Home') + '</h2><span class="hf-sub">' + sub + '</span></div>' + houseScene(mode) +
+        (tip ? '<div class="hf-tip">' + ic('energy', 18) + '<b>' + tip[0] + '</b><span>' + tip[1] + '</span></div>' : '') + '</section>' : '') +
+      '<div class="grid gx">' +
+      (V.battery ? stat('Battery', V.battery.soc.value != null ? Math.round(V.battery.soc.value) + '%' : '–', 'var(--batt)', P && P.battery ? k1(P.battery) + ' kW ' + (P.battery > 0 ? 'going in' : 'coming out') : '') : '') +
+      stat('Electricity price', pence(rate), 'var(--grid)', flat ? 'The same all day' : e.next_rate ? 'Next ' + pence(e.next_rate) : '') +
+      (V.battery ? stat('Solar today', so.today != null ? f1(so.today) + '<span class="unit"> kWh</span>' : '–', 'var(--solar)', so.remaining != null ? f1(so.remaining) + ' kWh still to come' : 'Forecast')
+        : stat('Gas price', pence(g.current_rate), 'var(--warm)', 'per kWh')) +
       '</div>';
-    // Prices today: a short strip, or one line when the price is the same all day.
-    if (V.rates.length) {
-      var vals = V.rates.map(function (r) { return r.value || 0; }), max = Math.max.apply(null, vals) || 1, min = Math.min.apply(null, vals), nowT = Date.now();
-      if (max - min < 0.005) html += '<section class="card flat"><span class="lbl" style="margin:0">Electricity price</span><span class="num" style="font-size:22px;color:var(--grid)">' + (max * 100).toFixed(1) + 'p</span><span class="small">the same all day · cheap night rates start with Octopus Flux</span></section>';
-      else html += '<section class="card"><div class="sec-h"><h2 class="lbl">Electricity prices today</h2><span class="small"><i class="key" style="background:var(--batt)"></i>cheap <i class="key" style="background:var(--grid)"></i>standard <i class="key" style="background:var(--bad)"></i>peak</span></div><div class="bars short">' + V.rates.map(function (r) {
+    // Prices today as a short strip, when they change through the day.
+    if (V.rates.length && !flat) {
+      var nowT = Date.now();
+      html += '<section class="card"><div class="sec-h"><h2 class="lbl">Electricity prices today</h2><span class="small"><i class="key" style="background:var(--batt)"></i>cheap <i class="key" style="background:var(--grid)"></i>standard <i class="key" style="background:var(--bad)"></i>peak</span></div><div class="bars short">' + V.rates.map(function (r) {
         var cur = new Date(r.start).getTime() <= nowT && nowT < new Date(r.end).getTime(), v = r.value || 0;
         var col = v < 0.15 ? 'var(--batt)' : v > 0.30 ? 'var(--bad)' : 'var(--grid)';
         return '<div class="' + (cur ? 'now' : '') + '" style="height:' + Math.max(4, (v - min * .6) / (max - min * .6) * 100) + '%;background:' + col + '"></div>';
@@ -633,7 +667,7 @@
   }
   function hourChart(hr) {
     if (!hr.length) return '';
-    var W = 960, H = 170, padT = 36, padB = 50, n = hr.length, step = W / n;
+    var W = Math.max(300, (($('main') || {}).clientWidth || 722) - 34), H = 210, padT = 34, padB = 52, n = hr.length, step = W / n;
     var t = hr.map(function (f) { return f.temperature; }), hi = Math.max.apply(null, t), lo = Math.min.apply(null, t), span = Math.max(4, hi - lo);
     var y = function (v) { return padT + (1 - (v - lo) / span) * (H - padT - padB); };
     var pts = hr.map(function (f, i) { return [step * i + step / 2, y(f.temperature)]; });
@@ -642,17 +676,17 @@
     var bars = hr.map(function (f, i) { var pp = f.precipitation_probability || 0; return pp ? '<rect x="' + (step * i + step * .2) + '" y="' + (H - padB - pp / 100 * 60) + '" width="' + step * .6 + '" height="' + pp / 100 * 60 + '" rx="3" fill="rgba(90,169,255,.35)"/>' : ''; }).join('');
     var labels = hr.map(function (f, i) {
       return (i % 3 ? '' : '<text x="' + pts[i][0] + '" y="' + (pts[i][1] - 12) + '" class="ct">' + Math.round(f.temperature) + '°</text>') +
-        (i % 3 ? '' : '<text x="' + pts[i][0] + '" y="' + (H - 30) + '" class="cx">' + hTime(f.datetime).replace(':00', '') + '</text>') +
+        (i % 3 ? '' : '<text x="' + pts[i][0] + '" y="' + (H - 31) + '" class="cx">' + hTime(f.datetime).replace(':00', '') + '</text>') +
         (i % 3 ? '' : '<text x="' + pts[i][0] + '" y="' + (H - 12) + '" class="cp">' + (f.precipitation_probability != null ? f.precipitation_probability + '%' : '') + '</text>');
     }).join('');
-    return '<svg class="hchart" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" role="img" aria-label="Temperature and chance of rain, next 24 hours">' +
+    return '<svg class="hchart" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Temperature and chance of rain, next 24 hours">' +
       '<defs><linearGradient id="tg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F5B841" stop-opacity=".35"/><stop offset="1" stop-color="#F5B841" stop-opacity="0"/></linearGradient></defs>' +
       bars + '<path d="' + area + '" fill="url(#tg)"/><path d="' + line + '" fill="none" stroke="#F5B841" stroke-width="3" stroke-linejoin="round"/>' + labels + '</svg>';
   }
   function pgWeather() {
     var w = V.weather, k = wxKind(w.state), nt = isNight(), d = w.daily || [], d0 = d[0] || {};
     var html = header('Weather', 'Forecast from Met.no') + '<div class="wx-page">';
-    html += '<section class="card wx-big" style="background:' + skyCss(k, nt) + '">' + fxCanvas(k, nt) + '<div class="wx-in">' +
+    html += '<section class="card wx-big" style="background:' + skyCss(k, nt) + '">' + '<div class="wx-in">' +
       wxIcon(w.state, 128, nt) + '<div class="wx-t"><div class="wx-now"><span class="num t">' + Math.round(w.temp) + '°</span><div><div class="c">' + esc(wxText(w.state)) + '</div>' +
       '<div class="small">' + (w.feels != null ? 'Feels like ' + Math.round(w.feels) + '° · ' : '') + (d0.temperature != null ? 'High ' + Math.round(d0.temperature) + '° · low ' + Math.round(d0.templow) + '°' : '') + '</div></div></div>' +
       '<div class="wx-story">' + esc(wxStory(w)) + '</div></div></div></section>';
@@ -703,10 +737,11 @@
     return 'cloud';
   }
   function isNight() { var w = V && V.weather; if (w && typeof w.sun_up === 'boolean') return !w.sun_up; var h = new Date().getHours(); return h < 7 || h >= 17; }
+  // Every sky is dark enough for white text to read easily (checked at 4.5:1 or better), sun and snow included.
   var SKY = {
-    sun: ['#3A78B8', '#7FB2DF'], partly: ['#3D6A96', '#7C9DBC'], cloud: ['#3E4C5C', '#66788A'], fog: ['#525C66', '#87919B'],
-    rain: ['#25313F', '#46576A'], pour: ['#1C2531', '#36434F'], storm: ['#191B27', '#3A3550'], snow: ['#5A6B7E', '#A9B8C8'],
-    sleet: ['#3E4C5C', '#7D8C9B'], wind: ['#36597C', '#6E93B5'], night: ['#0A1020', '#1B2744']
+    sun: ['#1C4A7C', '#2B659C'], partly: ['#284763', '#3E5F7C'], cloud: ['#2E3945', '#495866'], fog: ['#39424B', '#545F69'],
+    rain: ['#25313F', '#435467'], pour: ['#1C2531', '#36434F'], storm: ['#191B27', '#3A3550'], snow: ['#3A4857', '#526374'],
+    sleet: ['#323F4C', '#4F5E6C'], wind: ['#294560', '#406283'], night: ['#0A1020', '#1B2744']
   };
   function skyCss(kind, night) {
     var c = night ? (kind === 'sun' || kind === 'night' || kind === 'partly' ? SKY.night : [shade(SKY[kind][0], -.45), shade(SKY[kind][1], -.5)]) : SKY[kind];
@@ -727,19 +762,100 @@
     if (/hail/.test(String(st))) return 'hail';
     return WXFILE[k] || 'not-available';
   }
-  function wxIcon(st, size, night) { var z = size || 28; return '<img class="wxi" src="/static/wx/' + wxFile(st, night) + '.svg" width="' + z + '" height="' + z + '" alt="">'; }
-  function wxImgNamed(n, size) { return '<img class="wxi" src="/static/wx/' + n + '.svg" width="' + size + '" height="' + size + '" alt="">'; }
-  /* Rain, snow and drifting cloud as GPU-animated layers: smooth on the wall screen. */
-  function fxCanvas(kind, night) {
-    // No moving rain or snow layer: the animated weather icon is the animation, on Home and Weather alike.
-    return '';
+  function wxIcon(st, size, night) { var z = size || 28; return '<img class="wxi" src="/static/wx/' + wxFile(st, night) + (z < 60 ? '-still' : '') + '.svg" width="' + z + '" height="' + z + '" alt="">'; }
+  function wxImgNamed(n, size) { return '<img class="wxi" src="/static/wx/' + n + '-still.svg" width="' + size + '" height="' + size + '" alt="">'; }
+  /* ---------------- cameras ---------------- */
+  var camBad = {}, live = null, bellSeen = '';
+  function camPic(c) {
+    if (!c.pic) return '';
+    // A recorded picture changes only with a new recording; other cameras are looked at again every 10 seconds.
+    return '/media/api/camera_proxy/' + c.pic + '?k=' + (c.recorded ? encodeURIComponent(c.key || '0') : Math.floor(Date.now() / 10000));
+  }
+  function ago(iso) {
+    if (!iso) return ''; var m = Math.round((Date.now() - Date.parse(iso)) / 60000);
+    return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? tHM(iso) : new Date(iso).toLocaleDateString('en-GB', { weekday: 'short' }) + ' ' + tHM(iso);
+  }
+  function pgCameras() {
+    var cs = V.cameras || [], html = header('Cameras', cs.length > 1 ? cs.length + ' cameras' : 'Live view stops by itself after 3 minutes');
+    html += '<div class="cams' + (cs.length > 2 ? ' many' : '') + '">' + cs.map(function (c) {
+      var pic = camPic(c), bad = !pic || camBad[c.id] === pic, latest = [c.ding, c.motion].filter(Boolean).sort().pop();
+      var facts = [c.bell ? ['bell', 'Last rung', ago(c.ding) || '\u2013'] : null, ['cameras', 'Last movement', ago(c.motion) || '\u2013'],
+        c.battery != null ? ['battery', 'Battery', '<span style="color:' + (c.battery < 20 ? 'var(--bad)' : 'inherit') + '">' + Math.round(c.battery) + '%</span>'] : null].filter(Boolean);
+      return '<section class="card cam"><div class="cam-v" data-cam="' + esc(c.id) + '">' +
+        (bad ? '<div class="cam-none">' + ic('cameras', 44) + '<b>' + (c.online ? 'No picture yet' : 'Offline') + '</b><span class="small">' + (!c.online ? 'Home Assistant cannot reach it at the moment.' : c.recorded ? 'Still pictures come from recordings, which need a Ring plan. Live view works without one.' : 'It will appear here when the camera sends one.') + '</span></div>'
+          : '<img class="cam-pic" src="' + esc(pic) + '" alt="' + esc(c.name) + '">') +
+        '<div class="cam-bar"><div><b>' + esc(c.name) + '</b><span>' + (bad ? '' : c.recorded ? 'Last recording' + (latest ? ' \u00b7 ' + ago(latest) : '') : 'Now') + '</span></div>' +
+        (c.live ? '<button class="btn pri" data-act="live" data-cam="' + esc(c.id) + '">' + ic('play', 18) + 'Watch live</button>' : '') + '</div></div>' +
+        '<div class="cam-f">' + facts.map(function (f) { return '<div>' + ic(f[0], 20) + '<span class="small">' + f[1] + '</span><b>' + f[2] + '</b></div>'; }).join('') + '</div>' +
+        (c.log.length && cs.length < 3 ? '<h2 class="lbl" style="margin-top:4px">Recently</h2><div class="cam-log">' + c.log.map(function (l) {
+          return '<div class="' + l[1] + '">' + ic(l[1] === 'ding' ? 'bell' : 'cameras', 18) + '<span>' + (l[1] === 'ding' ? 'Doorbell rang' : 'Movement') + '</span><span class="small">' + dayName(l[0]) + ' ' + tHM(l[0]) + '</span></div>'; }).join('') + '</div>' : '') + '</section>';
+    }).join('') + '</div>';
+    return html;
+  }
+  document.addEventListener('error', function (ev) {
+    var i = ev.target; if (!i.classList || !i.classList.contains('cam-pic')) return;
+    camBad[i.closest('[data-cam]').dataset.cam] = i.getAttribute('src'); draw();
+  }, true);
+  /* Live view: the browser and the camera talk directly; this server only passes the set-up messages. */
+  function liveOpen(id) {
+    var c = (V.cameras || []).find(function (x) { return x.id === id; }); if (!c || !c.live) return;
+    liveClose();
+    var el = document.createElement('div'); el.className = 'live'; el.innerHTML = '<div class="live-in"><div class="live-h"><b>' + esc(c.name) + '</b><span class="live-s">Connecting\u2026</span><button class="ib" data-snd aria-label="Sound">' + ic('mute', 20) + '</button><button class="ib" data-x aria-label="Close">' + ic('close', 22) + '</button></div><video autoplay playsinline muted></video></div>';
+    document.body.appendChild(el);
+    var me = live = { el: el, id: null, pc: null }, vid = el.querySelector('video'), say = function (t) { if (live === me) el.querySelector('.live-s').textContent = t; };
+    el.onclick = function (e) {
+      if (e.target === el || e.target.closest('[data-x]')) return liveClose();
+      if (e.target.closest('[data-snd]')) { vid.muted = !vid.muted; el.querySelector('[data-snd]').innerHTML = ic(vid.muted ? 'mute' : 'volup', 20); }
+    };
+    var post = function (p, b) { return fetch('/api/live' + p, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b || {}) }).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error); return j; }); }); };
+    if (!window.RTCPeerConnection) return say('This screen cannot show live video');
+    post('', { entity: c.live }).then(function (j) {
+      if (live !== me) return fetch('/api/live/' + j.id + '/stop', { method: 'POST', body: '{}' });
+      me.id = j.id; var pc = me.pc = new RTCPeerConnection((j.config || {}).configuration || {}), ms = new MediaStream(), early = [];
+      if ((j.config || {}).dataChannel) pc.createDataChannel(j.config.dataChannel);
+      pc.addTransceiver('audio', { direction: 'recvonly' }); pc.addTransceiver('video', { direction: 'recvonly' });
+      pc.ontrack = function (e) { ms.addTrack(e.track); if (vid.srcObject !== ms) vid.srcObject = ms; };
+      vid.onplaying = function () { say('Live'); el.classList.add('on'); };
+      pc.onicecandidate = function (e) { if (e.candidate && e.candidate.candidate) post('/' + me.id + '/candidate', { candidate: e.candidate.toJSON() }).catch(function () {}); };
+      pc.onconnectionstatechange = function () { if (pc.connectionState === 'failed') say('The picture could not get through. Close and try again.'); };
+      var add = function (x) { pc.addIceCandidate(x).catch(function () {}); };
+      pc.createOffer().then(function (o) { return pc.setLocalDescription(o).then(function () { return post('/' + me.id + '/offer', { sdp: o.sdp }); }); }).then(function () {
+        var n = 0; (function next() {
+          if (live !== me) return;
+          fetch('/api/live/' + me.id + '?n=' + n).then(function (r) { if (!r.ok) throw new Error('ended'); return r.json(); }).then(function (r) {
+            r.messages.forEach(function (m) {
+              n++;
+              if (m.type === 'answer') pc.setRemoteDescription({ type: 'answer', sdp: m.answer }).then(function () { early.forEach(add); early = null; });
+              else if (m.type === 'candidate') { if (early) early.push(m.candidate); else add(m.candidate); }
+              else if (m.type === 'error') { say(m.message || 'The live view ended'); me.over = true; vid.pause(); }
+            });
+            if (r.open && !me.over) next();
+          }).catch(function () { say('The live view ended'); });
+        })();
+      }).catch(function (e) { say(e.message || 'Could not start'); });
+    }).catch(function (e) { say(e.message || 'Could not start'); });
+  }
+  function liveClose() {
+    var l = live; live = null; if (!l) return;
+    if (l.pc) l.pc.close(); if (l.id) fetch('/api/live/' + l.id + '/stop', { method: 'POST', body: '{}', keepalive: true }).catch(function () {});
+    l.el.remove();
+  }
+  /* Someone at the door: a banner on whichever page is showing, for a minute. */
+  function bellBanner() {
+    var c = (V.cameras || []).find(function (x) { var g = Date.now() - Date.parse(x.ding || 0); return x.ding && g > -15000 && g < 60000 && x.ding !== bellSeen; }), el = $('bell');
+    if (!c) { if (el) el.remove(); return; }
+    if (el && el.dataset.t === c.ding) return; if (el) el.remove();
+    el = document.createElement('div'); el.id = 'bell'; el.dataset.t = c.ding;
+    el.innerHTML = '<span class="bell-i">' + ic('bell', 30) + '</span><div><b>Someone is at the door</b><span>' + esc(c.name) + '</span></div>' + (c.live ? '<button class="btn pri" data-see>See who it is</button>' : '') + '<button class="ib" data-no aria-label="Close">' + ic('close', 20) + '</button>';
+    el.onclick = function (e) { if (e.target.closest('[data-see]')) { bellSeen = c.ding; el.remove(); liveOpen(c.id); } else if (e.target.closest('[data-no]')) { bellSeen = c.ding; el.remove(); } };
+    document.body.appendChild(el); setTimeout(function () { if (el.parentNode) el.remove(); }, 60000);
   }
 
   function pgTimetable() {
     // The visual timetable app (its own container), shown full size inside the dashboard.
     return '<iframe class="tt-frame" src="' + esc(V.timetable) + '" title="Visual timetable"></iframe>';
   }
-  var PAGES = { timetable: pgTimetable, home: pgHome, lights: pgLights, media: pgMedia, calendar: pgCalendar, energy: pgEnergy, weather: pgWeather, system: pgSystem };
+  var PAGES = { cameras: pgCameras, timetable: pgTimetable, home: pgHome, lights: pgLights, media: pgMedia, calendar: pgCalendar, energy: pgEnergy, weather: pgWeather, system: pgSystem };
 
   /* ---------------- drawing and data ---------------- */
   function clockText() { return new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }); }
@@ -747,10 +863,14 @@
   function draw() {
     if (!V) return;
     if (OLD_PAGES[page]) page = OLD_PAGES[page];
-    if (!PAGES[page] || (page === 'weather' && !V.weather)) page = 'home';
-    drawNav();
+    if (!PAGES[page] || (page === 'weather' && !V.weather) || (page === 'cameras' && !(V.cameras || []).length)) page = 'home';
+    drawNav(); bellBanner();
     var tmp = document.createElement('div');
-    tmp.innerHTML = PAGES[page]();
+    try { tmp.innerHTML = PAGES[page](); }
+    catch (err) {
+      if (window.console) console.error(err);
+      tmp.innerHTML = header(page.charAt(0).toUpperCase() + page.slice(1), '') + '<div class="note">This page hit a snag and will try again by itself. The other pages still work.<br><span class="small">' + esc(err.message) + '</span></div>';
+    }
     var main = $('main');
     if (main.dataset.page !== page) { main.innerHTML = ''; main.dataset.page = page; }
     morphKids(main, tmp);
@@ -781,18 +901,34 @@
     morphKids(a, b);
   }
   function tick() { $('time').textContent = clockText(); $('date').textContent = dateText(); var p = document.querySelector('.ptop .num'); if (p) p.textContent = clockText(); }
-  function load() {
-    fetch('/api/view', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
-      var s = JSON.stringify(j); if (s === lastJson) return; lastJson = s;
-      V = j; if (Date.now() > busyUntil) draw();
-    }).catch(function () { if (V) { V.ok = false; V.error = 'The dashboard server is not responding.'; drawNav(); } });
+  /* The server holds each request until something changes, so updates show at once and an idle screen does nothing. */
+  var ver = '', fails = 0, inFlight = null, paintT = 0;
+  function paint() {
+    clearTimeout(paintT); var d = busyUntil - Date.now();
+    if (d > 0) paintT = setTimeout(paint, d + 20); else draw();
   }
+  function load() {
+    if (inFlight || document.hidden) return;
+    var ctl = new AbortController(), t = setTimeout(function () { ctl.abort(); }, 40000), wait = 0; inFlight = ctl;
+    fetch('/api/view' + (ver ? '?v=' + ver : ''), { cache: 'no-store', signal: ctl.signal }).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); }).then(function (j) {
+      if (V && V.lost) { V.lost = false; ver = ''; }
+      if (j.same) { if (V) V.updated = j.updated; if (page === 'system') paint(); }
+      else { V = j; ver = j.v || ''; paint(); }
+      fails = 0;
+    }).catch(function () {
+      wait = Math.min(10000, 1000 * ++fails);
+      if (V && fails === 3) { V.ok = false; V.lost = true; V.error = 'The dashboard server is not answering. Trying again\u2026'; ver = ''; draw(); }
+    }).then(function () { clearTimeout(t); inFlight = null; setTimeout(load, ver ? wait : Math.max(wait, 2000)); });
+  }
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) { liveClose(); if (inFlight) inFlight.abort(); } else { fails = 0; setTimeout(load, 50); }
+  });
   function toast(t) { var el = $('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(function () { el.classList.remove('show'); }, 2400); }
   function act(body) {
-    busyUntil = Date.now() + 1200;
+    busyUntil = Date.now() + 900;
     return fetch('/api/do', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
       .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || 'That did not work'); }); })
-      .then(function () { setTimeout(load, 400); setTimeout(load, 1500); }).catch(function (e) { toast(e.message); busyUntil = 0; load(); });
+      .catch(function (e) { toast(e.message); busyUntil = 0; draw(); });
   }
 
   document.addEventListener('click', function (ev) {
@@ -802,10 +938,11 @@
     if (g && !ev.target.closest('[data-act]')) { page = g.dataset.go; history.replaceState(null, '', '#' + page); $('main').scrollTop = 0; draw(); $('main').focus(); return; }
     var b = ev.target.closest('[data-act]'); if (!b || b.tagName === 'INPUT' || b.tagName === 'SELECT') return;
     var a = b.dataset.act, e = b.dataset.e;
-    if (a === 'toggle') { b.classList.toggle('on'); act({ entity: e, action: 'toggle' }); }
+    if (a === 'toggle') { var nowOn = b.classList.toggle('on'), ls = b.querySelector('.ls'); if (ls) ls.textContent = nowOn ? 'On' : 'Off'; act({ entity: e, action: 'toggle' }); }
     else if (a === 'room') { b.classList.toggle('on'); act({ action: 'room', on: b.dataset.on === '1', entities: b.dataset.ents.split(',') }); }
     else if (a === 'all_off') { act({ action: 'all_lights_off' }); toast('Turning every light off'); }
     else if (a === 'scene') { act({ entity: e, action: 'on' }); toast(b.textContent + ' on'); }
+    else if (a === 'live') liveOpen(b.dataset.cam);
     else if (a === 'echo_ask') echoAsk();
     else if (a === 'echo_sel') { echoSel = b.dataset.dev; draw(); }
     else if (a === 'alexa') { act({ action: 'alexa', device: b.dataset.dev, command: b.dataset.cmd }); toast(b.classList.contains('appt') ? 'Asking Alexa: ' + b.textContent : 'Sent'); }
@@ -814,6 +951,27 @@
     else if (a.indexOf('m_') === 0) { act({ entity: e, action: a.slice(2), value: b.dataset.v === '1' }); }
     else if (a === 'update') { fetch('/api/admin/update', { method: 'POST', body: '{}' }).then(function () { toast('Checking for an update. The page reloads if there is one.'); setTimeout(function () { location.reload(); }, 20000); }); }
   });
+  /* Slide across a bulb to dim it. A tap still switches it. */
+  var drag = null, slid = 0;
+  document.addEventListener('pointerdown', function (ev) {
+    var b = ev.target.closest('.lt[data-dim]'); if (!b || b.disabled) return;
+    drag = { b: b, x: ev.clientX, y: ev.clientY, from: +b.dataset.dim, w: b.getBoundingClientRect().width, on: false, v: null };
+  });
+  document.addEventListener('pointermove', function (ev) {
+    if (!drag) return;
+    var dx = ev.clientX - drag.x;
+    if (!drag.on) { if (Math.abs(dx) < 10 || Math.abs(dx) < Math.abs(ev.clientY - drag.y)) return; drag.on = true; drag.b.classList.add('sliding'); }
+    drag.v = Math.max(1, Math.min(100, Math.round(drag.from + dx / drag.w * 100))); busyUntil = Date.now() + 3000;
+    drag.b.classList.add('on'); drag.b.style.setProperty('--b', drag.v + '%'); drag.b.querySelector('.ls').textContent = drag.v + '%';
+  });
+  function dragEnd(ev) {
+    var d = drag; drag = null; if (!d || !d.on) return;
+    d.b.classList.remove('sliding'); slid = Date.now();
+    if (ev.type === 'pointercancel') { busyUntil = 0; draw(); return; }
+    act({ entity: d.b.dataset.e, action: 'brightness', value: d.v });
+  }
+  document.addEventListener('pointerup', dragEnd); document.addEventListener('pointercancel', dragEnd);
+  document.addEventListener('click', function (ev) { if (Date.now() - slid < 350) { ev.stopPropagation(); ev.preventDefault(); } }, true);
   document.addEventListener('input', function (ev) { var t = ev.target; if (t.type === 'range') { t.style.setProperty('--p', t.value + '%'); busyUntil = Date.now() + 3000; if (t.dataset.act === 'volume' && t.nextElementSibling) t.nextElementSibling.textContent = t.value + '%'; } });
   document.addEventListener('change', function (ev) {
     var t = ev.target; if (!t.dataset || !t.dataset.act) return;
@@ -825,7 +983,10 @@
   window.addEventListener('hashchange', function () { page = (location.hash || '#home').slice(1); draw(); });
 
   tick(); setInterval(tick, 1000);
-  load(); setInterval(load, 2000);
+  load();
+  // Countdowns, greetings and "now" markers move on with the clock.
+  setInterval(function () { var m = new Date().getMinutes(); if (m !== lastMin) { lastMin = m; if (V) paint(); } }, 1000);
+  setInterval(function () { if (V && page === 'cameras' && !live && !document.hidden && V.cameras.some(function (c) { return !c.recorded; })) paint(); }, 10000);
   /* Pick up a new version after the nightly update without anyone touching the screen. */
-  var ver = null; setInterval(function () { fetch('/api/version').then(function (r) { return r.json(); }).then(function (j) { if (ver && j.commit && j.commit !== ver) location.reload(); ver = j.commit || ver; }).catch(function () {}); }, 600000);
+  var build = null; setInterval(function () { fetch('/api/version').then(function (r) { return r.json(); }).then(function (j) { if (build && j.commit && j.commit !== build) location.reload(); build = j.commit || build; }).catch(function () {}); }, 600000);
 })();
