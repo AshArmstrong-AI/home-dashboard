@@ -795,7 +795,12 @@
     var html = header('Energy', 'Now, prices, solar and costs') +
       (sc ? '<section class="card house-full">' + (function () { var k = skyArt(sc); return '<div class="hf-sky">' + (k ? '<img src="' + k + '" alt="">' : '') + '</div>'; })() +
         '<div class="hf-top"><h2>' + (main ? 'Running on ' + main : 'Home') + '</h2><span class="hf-sub">' + sub + '</span></div>' + houseScene(sc) +
-        (WINS.length && !(V.windows || []).length ? '<button class="hf-tip" data-act="windows">' + ic('lights', 18) + '<b>Match the windows to your rooms</b><span>So each one lights up with its room.</span></button>' : '') +
+        (function () {
+          // Stays until every window has a room, and says how many are left.
+          var left = WINS.filter(function (w) { return !winRoom(w); }).length; if (!left) return '';
+          return '<button class="hf-tip" data-act="windows">' + ic('lights', 18) + (left === WINS.length ? '<b>Match the windows to your rooms</b><span>So each one lights up with its room.</span>'
+            : '<b>' + left + ' window' + (left > 1 ? 's' : '') + ' still to match</b><span>Tap to pick the room' + (left > 1 ? 's' : '') + '.</span>') + '</button>';
+        })() +
         (tip ? '<div class="hf-tip">' + ic('energy', 18) + '<b>' + tip[0] + '</b><span>' + tip[1] + '</span></div>' : '') + '</section>' : '') +
       '<div class="grid gx">' +
       (V.battery ? stat('Battery', V.battery.soc.value != null ? Math.round(V.battery.soc.value) + '%' : '–', 'var(--batt)', P && P.battery ? k1(P.battery) + ' kW ' + (P.battery > 0 ? 'going in' : 'coming out') : '') : '') +
