@@ -28,4 +28,6 @@ Checks GitHub at about 3:20am and installs a new commit, with the same health ch
 - **House pictures** (`/house`) stay in the data folder. The browser cuts the house out of the midday picture, so all three need the same framing.
 - **Lit windows**: the browser finds the windows by comparing the night and peak pictures. Match each one to a room from the Energy or System page and it glows when that room's lights are on, softer when dimmed. The matches are saved in the data folder (never in this repo).
 - **Overnight clock:** a large portrait screen (900px wide or more) dims to a clock between the hours set on the System page (22:00 to 06:00 at first), after 2 minutes without a touch. A touch or the doorbell wakes it. Phones and laptops never dim.
+- **Shopping list:** the Alexa shopping list (from the Alexa Devices or Alexa Media Player integration), or Home Assistant's own list if there is none. Tick an item to complete it; it stays for 8 seconds in case of a slip.
+- **Bedtime power check:** the overnight clock shows what the house is using. If that is well above usual, it adds the usual figure: the quietest hour between midnight and 5am, taking the middle night of the last two weeks. It uses Sigenergy's house load once that is there, else the smart meter.
 - **Fonts:** Inter and Space Grotesk (SIL Open Font License), in `static/fonts`.

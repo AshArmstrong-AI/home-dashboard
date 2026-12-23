@@ -76,7 +76,9 @@ ALEXA_TPL = ("{% set ns = namespace(d=[]) %}{% for e in integration_entities('al
              # Alexa Media Player's speakers, which report what is playing with artwork.
              "{% for e in integration_entities('alexa_media') %}{% if e.startswith('media_player.') %}"
              "#AMP\t{{ e }}\t{{ state_attr(e, 'friendly_name') or '' }}\n{% endif %}{% endfor %}"
-             "{% for e in integration_entities('alexa_devices') %}{% if e.startswith('media_player.') %}#ADMP\t{{ e }}\n{% endif %}{% endfor %}")
+             "{% for e in integration_entities('alexa_devices') %}{% if e.startswith('media_player.') %}#ADMP\t{{ e }}\n{% endif %}{% endfor %}"
+             # The Alexa shopping list, from whichever Alexa integration has one.
+             "{% for i in ['alexa_devices', 'alexa_media'] %}{% for e in integration_entities(i) %}{% if e.startswith('todo.') and 'shopping' in e %}#SHOP\t{{ e }}\n{% endif %}{% endfor %}{% endfor %}")
 
 AREA_TPL_SIMPLE = ("{% for d in ['light','media_player','scene','switch'] %}{% for s in states[d] %}"
                    "{{ s.entity_id }}\t{{ area_name(s.entity_id) or '' }}\n{% endfor %}{% endfor %}")
@@ -108,6 +110,8 @@ def apply_event(ev):
     b = DART_BASE['base']
     if b and e in (b + 'last_dart', b + 'darts_in_visit'):
         darts_look(states)
+    if e == SHOP['entity']:
+        SHOP['stale'] = True; POKE.set()
     if e.startswith('event.') and re.search(r'_(ding|doorbell|motion)$', e):
         CAM_LOG['_stale'] = True; POKE.set()
     changed()
@@ -216,8 +220,16 @@ def poll_loop():
                     every = set(amp.values()) | {l.split('\t')[1].strip() for l in lines if l.startswith('#ADMP\t')}
                     keep = {x['media'] for x in echos} | {x['amp'] for x in echos}
                     with LOCK: STATE['echos'] = echos; STATE['alexa_skip'] = every - keep
+                    shop_use(next((l.split('\t')[1].strip() for l in lines if l.startswith('#SHOP\t')), ''), states)
                 except Exception as ex:
                     print('alexa devices: %r' % ex, flush=True)
+            if SHOP['entity'] and (SHOP['stale'] or t - SHOP['at'] > 300):
+                try:
+                    shop_refresh()
+                except Exception as ex:
+                    SHOP['at'] = t - 240; print('shopping list: %r' % ex, flush=True)
+            if t - USUAL['at'] > 21600:
+                USUAL['at'] = t; threading.Thread(target=usual_night, args=(states,), daemon=True).start()
             if t - last_cal > 300:
                 start = now().replace(hour=0, minute=0, second=0, microsecond=0)
                 end = start + datetime.timedelta(days=35)
@@ -262,6 +274,92 @@ def poll_loop():
         if not STATE['ok']:
             changed()
         POKE.wait(2)
+
+# ---------------------------------------------------------------- shopping list
+
+SHOP = {'entity': '', 'items': [], 'stale': True, 'at': 0, 'gone': {}}
+SHOP_KEEP = 8       # seconds a ticked item stays on the screen, so a slip can be put back
+
+def shop_use(e, states):
+    e = e or ('todo.shopping_list' if 'todo.shopping_list' in states else '')
+    if e != SHOP['entity']:
+        with LOCK: SHOP.update(entity=e, items=[], stale=True, gone={})
+        POKE.set()
+
+def shop_refresh():
+    e = SHOP['entity']; SHOP['stale'] = False; SHOP['at'] = time.time()
+    r = ha('POST', '/api/services/todo/get_items?return_response', {'entity_id': e, 'status': ['needs_action']})
+    rows = ((r.get('service_response') or {}).get(e) or {}).get('items') or []
+    fresh = {str(i.get('uid') or i['summary']): str(i['summary']).strip()[:80] for i in rows if i.get('summary')}
+    with LOCK:
+        t = time.time()
+        # Alexa can be slow to notice a tick, so a ticked item is not brought back for a minute and a half.
+        SHOP['gone'] = {u: w for u, w in SHOP['gone'].items() if t - w < 90}
+        old = [dict(i, name=fresh.get(i['uid'], i['name'])) for i in SHOP['items']
+               if (t - SHOP['gone'][i['uid']] < SHOP_KEEP if i['uid'] in SHOP['gone'] else i['uid'] in fresh)]
+        have = {i['uid'] for i in old}
+        items = [{'uid': u, 'name': n, 'done': False} for u, n in fresh.items() if u not in have and u not in SHOP['gone']] + old
+        same = items == SHOP['items']; SHOP['items'] = items
+    if not same:
+        changed()
+
+def shop_tidy():
+    with LOCK:
+        t = time.time()
+        SHOP['items'] = [i for i in SHOP['items'] if not i['done'] or t - SHOP['gone'].get(i['uid'], 0) < SHOP_KEEP]
+    changed()
+
+def shop_mark(uid, done):
+    with LOCK:
+        SHOP['items'] = [dict(i, done=done) if i['uid'] == uid else i for i in SHOP['items']]
+        if done: SHOP['gone'][uid] = time.time()
+        else: SHOP['gone'].pop(uid, None)
+    changed()
+
+def shop_tick(uid, done):
+    if uid not in [i['uid'] for i in SHOP['items']]:
+        raise ValueError('That is no longer on the list')
+    shop_mark(uid, done)
+    try:
+        r = ha('POST', '/api/services/todo/update_item', {'entity_id': SHOP['entity'], 'item': uid, 'status': 'completed' if done else 'needs_action'})
+    except Exception:
+        shop_mark(uid, not done); raise
+    if done:
+        t = threading.Timer(SHOP_KEEP + .3, shop_tidy); t.daemon = True; t.start()
+    return r
+
+# ---------------------------------------------------------------- what the house usually uses at night
+
+USUAL = {'watts': None, 'at': 0}
+
+def usual_night(S):
+    """The quietest hour between midnight and 5am, taking the middle night of the last two weeks."""
+    ents = [e for e in sorted(S) if re.match(r'^sensor\..*sigen.*(consumed|load|consumption).*power$', e)] + \
+           [e for e in sorted(S) if re.match(r'^sensor\.octopus_energy_electricity_.*_current_demand$', e)]
+    if not ents:
+        return
+    try:
+        ws = HAWS(); start = now().replace(hour=0, minute=0, second=0, microsecond=0) - datetime.timedelta(days=14)
+        try:
+            i = ws.send({'type': 'recorder/statistics_during_period', 'start_time': start.isoformat(), 'statistic_ids': ents[:1],
+                         'period': 'hour', 'types': ['mean'], 'units': {'power': 'W'}})
+            m = ws.recv()
+            while m.get('id') != i:
+                m = ws.recv()
+        finally:
+            ws.close()
+        USUAL['watts'] = quiet_night((m.get('result') or {}).get(ents[0], [])); changed()
+    except Exception as ex:
+        USUAL['at'] = time.time() - 21000; print('night use: %r' % ex, flush=True)
+
+def quiet_night(rows):
+    nights = {}
+    for r in rows:
+        t = datetime.datetime.fromtimestamp(r['start'] / 1000, datetime.timezone.utc).astimezone(TZ)
+        if t.hour < 5 and r.get('mean') is not None:
+            nights.setdefault(t.date(), []).append(r['mean'])
+    low = sorted(min(v) for v in nights.values() if len(v) >= 4)
+    return int(round(low[(len(low) - 1) // 2], -1)) if len(low) >= 3 else None
 
 # ---------------------------------------------------------------- building the view
 
@@ -841,7 +939,8 @@ def build():
     return {'ok': ok, 'error': err, 'updated': upd, 'now': now().isoformat(timespec='seconds'), 'rooms': room_list, 'lights_on': lights_on,
             'media': media, 'bins': bins, 'calendars': cals, 'agenda': agenda, 'elec': elec, 'gas': gas, 'rates': rates, 'points': points,
             'solar': solar, 'battery': battery, 'system': system, 'weather': weather, 'power': power, 'house': house, 'windows': CFG.get('windows') or [], 'night': dict(NIGHT, **(CFG.get('night') or {})), 'darts': darts, 'timetable': CFG.get('timetable_url') or '',
-            'echo_recent': ECHO_RECENT,
+            'echo_recent': ECHO_RECENT, 'night_usual': USUAL['watts'],
+            'shopping': {'items': SHOP['items']} if SHOP['entity'] else None,
             'cameras': cameras(S),
             'fryer': {'baskets': sorted(FRYER['baskets'].values(), key=lambda b: b['n']), 'sync': FRYER['sync']} if FRYER['seen'] else None,
             'echos': [dict(x, **echo_state(S.get(x['media']))) for x in STATE.get('echos', [])],
@@ -1081,6 +1180,14 @@ def do_action(b):
         if b.get('remember'):
             echo_remember(b['remember'])
         return call('alexa_devices', 'send_text_command', {'device_id': dev, 'text_command': cmd})
+    if act == 'shop_tick':
+        return shop_tick(str(b.get('uid', '')), bool(b.get('done')))
+    if act == 'shop_add':
+        text = re.sub(r'\s+', ' ', str(b.get('text', ''))).strip()[:80]
+        if not text or not SHOP['entity']:
+            raise ValueError('Nothing to add')
+        r = call('todo', 'add_item', {'entity_id': SHOP['entity'], 'item': text}); SHOP['stale'] = True; POKE.set()
+        return r
     if act == 'all_lights_off':
         return call('light', 'turn_off', {'entity_id': 'all'})
     if act == 'room':

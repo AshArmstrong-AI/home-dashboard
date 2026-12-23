@@ -387,10 +387,40 @@
           '<span class="hb-pics">' + same.map(function (x) { return binSvg(x.colour, 64); }).join('') + '</span></button>';
       })() +
       homeMedia(np) + '</div>' +
+      (V.shopping ? '<div class="h2c">' : '') +
       '<section class="card"><h2 class="lbl">Coming up</h2>' + (next.length ? next.slice(0, 3).map(evRow).join('') : '<div class="empty">Nothing in the calendar.</div>') + '</section>' +
-      '<section class="card"><div class="sec-h"><h2 class="lbl">Rooms</h2><button class="btn pri" data-act="all_off">All lights off</button></div><div class="qrooms big">' + V.rooms.map(function (r) {
+      (V.shopping ? shopCard() + '</div>' : '') +
+      '<section class="card"><div class="sec-h"><h2 class="lbl">Rooms</h2><button class="btn pri" data-act="all_off">All lights off</button></div><div class="qrooms big' + (V.rooms.length > 8 ? ' five' : '') + '">' + V.rooms.map(function (r) {
         return '<button class="qroom' + (r.any_on ? ' on' : '') + '" data-act="room" data-on="' + (r.any_on ? 0 : 1) + '" data-ents="' + esc(r.entities.join(',')) + '">' + ic('lights', 24) + '<span>' + esc(r.name) + '</span></button>';
       }).join('') + '</div></section>';
+  }
+  /* ---------------- shopping list ---------------- */
+  function shopRow(i) {
+    return '<button class="sh-i' + (i.done ? ' done' : '') + '" data-act="shop_tick" data-u="' + esc(i.uid) + '" role="checkbox" aria-checked="' + !!i.done + '"><span class="sh-t"></span><span class="sh-n">' + esc(i.name) + '</span></button>';
+  }
+  function shopCard() {
+    // Three items, so the page still fits the wall screen; the rest are one tap away.
+    var L = V.shopping.items;
+    return '<section class="card shop"><div class="sec-h"><h2 class="lbl">Shopping list</h2><button class="sh-add" data-act="shop_open">' + (L.length > 3 ? 'See all ' + L.length : 'Add') + '</button></div>' +
+      (L.length ? L.slice(0, 3).map(shopRow).join('') : '<div class="empty">Nothing on the list. Say \u201cAlexa, add milk to the shopping list\u201d.</div>') + '</section>';
+  }
+  function shopOpen() {
+    var o = $('ask'); if (o) o.remove();
+    var el = document.createElement('div'); el.className = 'ask-wrap'; el.id = 'ask';
+    el.innerHTML = '<div class="card ask" role="dialog" aria-label="Shopping list"><div class="ask-h"><b>Shopping list</b><button class="ib" data-x aria-label="Close">' + ic('close', 20) + '</button></div>' +
+      '<form class="ask-row"><input id="shopq" maxlength="80" autocomplete="off" placeholder="Add something" aria-label="Add something"><button class="btn pri">Add</button></form><div id="shoplist" class="sh-all"></div></div>';
+    el.querySelector('form').onsubmit = function (e) {
+      e.preventDefault(); var q = $('shopq'), v = q.value.trim(); if (!v) return;
+      q.value = ''; act({ action: 'shop_add', text: v }).then(function (ok) { if (ok) toast('Added ' + v); else if (!q.value) q.value = v; });
+    };
+    el.onclick = function (e) { if (e.target === el || e.target.closest('[data-x]')) el.remove(); };
+    document.body.appendChild(el); shopFill();
+  }
+  function shopFill() {
+    var box = $('shoplist'); if (!box || !V.shopping) return;
+    var tmp = document.createElement('div'), L = V.shopping.items;
+    tmp.innerHTML = L.length ? L.map(shopRow).join('') : '<div class="empty">Nothing on the list. You can also say \u201cAlexa, add milk to the shopping list\u201d.</div>';
+    morphKids(box, tmp);
   }
   function homeMedia(np) {
     var tv = V.media.find(function (x) { return x.cat === 'video' && x.remote; }) || V.media.find(function (x) { return x.cat === 'video'; });
@@ -417,7 +447,7 @@
   function evRow(e) {
     var when = e.allday ? 'All day' : hhmm(e.start);
     return '<div style="display:grid;grid-template-columns:4px 90px 1fr;gap:12px;align-items:center;padding:8px 0;border-top:1px solid var(--line)"><span style="width:4px;height:30px;border-radius:2px;background:' + e.colour + '"></span>' +
-      '<span class="small" style="color:var(--ink2)">' + dayName(e.start).replace('Tomorrow', 'Tmrw') + '<br>' + when + '</span><span>' + esc(e.summary) + '<br><span class="small">' + esc(e.cal) + '</span></span></div>';
+      '<span class="small" style="color:var(--ink2)">' + dayName(e.start).replace('Tomorrow', 'Tmrw') + '<br>' + when + '</span><span class="ev-t"><span class="ev-n">' + esc(e.summary) + '</span><br><span class="small">' + esc(e.cal) + '</span></span></div>';
   }
 
   function shortName(n, room) {
@@ -1044,20 +1074,26 @@
     if (on.length) out.push(on.length > 3 ? 'Lights on in ' + on.length + ' rooms' : 'Lights on: ' + on.join(', '));
     return out.join(' · ');
   }
+  /* What the house is using, next to its usual quiet night, so something left on stands out before bed. */
+  function nightPower() {
+    var P = V && V.ok && livePower(); if (!P || P.home == null) return ['', false];
+    var w = Math.round(P.home * 100) * 10, u = V.night_usual, high = !!u && w > u * 1.5 && w - u >= 100;
+    return ['Using ' + (w >= 1000 ? (w / 1000).toFixed(1) + ' kW' : w + ' W') + (high ? ' \u00b7 usually about ' + u + ' W at night' : ''), high];
+  }
   function nightTick() {
     var want = nightShow || NIGHT.on && WALL.matches && !live && Date.now() - touched > IDLE && nightHours(new Date());
     if (!want) { nightOff(); return; }
     if (!nightEl) {
       var el = nightEl = document.createElement('div'); el.id = 'night'; nightKey = '';
-      el.innerHTML = '<div><b></b><span></span><i></i></div>';
+      el.innerHTML = '<div><b></b><span></span><i></i><i></i></div>';
       // The touch that wakes the screen only wakes it: nothing underneath is pressed.
       el.addEventListener('click', function (ev) { ev.stopPropagation(); touched = Date.now(); nightShow = false; nightOff(); });
       document.body.appendChild(el); el.offsetWidth; el.classList.add('on');
       setTimeout(function () { if (nightEl === el) { var a = $('ask'); if (a) a.remove(); document.body.classList.add('asleep'); } }, 2100);
     }
-    var t = clockText(), l = nightLine(), k = t + l; if (k === nightKey) return; nightKey = k;
+    var t = clockText(), l = nightLine(), pw = nightPower(), k = t + l + pw[0]; if (k === nightKey) return; nightKey = k;
     var box = nightEl.firstChild, m = Math.floor(Date.now() / 60000);
-    box.children[0].textContent = t; box.children[1].textContent = dateText(true); box.children[2].textContent = l;
+    box.children[0].textContent = t; box.children[1].textContent = dateText(true); box.children[2].textContent = l; box.children[3].textContent = pw[0]; box.children[3].className = pw[1] ? 'hi' : '';
     // Moves a little each minute, so the screen never holds one picture all night.
     box.style.transform = 'translate(' + (Math.sin(m / 9) * 5).toFixed(2) + 'vw,' + (Math.cos(m / 13) * 9).toFixed(2) + 'vh)';
   }
@@ -1098,7 +1134,7 @@
     }
     var main = $('main');
     if (main.dataset.page !== page) { main.innerHTML = ''; main.dataset.page = page; }
-    morphKids(main, tmp);
+    morphKids(main, tmp); shopFill();
   }
   /* Update the page in place: unchanged pictures, sliders and animations are left alone. */
   function morphKids(a, b) {
@@ -1152,8 +1188,8 @@
   function act(body) {
     busyUntil = Date.now() + 900;
     return fetch('/api/do', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
-      .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || 'That did not work'); }); })
-      .catch(function (e) { toast(e.message); busyUntil = 0; draw(); });
+      .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || 'That did not work'); return true; }); })
+      .catch(function (e) { toast(e.message); busyUntil = 0; draw(); return false; });
   }
 
   document.addEventListener('click', function (ev) {
@@ -1168,6 +1204,8 @@
     else if (a === 'all_off') { act({ action: 'all_lights_off' }); toast('Turning every light off'); }
     else if (a === 'scene') { act({ entity: e, action: 'on' }); toast(b.textContent + ' on'); }
     else if (a === 'live') liveOpen(b.dataset.cam);
+    else if (a === 'shop_open') shopOpen();
+    else if (a === 'shop_tick') { var dn = b.classList.toggle('done'); b.setAttribute('aria-checked', dn); act({ action: 'shop_tick', uid: b.dataset.u, done: dn }); }
     else if (a === 'windows') winSetup();
     else if (a === 'night_on') nightSave({ on: !NIGHT.on });
     else if (a === 'night_show') { nightShow = true; nightTick(); }
