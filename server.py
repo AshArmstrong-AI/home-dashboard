@@ -833,12 +833,12 @@ def build():
                    'bearing': wa.get('wind_bearing'), 'humidity': wa.get('humidity'), 'pressure': wa.get('pressure'),
                    'uv': wa.get('uv_index'), 'dew': wa.get('dew_point'), 'cloud': wa.get('cloud_coverage'),
                    'wind_unit': wa.get('wind_speed_unit', 'km/h'), 'sunrise': sun.get('next_rising'), 'sunset': sun.get('next_setting'),
-                   'sun_up': S.get('sun.sun', {}).get('state') == 'above_horizon',
+                   'sun_up': S.get('sun.sun', {}).get('state') == 'above_horizon', 'sun_el': None if sun.get('elevation') is None else round(sun['elevation']),
                    'hourly': WX.get('hourly', []), 'daily': WX.get('daily', [])}
 
     return {'ok': ok, 'error': err, 'updated': upd, 'now': now().isoformat(timespec='seconds'), 'rooms': room_list, 'lights_on': lights_on,
             'media': media, 'bins': bins, 'calendars': cals, 'agenda': agenda, 'elec': elec, 'gas': gas, 'rates': rates, 'points': points,
-            'solar': solar, 'battery': battery, 'system': system, 'weather': weather, 'power': power, 'house': house, 'darts': darts, 'timetable': CFG.get('timetable_url') or '',
+            'solar': solar, 'battery': battery, 'system': system, 'weather': weather, 'power': power, 'house': house, 'windows': CFG.get('windows') or [], 'darts': darts, 'timetable': CFG.get('timetable_url') or '',
             'echo_recent': ECHO_RECENT,
             'cameras': cameras(S),
             'fryer': {'baskets': sorted(FRYER['baskets'].values(), key=lambda b: b['n']), 'sync': FRYER['sync']} if FRYER['seen'] else None,
@@ -1300,6 +1300,16 @@ class H(BaseHTTPRequestHandler):
             b = json.loads(raw or b'{}')
         except ValueError:
             return self.send(400, {'error': 'bad request'})
+        if p == '/api/windows':
+            # Which room is behind each window of the house picture. Kept with the settings, never in the code.
+            out = []
+            for w in (b.get('windows') or [])[:60]:
+                try:
+                    out.append({'x': round(float(w['x']), 1), 'y': round(float(w['y']), 1), 'room': str(w['room'])[:60]})
+                except (KeyError, TypeError, ValueError):
+                    return self.send(400, {'error': 'bad request'})
+            CFG['windows'] = out; save_conf(); changed()
+            return self.send(200, {'ok': True})
         if p == '/api/house':
             name = b.get('name')
             if name not in HOUSE_NAMES:

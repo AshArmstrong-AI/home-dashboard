@@ -53,9 +53,9 @@ header.pg .sub { font-size: 13px; color: var(--mute); }
 .chip { display: inline-flex; align-items: center; gap: 8px; background: rgba(10,12,16,.55); border: 1px solid rgba(255,255,255,.12); border-radius: 999px; padding: 8px 14px; font-size: 14px; cursor: pointer; }
 .chip i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
 .house-full { position: relative; padding: 16px 20px 14px; flex: none; display: flex; flex-direction: column; gap: 4px; }
-.sk-day { background: linear-gradient(180deg, #1B3A57 0%, #14283A 45%, #10161D 100%); }
-.sk-eve { background: linear-gradient(180deg, #2A2134 0%, #1C1822 50%, #12141A 100%); }
-.sk-night { background: linear-gradient(180deg, #0D1626 0%, #0D121B 50%, #0C0F14 100%); }
+.house-full { overflow: hidden; background: #15191D; }
+.house-full > * { position: relative; }
+.house-full > .hf-sky { position: absolute; inset: 0; } .hf-sky img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .hf-top { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 .hf-top h2 { margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 22px; font-weight: 600; }
 .hf-sub { font-size: 15px; color: var(--ink2); }
@@ -510,3 +510,13 @@ header.pg .btn { margin-left: 14px; min-height: 40px; }
 @keyframes ring { 0%, 100% { transform: rotate(0); } 20%, 60% { transform: rotate(16deg); } 40%, 80% { transform: rotate(-16deg); } }
 @media (max-width: 600px) { .cams.many { grid-template-columns: minmax(0, 1fr); } #bell { flex-wrap: wrap; } }
 @media (orientation: portrait) and (min-width: 900px) { .nav { min-width: 0; flex: 1; padding: 8px 2px; } #bell, .live-in { zoom: 1.4; } #bell { width: min(700px, 66vw); } .live-in { width: 67vw; } }
+
+/* House windows */
+.hf-win { position: absolute; display: block; pointer-events: none; transition: opacity .9s ease; }
+button.hf-tip { width: 100%; text-align: left; cursor: pointer; font: inherit; font-size: 14px; background: rgba(12,14,17,.72); }
+.hf-tip { background: rgba(28,24,14,.78); }
+.ws { position: relative; aspect-ratio: 1080 / 640; overflow: hidden; border-radius: 14px; background: linear-gradient(#0B1018, #161D28 60%, #0B0E13); }
+.ws-in { position: absolute; left: 0; right: 0; top: 0; aspect-ratio: 1080 / 542; transform-origin: 0 0; transition: transform .5s ease; }
+.ws-b { position: absolute; padding: 0; border: 0; background: none; cursor: pointer; border-radius: 3px; } .ws-b.on { outline: 1.2px solid #fff; box-shadow: 0 0 0 3px rgba(255,255,255,.18); }
+.ws-n { display: flex; align-items: center; justify-content: space-between; color: var(--ink2); }
+@media (orientation: portrait) and (min-width: 900px) { .ask { zoom: 1.35; width: min(600px, 66vw); } }

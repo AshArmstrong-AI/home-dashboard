@@ -26,4 +26,5 @@ Checks GitHub at about 3:20am and installs a new commit, with the same health ch
 - **Lights** are always the individual bulbs. Light groups, such as Hue rooms, are never used to decide what is on.
 - **Cameras** appear by themselves from `camera.*` entities. Live view is WebRTC, set up through this server, and stops after 3 minutes.
 - **House pictures** (`/house`) stay in the data folder. The browser cuts the house out of the midday picture, so all three need the same framing.
+- **Lit windows**: the browser finds the windows by comparing the night and peak pictures. Match each one to a room from the Energy or System page and it glows when that room's lights are on, softer when dimmed. The matches are saved in the data folder (never in this repo).
 - **Fonts:** Inter and Space Grotesk (SIL Open Font License), in `static/fonts`.

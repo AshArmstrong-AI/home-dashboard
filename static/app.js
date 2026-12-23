@@ -111,20 +111,190 @@
     for (i = 0; i < n; i++) f[i] = Math.max(0, Math.min(1, (f[i] - .35) / .6)) * Math.min(1, (H - 1 - Math.floor(i / W)) / 12);
     return { a: f, W: W, H: H };
   }
-  function houseArt(mode) {
-    if (ART[mode] || artBusy[mode]) return ART[mode] || '';
-    artBusy[mode] = true;
-    var plain = '/house/' + mode + '.jpg', done = function (u) { ART[mode] = u; draw(); };
-    if ((V.house || []).indexOf('midday') < 0) { done(plain); return plain; }
-    Promise.all([loadImg(plain), artMask ? null : loadImg('/house/midday.jpg')]).then(function (r) {
-      if (!artMask) artMask = cutMask(r[1]) || { none: true };
-      if (artMask.none || r[0].naturalWidth !== artMask.W || r[0].naturalHeight !== artMask.H) return done(plain);
-      var P = pixels(r[0]), d = P.d.data;
-      for (var i = 0; i < artMask.a.length; i++) d[i * 4 + 3] = Math.round(artMask.a[i] * 255);
-      P.x.putImageData(P.d, 0, 0);
-      P.c.toBlob(function (b) { done(b ? URL.createObjectURL(b) : plain); }, 'image/png');
-    }).catch(function () { done(plain); });
+  /* A natural sky for the house to stand in front of, painted once for the weather and the height of the sun. Colours are
+     muted, and dark at the top and bottom where the writing is; the light sits low on the horizon, behind the house. */
+  var SKYPAL = {
+    //        top           middle        horizon       ground
+    day:   [[24, 35, 47], [44, 58, 70], [92, 101, 104], [20, 25, 28]],
+    gold:  [[24, 30, 42], [54, 55, 66], [136, 98, 74], [21, 21, 24]],
+    dusk:  [[15, 19, 31], [38, 37, 54], [104, 70, 66], [16, 17, 22]],
+    night: [[6, 9, 15], [11, 15, 23], [22, 28, 37], [9, 11, 15]]
+  }, SKYGREY = {
+    //         grey sky (day)                                how grey, how much cloud
+    sun:    [[24, 35, 47], [44, 58, 70], [92, 101, 104], 0, .12], partly: [[26, 34, 43], [48, 58, 67], [88, 95, 98], .35, .62],
+    cloud:  [[31, 36, 41], [50, 56, 61], [78, 83, 86], .9, 1], fog: [[42, 46, 49], [62, 66, 68], [84, 87, 88], .95, .5],
+    rain:   [[25, 30, 35], [40, 46, 51], [60, 66, 70], .95, 1], storm: [[20, 22, 28], [34, 36, 44], [54, 56, 64], .95, 1],
+    snow:   [[39, 44, 50], [62, 68, 74], [94, 99, 104], .9, .9], wind: [[26, 34, 43], [48, 58, 67], [84, 92, 96], .3, .8]
+  };
+  function skyPhase(el) { return el > 7 ? 'day' : el > -1.5 ? 'gold' : el > -7 ? 'dusk' : 'night'; }
+  function paintSky(kind, phase) {
+    var W = 480, H = 300, c = document.createElement('canvas'); c.width = W; c.height = H;
+    var g = SKYGREY[{ pour: 'rain', sleet: 'snow', night: 'sun' }[kind] || kind] || SKYGREY.cloud, P = SKYPAL[phase], x = c.getContext('2d'), im = x.createImageData(W, H), d = im.data;
+    var dim = { day: 1, gold: .8, dusk: .5, night: .27 }[phase], grey = g[3];
+    var col = [0, 1, 2].map(function (i) { return P[i].map(function (v, ch) { return v * (1 - grey) + g[i][ch] * dim * grey; }); }).concat([P[3]]);
+    // Soft cloud: layered noise, stretched sideways and flattened towards the horizon.
+    var seed = 7, rnd = function () { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }, N = 64, grid = new Float32Array(N * N); for (var i = 0; i < N * N; i++) grid[i] = rnd();
+    var noise = function (u, v) {
+      var a = Math.floor(u), b = Math.floor(v), fu = u - a, fv = v - b; fu = fu * fu * (3 - 2 * fu); fv = fv * fv * (3 - 2 * fv);
+      var at = function (p, q) { return grid[((q % N + N) % N) * N + ((p % N + N) % N)]; };
+      return (at(a, b) * (1 - fu) + at(a + 1, b) * fu) * (1 - fv) + (at(a, b + 1) * (1 - fu) + at(a + 1, b + 1) * fu) * fv;
+    };
+    var smooth = function (a, b, v) { v = Math.max(0, Math.min(1, (v - a) / (b - a))); return v * v * (3 - 2 * v); }, HZ = .49;
+    for (var yy = 0; yy < H; yy++) {
+      var t = yy / H, lo, hi, f;
+      if (t < HZ * .55) { lo = 0; hi = 1; f = t / (HZ * .55); } else if (t < HZ) { lo = 1; hi = 2; f = smooth(HZ * .55, HZ, t); } else { lo = 2; hi = 3; f = smooth(HZ, .655, t); }
+      for (var xx = 0; xx < W; xx++) {
+        var s = xx / W, k = (yy * W + xx) * 4, depth = 1 / (1.12 - Math.min(t, .52) * 1.3), u = (s - .5) * 3 * depth + 9, v = depth * 3.6;
+        var n = noise(u, v) * .5 + noise(u * 2.1 + 5, v * 2.1) * .27 + noise(u * 4.3, v * 4.3 + 9) * .15 + noise(u * 8.7, v * 8.7) * .08;
+        var cl = smooth(.62 - g[4] * .24, .86 - g[4] * .16, n) * (1 - smooth(HZ * .62, HZ * 1.02, t)) * (.45 + .55 * smooth(0, .3, t));
+        // The sky is a little brighter on the sunny side.
+        var side = 1 + (phase === 'night' ? .04 : .16) * (1 - Math.abs(s - .72) * 1.7) * smooth(.1, HZ, t);
+        for (var ch = 0; ch < 3; ch++) {
+          var base = (col[lo][ch] * (1 - f) + col[hi][ch] * f) * side, lit = base * 1.2 + [7, 7, 7][ch] * dim;
+          if (phase === 'gold' || phase === 'dusk') lit += [16, 7, 4][ch] * (1 - grey) * smooth(.15, HZ, t);
+          d[k + ch] = base + (lit - base) * cl + (rnd() - .5) * 2.4;
+        }
+        d[k + 3] = 255;
+      }
+    }
+    x.putImageData(im, 0, 0);
+    if (phase === 'night' && grey < .5) for (i = 0; i < 70; i++) { x.fillStyle = 'rgba(226,232,245,' + (.12 + rnd() * .4).toFixed(2) + ')'; var r = .5 + rnd() * .5; x.fillRect(rnd() * W, Math.pow(rnd(), 1.3) * H * .5, r, r); }
+    return c;
+  }
+  function sunEl() { var w = V.weather; return w && w.sun_el != null ? w.sun_el : isNight() ? -20 : 20; }
+  /* The scene now: which picture to stand on which sky, and how the light falls on the house. */
+  function scene() {
+    var have = V.house || []; if (!have.length) return null;
+    var ph = skyPhase(sunEl()), kind = wxKind(V.weather && V.weather.state), want = ph === 'day' || ph === 'gold' ? 'midday' : 'night';
+    var dull = /cloud|fog|snow|wind/.test(kind) ? 1 : /rain|pour|storm|sleet/.test(kind) ? 2 : 0;
+    return { pic: have.indexOf(want) >= 0 ? want : have[0], sky: kind, phase: ph,
+      light: ph === 'day' ? [[.95, .94, .91], [.85, .86, .87], [.75, .77, .79]][dull] : ph === 'gold' ? [[.9, .79, .68], [.76, .72, .69], [.66, .65, .65]][dull] : ph === 'dusk' ? [1.25, 1.16, 1.16] : [1, 1, 1] };
+  }
+  function later(key, make) {
+    if (ART[key] || artBusy[key]) return ART[key] || '';
+    artBusy[key] = true;
+    Promise.resolve().then(make).then(function (u) { ART[key] = u; }, function (e) { if (window.console) console.error(e); ART[key] = null; }).then(function () { draw(); });
     return '';
+  }
+  function blobUrl(c, type) { return new Promise(function (ok) { c.toBlob(function (b) { ok(b ? URL.createObjectURL(b) : ''); }, type || 'image/png', .92); }); }
+  function skyArt(sc) { return later('sky:' + sc.sky + ':' + sc.phase, function () { return blobUrl(paintSky(sc.sky, sc.phase), 'image/jpeg'); }); }
+  function needMask() {
+    if (artMask) return Promise.resolve(artMask);
+    if ((V.house || []).indexOf('midday') < 0) return Promise.resolve(artMask = { none: true });
+    return loadImg('/house/midday.jpg').then(function (i) { return artMask = cutMask(i) || { none: true }; });
+  }
+  function houseArt(sc) {
+    var plain = '/house/' + sc.pic + '.jpg';
+    return later('house:' + sc.pic + ':' + sc.light, function () {
+      return Promise.all([loadImg(plain), needMask()]).then(function (r) {
+        if (artMask.none || r[0].naturalWidth !== artMask.W || r[0].naturalHeight !== artMask.H) return plain;
+        var P = pixels(r[0]), d = P.d.data, L = sc.light;
+        for (var i = 0, k = 0; i < artMask.a.length; i++, k += 4) { d[k] *= L[0]; d[k + 1] *= L[1]; d[k + 2] *= L[2]; d[k + 3] = Math.round(artMask.a[i] * 255); }
+        P.x.putImageData(P.d, 0, 0); return blobUrl(P.c);
+      });
+    });
+  }
+  /* The windows, found by comparing the picture with lights on to the one with lights off. Each becomes its own small
+     picture with a soft glow, so it can light up with its room. */
+  var WINS = [];
+  function findWindows() {
+    if ((V.house || []).indexOf('night') < 0 || (V.house || []).indexOf('peak') < 0) return WINS;
+    later('windows', function () {
+      return Promise.all([loadImg('/house/night.jpg'), loadImg('/house/peak.jpg')]).then(function (r) {
+        if (r[0].naturalWidth !== r[1].naturalWidth || r[0].naturalHeight !== r[1].naturalHeight) return 'none';
+        var N = pixels(r[0]).d.data, Q = pixels(r[1]), P = Q.d.data, W = Q.c.width, H = Q.c.height, n = W * H, warm = new Float32Array(n), near = new Uint8Array(n), own = new Int16Array(n), i, x, y, dx, dy;
+        for (i = 0; i < n; i++) warm[i] = P[i * 4] - N[i * 4] + .6 * (P[i * 4 + 1] - N[i * 4 + 1]);
+        for (y = 2; y < H - 2; y++) for (x = 2; x < W - 2; x++) if (warm[y * W + x] > 45) for (dy = -3; dy <= 3; dy++) for (dx = -3; dx <= 3; dx++) { i = (y + dy) * W + x + dx; if (i >= 0 && i < n) near[i] = 1; }
+        var found = [], jobs = [];
+        for (i = 0; i < n; i++) {
+          if (near[i] !== 1) continue;
+          var st = [i], b = { x0: W, y0: H, x1: 0, y1: 0, hits: 0, px: [] }; near[i] = 2;
+          while (st.length) {
+            var q = st.pop(); x = q % W; y = (q - x) / W; b.x0 = Math.min(b.x0, x); b.x1 = Math.max(b.x1, x); b.y0 = Math.min(b.y0, y); b.y1 = Math.max(b.y1, y); b.px.push(q); if (warm[q] > 45) b.hits++;
+            [q - 1, q + 1, q - W, q + W].forEach(function (z) { if (z >= 0 && z < n && near[z] === 1) { near[z] = 2; st.push(z); } });
+          }
+          if (b.hits > 60 && found.length < 40) found.push(b);
+        }
+        found.sort(function (p, q) { return p.x0 - q.x0; });
+        // Each window owns its own pixels, then takes in any fainter ones joined to it (the shaded side of a skylight).
+        found.forEach(function (b, id) { b.px.forEach(function (q) { own[q] = id + 1; }); });
+        found.forEach(function (b, id) {
+          var st = b.px.slice(), X0 = b.x0 - 45, X1 = b.x1 + 45, Y0 = b.y0 - 12, Y1 = b.y1 + 12;
+          while (st.length) {
+            var q = st.pop();
+            [q - 1, q + 1, q - W, q + W].forEach(function (z) {
+              var zx = z % W, zy = (z - zx) / W; if (z < 0 || z >= n || own[z] || warm[z] < 24 || zx < X0 || zx > X1 || zy < Y0 || zy > Y1) return;
+              own[z] = id + 1; st.push(z); b.x0 = Math.min(b.x0, zx); b.x1 = Math.max(b.x1, zx); b.y0 = Math.min(b.y0, zy); b.y1 = Math.max(b.y1, zy);
+            });
+          }
+        });
+        found.forEach(function (b, id) {
+          var G = 26, x0 = Math.max(0, b.x0 - G), y0 = Math.max(0, b.y0 - G), w = Math.min(W, b.x1 + G) - x0, h = Math.min(H, b.y1 + G) - y0, a = new Float32Array(w * h), g, k, t, u;
+          for (y = 0; y < h; y++) for (x = 0; x < w; x++) {
+            var X = x + x0, Y = y + y0; if (own[Y * W + X] !== id + 1) continue;
+            t = Math.max(0, Math.min(1, (warm[Y * W + X] - 16) / 22)); a[y * w + x] = t * t * (3 - 2 * t);
+          }
+          g = a; [1, w].forEach(function (step) { for (var rep = 0; rep < 2; rep++) { var o = new Float32Array(w * h); for (k = 0; k < w * h; k++) { t = 0; for (u = -8; u <= 8; u++) { var z = k + u * step; if (z >= 0 && z < w * h && (step > 1 || Math.floor(z / w) === Math.floor(k / w))) t += g[z]; } o[k] = t / 17; } g = o; } });
+          var c = document.createElement('canvas'); c.width = w; c.height = h; var cx = c.getContext('2d'), im = cx.createImageData(w, h), d = im.data;
+          for (k = 0; k < w * h; k++) {
+            var al = a[k], ha = Math.min(.5, g[k] * .75) * (1 - al), s = al + ha, src = ((Math.floor(k / w) + y0) * W + k % w + x0) * 4; if (!s) continue;
+            for (u = 0; u < 3; u++) d[k * 4 + u] = (P[src + u] * [1.06, 1.05, 1.02][u] * al + [255, 186, 104][u] * ha) / s;
+            d[k * 4 + 3] = Math.round(s * 255);
+          }
+          cx.putImageData(im, 0, 0);
+          var win = { x: (b.x0 + b.x1) / 2 / W * 100, y: (b.y0 + b.y1) / 2 / H * 100, l: x0 / W * 100, t: y0 / H * 100, w: w / W * 100, h: h / H * 100, bw: (b.x1 - b.x0) / W * 100, bh: (b.y1 - b.y0) / H * 100 };
+          jobs.push(blobUrl(c).then(function (url) { win.src = url; return win; }));
+        });
+        return Promise.all(jobs).then(function (all) { WINS = all; return 'done'; });
+      });
+    });
+    return WINS;
+  }
+  function winRoom(w) {
+    var best = null, bd = 9; (V.windows || []).forEach(function (m) { var q = Math.abs(m.x - w.x) + Math.abs(m.y - w.y); if (q < 2.5 && q < bd) { bd = q; best = m; } });
+    return best ? best.room : '';
+  }
+  /* How brightly a window is lit, 0 to 1: its own room's lights, dimmer when they are dimmed. */
+  function winLevel(w) {
+    var room = winRoom(w), any = V.lights_on ? .95 : 0;
+    if (!room) return (V.windows || []).length ? 0 : any;
+    if (room === '*') return any; if (room === '-') return 0;
+    var r = V.rooms.find(function (x) { return x.name === room; }); if (!r || !r.any_on) return 0;
+    var lit = r.lights.filter(function (l) { return l.on; }), b = lit.reduce(function (t, l) { return t + (l.dim && l.brightness ? l.brightness : 100); }, 0) / (lit.length || 1);
+    return .65 + .35 * Math.min(1, b / 100);
+  }
+  function winImgs(level) {
+    return WINS.map(function (w, i) { return '<img class="hf-win" alt="" src="' + w.src + '" style="left:' + w.l.toFixed(2) + '%;top:' + w.t.toFixed(2) + '%;width:' + w.w.toFixed(2) + '%;height:' + w.h.toFixed(2) + '%;opacity:' + level(w, i).toFixed(2) + '">'; }).join('');
+  }
+  /* Match windows to rooms: one window at a time, then pick the room. */
+  function winSetup() {
+    if (!WINS.length) return toast('The windows need the night and evening house pictures');
+    var el = document.createElement('div'); el.className = 'ask-wrap'; el.id = 'ask'; document.body.appendChild(el);
+    var at = Math.max(0, WINS.findIndex(function (w) { return !winRoom(w); })), map = {}, night = { pic: 'night', light: [1, 1, 1] };
+    WINS.forEach(function (w, i) { map[i] = winRoom(w); });
+    var names = V.rooms.map(function (r) { return r.name; }).filter(function (n) { return n !== 'Other'; });
+    var show = function () {
+      var w = WINS[at], art = houseArt(night), Z = 2.4, tx = Math.min(0, Math.max(100 - 100 * Z, 50 - w.x * Z)), ty = Math.min(0, Math.max(118 - 100 * Z, 59 - w.y * Z));
+      if (!art) setTimeout(function () { if (el.parentNode) show(); }, 300);
+      el.innerHTML = '<div class="ask card"><div class="ask-h"><b>Which room is behind this window?</b><button type="button" class="ib" data-x aria-label="Close">' + ic('close', 20) + '</button></div>' +
+        '<div class="ws"><div class="ws-in" style="transform:translate(' + tx.toFixed(1) + '%,' + ty.toFixed(1) + '%) scale(' + Z + ')">' + (art ? '<img class="hf-art" src="' + art + '" alt="">' : '') + winImgs(function (x, i) { return i === at ? 1 : map[i] && map[i] !== '-' ? .45 : 0; }) +
+        WINS.map(function (x, i) { return '<button type="button" class="ws-b' + (i === at ? ' on' : '') + '" data-w="' + i + '" aria-label="Window ' + (i + 1) + '" style="left:' + (x.x - x.bw / 2 - .7) + '%;top:' + (x.y - x.bh / 2 - 1.4) + '%;width:' + (x.bw + 1.4) + '%;height:' + (x.bh + 2.8) + '%"></button>'; }).join('') + '</div></div>' +
+        '<div class="ws-n"><button type="button" class="btn" data-go2="-1">Back</button><span>Window ' + (at + 1) + ' of ' + WINS.length + '</span><button type="button" class="btn" data-go2="1">' + (at === WINS.length - 1 ? 'Finish' : 'Skip') + '</button></div>' +
+        '<div class="ask-kinds">' + names.concat(['*', '-']).map(function (n) { return '<button type="button" class="chip' + (map[at] === n ? ' on' : '') + '" data-room="' + esc(n) + '">' + (n === '*' ? 'Any light on' : n === '-' ? 'Always dark' : esc(n)) + '</button>'; }).join('') + '</div></div>';
+    };
+    var close = function () { el.remove(); draw(); };
+    var step = function (n) { if (at + n >= WINS.length) { close(); toast('The windows now follow your rooms'); } else { at = Math.max(0, at + n); show(); } };
+    el.onclick = function (e) {
+      var t = e.target.closest('button'); if (e.target === el || t && t.hasAttribute('data-x')) return close(); if (!t) return;
+      if (t.dataset.w) { at = +t.dataset.w; return show(); }
+      if (t.dataset.go2) return step(+t.dataset.go2);
+      if (t.dataset.room) {
+        map[at] = t.dataset.room; V.windows = WINS.map(function (w, i) { return { x: +w.x.toFixed(1), y: +w.y.toFixed(1), room: map[i] }; }).filter(function (m) { return m.room; });
+        fetch('/api/windows', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ windows: V.windows }) }).then(function (r) { if (!r.ok) toast('That did not save'); }).catch(function () { toast('That did not save'); });
+        step(1);
+      }
+    };
+    show();
   }
   var FLOWS = {
     sh: ['M309.0 269.6 Q420.8 184.4 532.7 234.4', '#F5B841'], sb: ['M309.0 269.6 Q480.9 219.6 652.9 318.1', '#F5B841'],
@@ -132,19 +302,13 @@
     bg: ['M652.9 318.1 Q419.1 263.4 185.4 313.4', '#4FD18B'], gh: ['M185.4 313.4 Q359.1 184.4 532.7 234.4', '#5AA9FF'],
     gb: ['M185.4 313.4 Q419.1 263.4 652.9 318.1', '#5AA9FF']
   };
-  function sceneMode() {
-    var want = !isNight() ? 'midday' : (V.lights_on > 0 ? 'peak' : 'night');
-    var have = V.house || [];
-    if (have.indexOf(want) >= 0) return want;
-    return have.length ? have[0] : null;
-  }
   function livePower() {
     if (V.power) return V.power;
     var d = V.elec && V.elec.current_demand && V.elec.current_demand.value;
     if (d == null) return null;
     return { solar: null, battery: null, home: d / 1000, grid: d / 1000, meterOnly: true };
   }
-  function houseScene(mode) {
+  function houseScene(sc) {
     var P = livePower(), act = [];
     if (P) {
       var so = P.solar || 0, bt = P.battery || 0, gr = P.grid || 0, on = 0.05;
@@ -157,13 +321,13 @@
       if (gr > on && bt > on && so <= on) act.push('gb');
     }
     var k = function (v) { return v == null ? '–' : Math.abs(v).toFixed(1) + ' kW'; };
-    var art = houseArt(mode), full = P && !P.meterOnly;
+    var art = houseArt(sc) || '', full = P && !P.meterOnly; findWindows();
     var tag = function (x, y, end, col, name, big, sub) {
       var t = end ? ' text-anchor="end"' : '';
       return '<text x="' + x + '" y="' + y + '" class="' + (big ? 'v' : 'w') + '"' + t + '>' + (big || sub) + '</text><text x="' + x + '" y="' + (y + 27) + '" fill="' + col + '"' + t + '>' + name + '</text>';
     };
     var lead = function (pts, cx, cy, col) { return '<polyline points="' + pts + '" fill="none" stroke="rgba(230,234,240,.4)" stroke-width="1.5"/><circle cx="' + cx + '" cy="' + cy + '" r="9" fill="' + col + '"/>'; };
-    var html = '<div class="hf-scene">' + (art ? '<img class="hf-art" src="' + art + '" alt="The house">' : '') + '<svg viewBox="0 0 1080 542" aria-hidden="true">';
+    var html = '<div class="hf-scene">' + (art ? '<img class="hf-art" src="' + art + '" alt="The house">' + winImgs(winLevel) : '') + '<svg viewBox="0 0 1080 542" aria-hidden="true">';
     if (P) {
       var dir = function (v, up, down) { return (v || 0) > 0.05 ? up : (v || 0) < -0.05 ? down : 'Idle'; }, soc = V.battery && V.battery.soc.value;
       html += '<g transform="translate(0,-130) scale(1.2)">' + act.map(function (a) {
@@ -193,7 +357,7 @@
   }
 
   function pgHome() {
-    var h = new Date().getHours(), mode = sceneMode(h), greet = h < 5 ? 'Hello' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
+    var h = new Date().getHours(), greet = h < 5 ? 'Hello' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
     var b = V.bins[0], next = V.agenda.filter(function (e) { return e.cal !== 'Bins' && (e.end || e.start) >= localISO(); }).slice(0, 5);
     var P = livePower(), w = V.weather, np = nowPlaying(), wk = wxKind(w && w.state), nt = isNight();
     var d0 = w && w.daily && w.daily[0], hiLo = d0 && d0.temperature != null ? 'High ' + Math.round(d0.temperature) + '° · low ' + Math.round(d0.templow) + '°' : '';
@@ -204,7 +368,7 @@
     ].filter(Boolean);
     var onRooms = V.rooms.filter(function (r) { return r.any_on; });
     return header('Home', '') +
-      '<section class="hero wx-hero" style="background:' + skyCss(wk, nt) + '">' +
+      '<section class="hero wx-hero" style="background:' + skyCss(wk) + '">' +
       (w ? '<button class="hero-wx" data-go="weather">' + wxIcon(w.state, 84, nt) + '<span class="num">' + Math.round(w.temp) + '°</span><span class="small">' + esc(wxText(w.state)) + (hiLo ? '<br>' + hiLo : '') + '</span></button>' : '') +
       '<div><h2>' + greet + '</h2><div class="line">' + esc(summaryLine()) + '</div>' + fryerLine() + '</div></section>' +
       // Energy in one card: now, today, tomorrow's sun
@@ -582,7 +746,7 @@
   }
 
   function pgEnergy() {
-    var e = V.elec, g = V.gas, mode = sceneMode(), P = livePower(), so = V.solar;
+    var e = V.elec, g = V.gas, sc = scene(), P = livePower(), so = V.solar;
     var main = !P ? null : P.meterOnly ? 'the grid' : (P.solar || 0) > 0.05 ? 'solar' : (P.battery || 0) < -0.05 ? 'the battery' : 'the grid';
     var rate = e.current_rate, cheap = rate && rate.value != null && rate.value < 0.15;
     var spare = P && !P.meterOnly ? (P.solar || 0) - (P.home || 0) : 0, best = cheapestAhead();
@@ -592,8 +756,9 @@
     var sub = [P && P.home != null ? 'Using ' + k1(P.home) + ' kW' : '', rate && rate.value != null ? pence(rate) + '/kWh' : ''].filter(Boolean).join(' \u00b7 ');
     var vals = V.rates.map(function (r) { return r.value || 0; }), max = Math.max.apply(null, vals.concat(0)) || 1, min = Math.min.apply(null, vals.concat(max)), flat = V.rates.length && max - min < 0.005;
     var html = header('Energy', 'Now, prices, solar and costs') +
-      (mode ? '<section class="card house-full ' + { night: 'sk-night', midday: 'sk-day', peak: 'sk-eve' }[mode] + '">' +
-        '<div class="hf-top"><h2>' + (main ? 'Running on ' + main : 'Home') + '</h2><span class="hf-sub">' + sub + '</span></div>' + houseScene(mode) +
+      (sc ? '<section class="card house-full">' + (function () { var k = skyArt(sc); return '<div class="hf-sky">' + (k ? '<img src="' + k + '" alt="">' : '') + '</div>'; })() +
+        '<div class="hf-top"><h2>' + (main ? 'Running on ' + main : 'Home') + '</h2><span class="hf-sub">' + sub + '</span></div>' + houseScene(sc) +
+        (WINS.length && !(V.windows || []).length ? '<button class="hf-tip" data-act="windows">' + ic('lights', 18) + '<b>Match the windows to your rooms</b><span>So each one lights up with its room.</span></button>' : '') +
         (tip ? '<div class="hf-tip">' + ic('energy', 18) + '<b>' + tip[0] + '</b><span>' + tip[1] + '</span></div>' : '') + '</section>' : '') +
       '<div class="grid gx">' +
       (V.battery ? stat('Battery', V.battery.soc.value != null ? Math.round(V.battery.soc.value) + '%' : '–', 'var(--batt)', P && P.battery ? k1(P.battery) + ' kW ' + (P.battery > 0 ? 'going in' : 'coming out') : '') : '') +
@@ -686,7 +851,7 @@
   function pgWeather() {
     var w = V.weather, k = wxKind(w.state), nt = isNight(), d = w.daily || [], d0 = d[0] || {};
     var html = header('Weather', 'Forecast from Met.no') + '<div class="wx-page">';
-    html += '<section class="card wx-big" style="background:' + skyCss(k, nt) + '">' + '<div class="wx-in">' +
+    html += '<section class="card wx-big" style="background:' + skyCss(k) + '">' + '<div class="wx-in">' +
       wxIcon(w.state, 128, nt) + '<div class="wx-t"><div class="wx-now"><span class="num t">' + Math.round(w.temp) + '°</span><div><div class="c">' + esc(wxText(w.state)) + '</div>' +
       '<div class="small">' + (w.feels != null ? 'Feels like ' + Math.round(w.feels) + '° · ' : '') + (d0.temperature != null ? 'High ' + Math.round(d0.temperature) + '° · low ' + Math.round(d0.templow) + '°' : '') + '</div></div></div>' +
       '<div class="wx-story">' + esc(wxStory(w)) + '</div></div></div></section>';
@@ -714,7 +879,7 @@
 
   function pgSystem() {
     var html = header('System', '') + '<section class="card"><div class="room-h"><span class="dot' + (V.ok ? '' : ' bad') + '"></span><h2>' + (V.ok ? 'Connected to Home Assistant' : 'Not connected') + '</h2></div><div class="small" style="margin-top:6px">' + esc(V.error || 'Updated ' + new Date(V.updated * 1000).toLocaleTimeString('en-GB')) + '</div>' +
-      '<div style="display:flex;gap:10px;margin-top:12px;flex-wrap:wrap"><a class="btn" href="/setup" style="display:inline-flex;align-items:center;text-decoration:none;color:var(--ink)">Change token</a><button class="btn" data-act="update">Check for app update</button></div></section>';
+      '<div style="display:flex;gap:10px;margin-top:12px;flex-wrap:wrap"><a class="btn" href="/setup" style="display:inline-flex;align-items:center;text-decoration:none;color:var(--ink)">Change token</a><button class="btn" data-act="update">Check for app update</button>' + (findWindows().length ? '<button class="btn" data-act="windows">House windows and rooms</button>' : '') + '</div></section>';
     if (V.system.length) html += '<section class="card"><h2 class="lbl">Ad blocking (AdGuard)</h2>' + V.system.map(function (s) {
       return '<div class="light" style="grid-template-columns:1fr auto"><span class="nm">' + esc(s.name) + '</span><button class="sw blue' + (s.on ? ' on' : '') + '" data-act="toggle" data-e="' + s.entity + '" aria-label="' + esc(s.name) + '" aria-pressed="' + s.on + '"></button></div>'; }).join('') + '</section>';
     return html;
@@ -739,12 +904,15 @@
   function isNight() { var w = V && V.weather; if (w && typeof w.sun_up === 'boolean') return !w.sun_up; var h = new Date().getHours(); return h < 7 || h >= 17; }
   // Every sky is dark enough for white text to read easily (checked at 4.5:1 or better), sun and snow included.
   var SKY = {
-    sun: ['#1C4A7C', '#2B659C'], partly: ['#284763', '#3E5F7C'], cloud: ['#2E3945', '#495866'], fog: ['#39424B', '#545F69'],
-    rain: ['#25313F', '#435467'], pour: ['#1C2531', '#36434F'], storm: ['#191B27', '#3A3550'], snow: ['#3A4857', '#526374'],
-    sleet: ['#323F4C', '#4F5E6C'], wind: ['#294560', '#406283'], night: ['#0A1020', '#1B2744']
+    sun: ['#1F3242', '#3F5666'], partly: ['#26343F', '#475763'], cloud: ['#2A3036', '#464D54'], fog: ['#33383C', '#50565A'],
+    rain: ['#20272D', '#3B444B'], pour: ['#1B2126', '#333B41'], storm: ['#191B22', '#34343F'], snow: ['#353C44', '#535B64'],
+    sleet: ['#2C343B', '#4A525A'], wind: ['#263540', '#465865'], night: ['#080C14', '#182130']
   };
-  function skyCss(kind, night) {
-    var c = night ? (kind === 'sun' || kind === 'night' || kind === 'partly' ? SKY.night : [shade(SKY[kind][0], -.45), shade(SKY[kind][1], -.5)]) : SKY[kind];
+  function skyCss(kind) {
+    var ph = skyPhase(sunEl()), c = SKY[kind] || SKY.cloud, clear = /^(sun|night|partly|wind)$/.test(kind);
+    if (ph === 'gold' && clear) c = ['#20283A', '#6B5349'];
+    else if (ph === 'dusk') c = clear ? ['#141A2A', '#4A3A47'] : [shade(c[0], -.35), shade(c[1], -.4)];
+    else if (ph === 'night') c = clear ? SKY.night : [shade(c[0], -.5), shade(c[1], -.55)];
     return 'linear-gradient(170deg,' + c[0] + ' 0%,' + c[1] + ' 100%)';
   }
   function shade(hex, f) {
@@ -943,6 +1111,7 @@
     else if (a === 'all_off') { act({ action: 'all_lights_off' }); toast('Turning every light off'); }
     else if (a === 'scene') { act({ entity: e, action: 'on' }); toast(b.textContent + ' on'); }
     else if (a === 'live') liveOpen(b.dataset.cam);
+    else if (a === 'windows') winSetup();
     else if (a === 'echo_ask') echoAsk();
     else if (a === 'echo_sel') { echoSel = b.dataset.dev; draw(); }
     else if (a === 'alexa') { act({ action: 'alexa', device: b.dataset.dev, command: b.dataset.cmd }); toast(b.classList.contains('appt') ? 'Asking Alexa: ' + b.textContent : 'Sent'); }
