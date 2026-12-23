@@ -65,7 +65,7 @@
   function drawNav() {
     var four = firstFour(), rest = four.indexOf(page) < 0;
     $('nav').innerHTML = pages().map(function (p) {
-      return '<button class="nav' + (four.indexOf(p[0]) < 0 ? ' rest' : '') + (p[0] === 'weather' || p[0] === 'system' ? ' sec' : '') + '" data-go="' + p[0] + '"' + (page === p[0] ? ' aria-current="page"' : '') + '>' + ic(p[0]) + '<span class="lab">' + p[1] + '</span><span class="val">' + esc(p[2]) + '</span></button>';
+      return '<button class="nav' + (four.indexOf(p[0]) < 0 ? ' rest' : '') + (p[0] === 'weather' ? ' sec' : '') + '" data-go="' + p[0] + '"' + (page === p[0] ? ' aria-current="page"' : '') + '>' + ic(p[0]) + '<span class="lab">' + p[1] + '</span><span class="val">' + esc(p[2]) + '</span></button>';
     }).join('') + '<button class="nav nav-more" data-act="more" aria-haspopup="dialog"' + (rest ? ' aria-current="page"' : '') + '>' + ic('more') + '<span class="lab">More</span></button>';
     moreFill();
     $('conn').innerHTML = '<span class="dot' + (V.ok ? '' : ' bad') + '"></span>' + (V.ok ? 'Live from Home Assistant' : 'Not connected');
@@ -98,7 +98,7 @@
   SMALL.addEventListener('change', function () { if ($('more')) history.back(); if (V) draw(); });
 
   /* ---------------- pages ---------------- */
-  function header(t, sub) { return '<div class="ptop"><span class="num">' + clockText() + '</span><span class="small"><b>' + esc(dateText(true)) + '</b><i>' + esc(dateText()) + '</i></span>' + (V.weather && V.weather.temp != null ? '<button class="pt-b" data-go="weather">' + ic('weather', 22) + Math.round(V.weather.temp) + '\u00b0</button>' : '') + '<button class="pt-b" data-go="system" aria-label="System">' + ic('system', 22) + (V.ok ? '' : '<span class="dot bad"></span>') + '</button></div><header class="pg"><h1 class="num">' + t + '</h1><span class="sub">' + (sub || '') + '</span></header>' + notConnected(); }
+  function header(t, sub) { return '<div class="ptop"><span class="num">' + clockText() + '</span><span class="small"><b>' + esc(dateText(true)) + '</b><i>' + esc(dateText()) + '</i></span>' + (V.weather && V.weather.temp != null ? '<button class="pt-b" data-go="weather">' + ic('weather', 22) + Math.round(V.weather.temp) + '\u00b0</button>' : '') + '</div><header class="pg"><h1 class="num">' + t + '</h1><span class="sub">' + (sub || '') + '</span></header>' + notConnected(); }
   function notConnected() { return V.ok ? '' : '<div class="note" style="border-color:var(--bad);color:var(--ink)">' + esc(V.error) + (/token/.test(V.error || '') ? ' <a href="/setup" style="color:var(--solar)">Set up</a>' : '') + '</div>'; }
 
   /* The house: cut out of its own midday picture once, in the browser, so it can stand on any sky without a box
