@@ -667,7 +667,7 @@ button.hf-tip { width: 100%; text-align: left; cursor: pointer; font: inherit; f
   #main[data-page="home"] { margin: 0 -12px; padding: 0 12px 6px; }
 }
 @media (max-width: 600px) {
-  .hh { height: 318px; } .hh.bare { height: 190px; } .hh-wx br, .hh-wx br + * { display: none; } .hh-wx span { max-width: 96px; margin-left: auto; height: 1.4em; overflow: hidden; } .hh-house { width: 470px; top: 30px; }
+  .hh { height: 318px; } .hh.bare { height: 190px; } .hh-wx span { height: 1.4em; overflow: hidden; } .hh-house { width: 470px; top: 30px; }
   #app:has(#main[data-page="home"]) { padding-top: 0; }
   .hs, .hs.three { grid-template-columns: repeat(2, minmax(0, 1fr)); } .hs b { font-size: 22px; } .hs button { padding: 9px 4px; } .hs-b b { font-size: 16px; }
   .hr-g { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; } .rt { height: 62px; padding: 0 11px; } .rt b { font-size: 14.5px; }
