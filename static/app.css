@@ -233,7 +233,7 @@ select { background: var(--card2); color: var(--ink); border: 1px solid var(--li
 .ptop { display: none; justify-content: space-between; align-items: baseline; padding: 0 4px; }
 .ptop .num { font-size: 56px; line-height: 1; }
 /* The 32-inch portrait wall screen: same layout, everything 1.5x bigger. */
-@media (orientation: portrait) and (min-width: 900px) {
+@media (orientation: portrait) and (min-width: 900px) and (max-aspect-ratio: 7/10) {
   #app { zoom: 1.5; height: calc(100vh / 1.5); }
   .ptop .num { font-size: 72px; }
 }
@@ -509,7 +509,7 @@ header.pg .btn { margin-left: 14px; min-height: 40px; }
 @keyframes bell-in { from { transform: translate(-50%, -140%); } }
 @keyframes ring { 0%, 100% { transform: rotate(0); } 20%, 60% { transform: rotate(16deg); } 40%, 80% { transform: rotate(-16deg); } }
 @media (max-width: 600px) { .cams.many { grid-template-columns: minmax(0, 1fr); } #bell { flex-wrap: wrap; } }
-@media (orientation: portrait) and (min-width: 900px) { .nav { min-width: 0; flex: 1; padding: 8px 2px; } #bell, .live-in { zoom: 1.4; } #bell { width: min(700px, 66vw); } .live-in { width: 67vw; } }
+@media (orientation: portrait) and (min-width: 900px) and (max-aspect-ratio: 7/10) { .nav { min-width: 0; flex: 1; padding: 8px 2px; } #bell, .live-in { zoom: 1.4; } #bell { width: min(700px, 66vw); } .live-in { width: 67vw; } }
 
 /* House windows */
 .hf-win { position: absolute; display: block; pointer-events: none; transition: opacity .9s ease; }
@@ -519,7 +519,7 @@ button.hf-tip { width: 100%; text-align: left; cursor: pointer; font: inherit; f
 .ws-in { position: absolute; left: 0; right: 0; top: 0; aspect-ratio: 1080 / 542; transform-origin: 0 0; transition: transform .5s ease; }
 .ws-b { position: absolute; padding: 0; border: 0; background: none; cursor: pointer; border-radius: 3px; } .ws-b.on { outline: 1.2px solid #fff; box-shadow: 0 0 0 3px rgba(255,255,255,.18); }
 .ws-n { display: flex; align-items: center; justify-content: space-between; color: var(--ink2); }
-@media (orientation: portrait) and (min-width: 900px) { .ask { zoom: 1.35; width: min(600px, 66vw); } }
+@media (orientation: portrait) and (min-width: 900px) and (max-aspect-ratio: 7/10) { .ask { zoom: 1.35; width: min(600px, 66vw); } }
 
 /* Overnight clock */
 #night { position: fixed; inset: 0; z-index: 64; background: #000; display: grid; place-items: center; opacity: 0; transition: opacity 2s ease; cursor: pointer; }
@@ -551,3 +551,75 @@ button.hf-tip { width: 100%; text-align: left; cursor: pointer; font: inherit; f
 .ws-d button { height: 40px; padding: 0; border-radius: 10px; border: 1px solid var(--line2); background: none; color: var(--mute); font: inherit; font-size: 14px; cursor: pointer; }
 .ws-d .set { background: rgba(245,184,65,.14); color: var(--solar); border-color: rgba(245,184,65,.35); } .ws-d .on { outline: 2px solid #fff; outline-offset: 1px; }
 #toast { z-index: 80; }
+
+/* ---------------- phones ----------------
+   Two shapes: a tall narrow phone (or a folding phone closed), and a folding phone open, which is nearly square.
+   The phone shows its own clock, so the big one makes way for the page. dvh keeps the buttons above the browser's own bar. */
+.rn, .hero-d, .nav-more { display: none; }
+#more { position: fixed; inset: 0; z-index: 50; background: rgba(5,7,10,.6); display: flex; align-items: flex-end; animation: more-bg .18s ease-out; }
+.more-in { width: 100%; background: var(--card); border: 1px solid var(--line2); border-width: 1px 0 0; border-radius: 22px 22px 0 0; padding: 10px 14px max(16px, env(safe-area-inset-bottom)); animation: more-up .22s ease-out; }
+.more-in::before { content: ''; display: block; width: 38px; height: 4px; border-radius: 2px; background: var(--line2); margin: 0 auto 14px; }
+.more-g { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.more-g button { display: grid; grid-template-columns: 24px 1fr; column-gap: 12px; align-items: center; min-height: 64px; padding: 8px 14px; text-align: left; border-radius: 14px; border: 1px solid var(--line); background: var(--card2); color: var(--ink); cursor: pointer; }
+.more-g button[aria-current] { background: var(--sel); border-color: var(--line2); }
+.more-g svg { grid-row: 1 / 3; color: var(--ink2); } .more-g b { font-size: 15px; font-weight: 600; } .more-g span { font-size: 12px; color: var(--mute); } .more-g b:last-child { grid-row: 1 / 3; }
+@keyframes more-bg { from { background: transparent; } } @keyframes more-up { from { transform: translateY(100%); } }
+
+@media (max-width: 600px), (max-width: 1100px) and (min-aspect-ratio: 4/5) and (max-aspect-ratio: 3/2) {
+  #app { height: 100dvh; }
+  .ptop { display: none !important; }
+  #main { gap: 12px; scrollbar-width: none; overscroll-behavior: contain; } #main::-webkit-scrollbar { display: none; }
+  #main[data-page="home"] > header.pg { display: none; }
+  .hero-d { display: block; font-size: 13px; color: #E6EAF0; margin-bottom: 2px; text-shadow: 0 1px 8px rgba(0,0,0,.35); }
+  header.pg { align-items: center; min-height: 40px; }
+  /* A room with one light is one button: tap to switch, slide to dim. */
+  .room.one { padding: 0; border: 0; background: none; } .room.one .room-h { display: none; }
+  .room.one .lts { height: 100%; } .room.one .lt { height: 62px; background: var(--card); } .room.one .lt.on { background: rgba(245,184,65,.14); }
+  .room.one .ln { display: none; } .room.one .rn { display: block; font-size: 15px; font-weight: 600; color: var(--ink); align-self: end; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .room:not(.one) { grid-column: 1 / -1; } .room.two .rdim { display: none; }
+  .room.wide .lts { grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); }
+  .sw.big, .chip { min-height: 36px; } .sw.big { height: 36px; } .sw.big::after { top: 4px; }
+  .hchart { overflow: visible; } .nav-more path { stroke-width: 3.2; }
+  /* Volume gets the full width under the buttons, so it can be set with a thumb. */
+  .mc-ctrls { display: flex; flex-wrap: wrap; gap: 8px; } .mc-ctrls input[type=range] { flex: 1 1 60%; } .mc-ctrls .vol { display: block !important; flex: 0 0 44px; }
+  .mc-ctrls .ib:not(.xl):nth-child(4) { display: grid !important; }
+  .cam-f div { grid-template-columns: minmax(0, 1fr); padding: 9px 12px; } .cam-f svg { display: none; } .cam-f b { font-size: 15px; white-space: nowrap; }
+}
+
+/* Closed: pages along the bottom, with the less used ones behind More. */
+@media (max-width: 600px) {
+  #app { flex-direction: column; padding: 10px 12px max(8px, env(safe-area-inset-bottom)); gap: 8px; }
+  #side { width: auto; order: 2; flex-direction: row; } .clock, #conn { display: none; } #main { order: 1; }
+  #nav { flex: 1; flex-direction: row; overflow: visible; gap: 2px; }
+  .nav { flex: 1 1 0; min-width: 0; min-height: 56px; flex-direction: column; justify-content: center; gap: 3px; padding: 6px 2px; text-align: center; } .nav .lab { flex: none; font-size: 12px; } .nav .val { display: none; }
+  .nav.rest { display: none; } .nav-more { display: flex; }
+  header.pg { flex-wrap: nowrap; } header.pg .sub { font-size: 13px; text-align: right; } header.pg .btn { margin-left: 10px; } .hint { display: none; }
+  .rooms { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .room:not(.one) { padding: 12px 14px; gap: 10px; }
+  .hgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } .hgrid .hmedia { grid-column: 1 / -1; } .hgrid .tile .big { font-size: 24px; }
+  .hbins { position: relative; } .hbins .hb-pics { position: absolute; right: 10px; top: 10px; } .hbins .can { width: 30px; height: 36px; }
+  .qrooms.big { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; } .qrooms.big .qroom { min-height: 60px; font-size: 13px; line-height: 1.2; padding: 8px 10px; }
+  .mcard, .mcard.echo, .mcard.game { grid-template-columns: 84px minmax(0, 1fr); gap: 12px; } .mc-art, .mcard.echo .mc-art, .mcard.game .mc-art { width: 84px; height: 84px; } .mc-art .app-name { font-size: 15px; padding: 0 6px; }
+  .mcard { align-items: start; }
+  .mc-ctrls .ib { width: 44px; height: 44px; } .mc-ctrls .ib.xl { width: 50px; height: 50px; }
+  .apps.four, .apps.five { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dgrid { grid-template-columns: minmax(0, 1fr); justify-items: center; } .dright { width: 100%; }
+  #toast { bottom: calc(84px + env(safe-area-inset-bottom)); transform: translateX(-50%) translateY(200px); } #toast.show { transform: translateX(-50%) translateY(0); }
+}
+
+/* Open: a slim rail down the side, and pages in two columns. */
+@media (min-width: 601px) and (max-width: 1100px) and (min-aspect-ratio: 4/5) and (max-aspect-ratio: 3/2) {
+  #app { flex-direction: row; padding: 12px 14px 10px 8px; gap: 10px; }
+  #side { width: 76px; order: 0; flex-direction: column; align-items: stretch; } .clock, #conn { display: none; } #main { order: 1; }
+  #nav { flex: 1; flex-direction: column; overflow-y: auto; gap: 2px; scrollbar-width: none; }
+  .nav { flex: 1 1 0; min-width: 0; min-height: 50px; max-height: 76px; flex-direction: column; justify-content: center; gap: 3px; padding: 4px 2px; text-align: center; } .nav .lab { flex: none; font-size: 11.5px; } .nav .val { display: none; }
+  .rooms { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; }
+  .floor-h { margin-top: 2px; } .room .rbulb { display: none; } .room-h h2 { white-space: nowrap; }
+  /* Rooms with a few lights: name and switch on the left, lights on the right. */
+  .room:not(.one) { display: grid; grid-template-columns: 200px minmax(0, 1fr); align-items: center; gap: 8px 14px; padding: 9px 12px; } .room .lts { grid-column: 2; grid-row: 1; } .room .rdim, .room .scenes { grid-column: 1 / -1; margin-top: 0; }
+  .wx-hero { min-height: 0; padding: 14px 20px; } .wx-hero h2 { font-size: 28px; } .wx-hero .line { font-size: 15px; } .hero-wx { top: 8px; right: 18px; } .hero-wx .num { font-size: 40px; } .hero-wx .wxi { width: 58px; height: 58px; }
+  .hen { padding: 12px 16px; } .hen .num { font-size: 26px; }
+  .hgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .hgrid .hmedia { grid-column: 2; grid-row: 1 / 3; } .hgrid .tile { padding: 11px 14px; gap: 2px; } .hgrid .tile .big { font-size: 26px; } .hbins .can { width: 46px; height: 54px; }
+  .qrooms.big, .qrooms.big.five { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; } .qrooms.big .qroom { min-height: 54px; font-size: 13px; line-height: 1.2; gap: 4px; padding: 7px 10px; }
+  .hf-scene { max-width: calc(46vh * 1.99); }
+}

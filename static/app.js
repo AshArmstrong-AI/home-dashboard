@@ -24,7 +24,7 @@
     power: 'M12 3v9M6.3 6.3a8 8 0 1 0 11.4 0',
     cameras: 'M4 8h11a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1zM16 11.5l5-2.5v7l-5-2.5', bell: 'M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5h4', search: 'M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5 20 20', close: 'M6 6l12 12M18 6 6 18', flame: 'M12 3c1 3 5 5 5 10a5 5 0 0 1-10 0c0-2 1-3.5 2-4.5 0 2 1 3 2 3 0-3-1-5 1-8.5z', check: 'M5 12.5l4.5 4.5L19 7.5', play: 'M7 5l12 7-12 7z', prev: 'M6 5v14M18 5L8 12l10 7z', next: 'M18 5v14M6 5l10 7-10 7z',
     volup: 'M4 9h4l5-4v14l-5-4H4zM17 9v6M14 12h6', voldn: 'M4 9h4l5-4v14l-5-4H4zM15 12h5', mute: 'M4 9h4l5-4v14l-5-4H4zM16 9l5 6M21 9l-5 6',
-    pause: 'M8 5v14M16 5v14', timetable: 'M4 5h16v15H4zM4 9h16M9 13h2M9 16h2M13 13h4M13 16h4M8 3v4M16 3v4', darts: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10zM12 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2zM14 10l7-7M18 3h3v3', game: 'M6 9h12a4 4 0 0 1 3.9 4.9l-.8 3.4a2.3 2.3 0 0 1-4 1L15 16H9l-2.1 2.3a2.3 2.3 0 0 1-4-1l-.8-3.4A4 4 0 0 1 6 9zM8 11v4M6 13h4M15.5 12.5h.01M17.5 14.5h.01', music: 'M9 18V5l12-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM21 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z',
+    more: 'M5 12h.01M12 12h.01M19 12h.01', pause: 'M8 5v14M16 5v14', timetable: 'M4 5h16v15H4zM4 9h16M9 13h2M9 16h2M13 13h4M13 16h4M8 3v4M16 3v4', darts: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10zM12 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2zM14 10l7-7M18 3h3v3', game: 'M6 9h12a4 4 0 0 1 3.9 4.9l-.8 3.4a2.3 2.3 0 0 1-4 1L15 16H9l-2.1 2.3a2.3 2.3 0 0 1-4-1l-.8-3.4A4 4 0 0 1 6 9zM8 11v4M6 13h4M15.5 12.5h.01M17.5 14.5h.01', music: 'M9 18V5l12-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM21 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z',
     off: 'M3 3l18 18M9 18h6M10 21h4M8.2 8.2A6 6 0 0 0 8.5 13.9c.6.5 1 1.2 1 2.1h5c0-.4.1-.8.2-1.1M17.6 13.5A6 6 0 0 0 9.4 3.6'
   };
   // Artwork is either a Home Assistant link (fetched through this server) or a full web address.
@@ -57,12 +57,45 @@
   function mediaVal() { var n = V.media.filter(active).length; return n ? n + ' on now' : ''; }
   function todayCount() { var t = new Date().toISOString().slice(0, 10); return V.agenda.filter(function (e) { return e.start.slice(0, 10) === localISO() && e.cal !== 'Bins'; }).length; }
   function localISO() { var d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+  /* On a narrow phone four pages sit along the bottom and the rest open from More. */
+  function firstFour() {
+    var has = pages().map(function (p) { return p[0]; });
+    return ['home', 'lights', 'media', 'cameras', 'energy'].filter(function (p) { return has.indexOf(p) >= 0; }).slice(0, 4);
+  }
   function drawNav() {
+    var four = firstFour(), rest = four.indexOf(page) < 0;
     $('nav').innerHTML = pages().map(function (p) {
-      return '<button class="nav" data-go="' + p[0] + '"' + (page === p[0] ? ' aria-current="page"' : '') + '>' + ic(p[0]) + '<span class="lab">' + p[1] + '</span><span class="val">' + esc(p[2]) + '</span></button>';
-    }).join('');
+      return '<button class="nav' + (four.indexOf(p[0]) < 0 ? ' rest' : '') + '" data-go="' + p[0] + '"' + (page === p[0] ? ' aria-current="page"' : '') + '>' + ic(p[0]) + '<span class="lab">' + p[1] + '</span><span class="val">' + esc(p[2]) + '</span></button>';
+    }).join('') + '<button class="nav nav-more" data-act="more" aria-haspopup="dialog"' + (rest ? ' aria-current="page"' : '') + '>' + ic('more') + '<span class="lab">More</span></button>';
+    moreFill();
     $('conn').innerHTML = '<span class="dot' + (V.ok ? '' : ' bad') + '"></span>' + (V.ok ? 'Live from Home Assistant' : 'Not connected');
   }
+
+  function moreFill() {
+    var m = $('more'); if (!m) return; var four = firstFour();
+    m.firstChild.lastChild.innerHTML = pages().filter(function (p) { return four.indexOf(p[0]) < 0; }).map(function (p) {
+      return '<button data-go="' + p[0] + '"' + (page === p[0] ? ' aria-current="page"' : '') + '>' + ic(p[0], 24) + '<b>' + p[1] + '</b>' + (p[2] && p[0] !== 'system' ? '<span>' + esc(p[2]) + '</span>' : '') + '</button>';
+    }).join('');
+  }
+  /* The phone's back gesture closes this, and from any page it goes back Home before it leaves the dashboard. */
+  function moreOpen() {
+    if ($('more')) return;
+    var el = document.createElement('div'); el.id = 'more'; el.innerHTML = '<div class="more-in" role="dialog" aria-label="More pages"><div class="more-g"></div></div>';
+    el.addEventListener('click', function (ev) { if (!ev.target.closest('[data-go]')) history.back(); });
+    document.body.appendChild(el); history.pushState({ more: 1 }, '', '#' + page); moreFill();
+  }
+  function moreClose() { var m = $('more'); if (m) m.remove(); }
+  function goPage(to) {
+    var sheet = !!$('more'), st = history.state || {}; moreClose();
+    if (to === page && !sheet) return;
+    page = to;
+    if (SMALL.matches && !sheet && to !== 'home' && !st.sub) history.pushState({ sub: 1 }, '', '#' + to);
+    else if (SMALL.matches && !sheet && to === 'home' && st.sub) history.back();
+    else history.replaceState(SMALL.matches && to !== 'home' ? { sub: 1 } : null, '', '#' + to);
+  }
+  var SMALL = window.matchMedia('(max-width: 600px), (max-width: 1100px) and (min-aspect-ratio: 4/5) and (max-aspect-ratio: 3/2)');
+  window.addEventListener('popstate', moreClose);
+  SMALL.addEventListener('change', function () { if ($('more')) history.back(); if (V) draw(); });
 
   /* ---------------- pages ---------------- */
   function header(t, sub) { return '<div class="ptop"><span class="num">' + clockText() + '</span><span class="small"><b>' + esc(dateText(true)) + '</b><i>' + esc(dateText()) + '</i></span></div><header class="pg"><h1 class="num">' + t + '</h1><span class="sub">' + (sub || '') + '</span></header>' + notConnected(); }
@@ -377,7 +410,7 @@
     return header('Home', '') +
       '<section class="hero wx-hero" style="background:' + skyCss(wk) + '">' +
       (w ? '<button class="hero-wx" data-go="weather">' + wxIcon(w.state, 84, nt) + '<span class="num">' + Math.round(w.temp) + '°</span><span class="small">' + esc(wxText(w.state)) + (hiLo ? '<br>' + hiLo : '') + '</span></button>' : '') +
-      '<div><h2>' + greet + '</h2><div class="line">' + esc(summaryLine()) + '</div>' + fryerLine() + '</div></section>' +
+      '<div><span class="hero-d">' + esc(dateText(true)) + '</span><h2>' + greet + '</h2><div class="line">' + esc(summaryLine()) + '</div>' + fryerLine() + '</div></section>' +
       // Energy in one card: now, today, tomorrow's sun
       '<button class="card hen" data-go="energy">' +
         '<div><span class="lbl">Using now</span><span class="num">' + (P && P.home != null ? k1(P.home) + '<span class="unit"> kW</span>' : '–') + '</span><span class="small">' + (V.elec.current_rate ? pence(V.elec.current_rate) + '/kWh' : '') + '</span></div>' +
@@ -460,12 +493,19 @@
   function shortName(n, room) {
     var r = String(room || '').replace(/['’]s room$/i, '').replace(/^indoor /i, '').trim();
     var out = String(n || '').replace(new RegExp('\\b' + r.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'i'), '').replace(/\s+light$/i, '').replace(/\s{2,}/g, ' ').trim();
-    if (!out || /^(\d+|light)$/i.test(out)) out = String(n || '').replace(/\s+light$/i, '');
+    if (!out || /^(\d+|light)$|^['’]s\b/i.test(out)) out = String(n || '').replace(/\s+light$/i, '');
     return out || n;
+  }
+  /* On a phone, a word every light in the room shares is left out: Left, Middle, Right rather than Left Pendant, Middle Pendant... */
+  function lightNames(r) {
+    var n = r.lights.map(function (l) { return shortName(l.name, r.name); });
+    if (!SMALL.matches || n.length < 3) return n;
+    var last = n.map(function (x) { return x.split(' ').pop(); });
+    return n.every(function (x, i) { return x.indexOf(' ') > 0 && last[i] === last[0] && !/^\d+$/.test(last[0]); }) ? n.map(function (x) { return x.slice(0, x.lastIndexOf(' ')); }) : n;
   }
   function pgLights() {
     var on = V.rooms.filter(function (r) { return r.any_on; }).length;
-    var html = header('Lights', (V.lights_on ? V.lights_on + ' on in ' + on + ' room' + (on > 1 ? 's' : '') : 'All off') + ' \u00b7 slide a light to dim it' + (V.lights_on ? '<button class="btn pri" data-act="all_off">All lights off</button>' : ''));
+    var html = header('Lights', (V.lights_on ? V.lights_on + ' on in ' + on + ' room' + (on > 1 ? 's' : '') : 'All off') + '<span class="hint"> \u00b7 slide a light to dim it</span>' + (V.lights_on ? '<button class="btn pri" data-act="all_off">All lights off</button>' : ''));
     var curFloor = null, floors = V.rooms.some(function (r) { return r.floor; });
     if (!floors) html += '<div class="rooms">';
     V.rooms.forEach(function (r) {
@@ -476,21 +516,21 @@
           (fon.length ? '<button class="btn" data-act="room" data-on="0" data-ents="' + esc(fents.join(',')) + '">Turn ' + esc((r.floor || 'these').toLowerCase()) + ' off</button>' : '') + '</div><div class="rooms">';
         curFloor = r.floor;
       }
-      var list = r.lights;
+      var list = r.lights, names = lightNames(r);
       var dimmable = list.filter(function (l) { return l.dim && !l.unavailable; });
       var lit = dimmable.filter(function (l) { return l.on; });
       var bri = lit.length ? Math.round(lit.reduce(function (a, l) { return a + l.brightness; }, 0) / lit.length) : 0;
       var dimEnts = (lit.length ? lit : dimmable).map(function (l) { return l.entity; });
       var off = list.filter(function (l) { return l.unavailable; }).length;
       // Rooms with three or more lights (like the kitchen) get a full row.
-      html += '<section class="card room' + (r.any_on ? ' lit' : '') + (list.length >= 3 ? ' wide' : '') + '">' +
+      html += '<section class="card room' + (r.any_on ? ' lit' : '') + (list.length >= 3 ? ' wide' : list.length === 1 && !r.scenes.length ? ' one' : list.length === 2 ? ' two' : '') + '">' +
         '<div class="room-h"><span class="rbulb' + (r.any_on ? ' on' : '') + '">' + ic('lights', 22) + '</span><div style="flex:1;min-width:0"><h2>' + esc(r.name) + '</h2><div class="small">' +
         (r.any_on ? r.on + ' of ' + r.count + ' on' + (bri ? ' · ' + bri + '%' : '') : 'Off') + (off ? ' · ' + off + ' offline' : '') + '</div></div>' +
         '<button class="sw big' + (r.any_on ? ' on' : '') + '" data-act="room" data-on="' + (r.any_on ? 0 : 1) + '" data-ents="' + esc(r.entities.join(',')) + '" aria-label="' + esc(r.name) + ' all lights" aria-pressed="' + r.any_on + '"></button></div>' +
-        '<div class="lts">' + list.map(function (l) {
+        '<div class="lts">' + list.map(function (l, li) {
           var st = l.unavailable ? 'Offline' : l.on ? (l.dim ? l.brightness + '%' : 'On') : 'Off';
           return '<button class="lt' + (l.on ? ' on' : '') + '" data-act="toggle" data-e="' + l.entity + '" aria-pressed="' + l.on + '"' + (l.unavailable ? ' disabled' : '') + (l.dim ? ' data-dim="' + (l.on ? l.brightness : 0) + '"' : '') + (l.on && l.dim ? ' style="--b:' + l.brightness + '%"' : '') + '>' +
-            ic(l.unavailable ? 'off' : 'lights', 20) + '<span class="ln">' + esc(shortName(l.name, r.name)) + '</span><span class="ls">' + st + '</span></button>';
+            ic(l.unavailable ? 'off' : 'lights', 20) + '<span class="ln">' + esc(names[li]) + '</span>' + (list.length === 1 ? '<span class="rn">' + esc(r.name) + '</span>' : '') + '<span class="ls">' + st + '</span></button>';
         }).join('') + '</div>' +
         (dimmable.length > 1 && !r.grouped ? '<div class="rdim">' + ic('solar', 18) + '<input type="range" min="0" max="100" value="' + bri + '" style="--p:' + bri + '%" data-act="room_brightness" data-ents="' + esc(dimEnts.join(',')) + '" aria-label="' + esc(r.name) + ' brightness"></div>' : '') +
         (r.scenes.length ? '<div class="scenes">' + r.scenes.map(function (sc) { return '<button class="scene" data-act="scene" data-e="' + sc.entity + '">' + esc(sc.name) + '</button>'; }).join('') + '</div>' : '') +
@@ -1077,7 +1117,7 @@
 
   /* ---------------- overnight clock ----------------
      Only the wall screen dims by itself. It works from its own clock and remembers the hours, so it carries on without the server. */
-  var NIGHT = { on: true, from: '22:00', to: '06:00' }, WALL = window.matchMedia('(orientation: portrait) and (min-width: 900px)'), IDLE = 120000;
+  var NIGHT = { on: true, from: '22:00', to: '06:00' }, WALL = window.matchMedia('(orientation: portrait) and (min-width: 900px) and (max-aspect-ratio: 7/10)'), IDLE = 120000;
   var touched = 0, nightEl = null, nightShow = false, nightKey = '';
   try { NIGHT = JSON.parse(localStorage.getItem('night')) || NIGHT; } catch (e) { /* the usual hours will do */ }
   function nightSet(n) {
@@ -1217,13 +1257,14 @@
     var sel = ev.target.closest('[data-sel]');
     if (sel && !ev.target.closest('[data-act]')) { mediaSel = sel.dataset.sel; if (!sel.dataset.go) { $('main').scrollTop = 0; draw(); return; } }
     var g = ev.target.closest('[data-go]');
-    if (g && !ev.target.closest('[data-act]')) { page = g.dataset.go; history.replaceState(null, '', '#' + page); $('main').scrollTop = 0; draw(); $('main').focus(); return; }
+    if (g && !ev.target.closest('[data-act]')) { goPage(g.dataset.go); $('main').scrollTop = 0; draw(); $('main').focus(); return; }
     var b = ev.target.closest('[data-act]'); if (!b || b.tagName === 'INPUT' || b.tagName === 'SELECT') return;
     var a = b.dataset.act, e = b.dataset.e;
     if (a === 'toggle') { var nowOn = b.classList.toggle('on'), ls = b.querySelector('.ls'); if (ls) ls.textContent = nowOn ? 'On' : 'Off'; act({ entity: e, action: 'toggle' }); }
     else if (a === 'room') { b.classList.toggle('on'); act({ action: 'room', on: b.dataset.on === '1', entities: b.dataset.ents.split(',') }); }
     else if (a === 'all_off') { act({ action: 'all_lights_off' }); toast('Turning every light off'); }
     else if (a === 'scene') { act({ entity: e, action: 'on' }); toast(b.textContent + ' on'); }
+    else if (a === 'more') moreOpen();
     else if (a === 'live') liveOpen(b.dataset.cam);
     else if (a === 'shop_open') shopOpen();
     else if (a === 'shop_tick') { var dn = b.classList.toggle('done'); b.setAttribute('aria-checked', dn); act({ action: 'shop_tick', uid: b.dataset.u, done: dn }); }
