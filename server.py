@@ -244,6 +244,29 @@ def ev_date(v):
         v = v.get('dateTime') or v.get('date')
     return str(v or '')
 
+ECHO_RECENT_FILE = os.path.join(DATA_DIR, 'echo_recent.json')
+try:
+    with open(ECHO_RECENT_FILE) as f:
+        ECHO_RECENT = [str(x) for x in json.load(f)][:8]
+except (OSError, ValueError):
+    ECHO_RECENT = []
+
+def echo_remember(text, forget=False):
+    """The last 8 things asked for in the Play box, newest first."""
+    global ECHO_RECENT
+    t = re.sub(r'\s+', ' ', str(text or '')).strip()[:80]
+    if not t:
+        return
+    ECHO_RECENT = [x for x in ECHO_RECENT if x.lower() != t.lower()]
+    if not forget:
+        ECHO_RECENT = ([t] + ECHO_RECENT)[:8]
+    try:
+        with open(ECHO_RECENT_FILE + '.tmp', 'w') as f:
+            json.dump(ECHO_RECENT, f)
+        os.replace(ECHO_RECENT_FILE + '.tmp', ECHO_RECENT_FILE)
+    except OSError as ex:
+        print('echo recent save: %r' % ex, flush=True)
+
 LAST_FILE = os.path.join(DATA_DIR, 'last_games.json')
 try:
     with open(LAST_FILE) as f:
@@ -652,6 +675,7 @@ def build():
     return {'ok': ok, 'error': err, 'updated': upd, 'now': now().isoformat(timespec='seconds'), 'rooms': room_list, 'lights_on': lights_on,
             'media': media, 'bins': bins, 'calendars': cals, 'agenda': agenda, 'elec': elec, 'gas': gas, 'rates': rates, 'points': points,
             'solar': solar, 'battery': battery, 'system': system, 'weather': weather, 'power': power, 'house': house, 'darts': darts, 'timetable': CFG.get('timetable_url') or '',
+            'echo_recent': ECHO_RECENT,
             'echos': [dict(x, **echo_state(S.get(x['media']))) for x in STATE.get('echos', [])],
             'dart_day': {'visit': DARTS.get('visit', []), 'last': DARTS.get('last_visit'), 'visits': len(DARTS.get('visits', [])),
                          'best': max(DARTS.get('visits') or [0]), 'counts': DARTS.get('counts', {}), 'avg': round(sum(DARTS['visits']) / len(DARTS['visits']), 1) if DARTS.get('visits') else None,
@@ -671,11 +695,16 @@ def do_action(b):
     e = str(b.get('entity', '')); act = b.get('action'); S = STATE['states']
     def call(domain, service, data):
         return ha('POST', '/api/services/%s/%s' % (domain, service), data)
+    if act == 'echo_forget':
+        echo_remember(b.get('text'), forget=True)
+        return {'ok': True}
     if act == 'alexa':
         # Ask an Echo something, as if said out loud ("play my liked songs on Spotify", "pause", "volume 4").
         dev = str(b.get('device', '')); cmd = str(b.get('command', '')).strip()[:200]
         if not cmd or dev not in [x['id'] for x in STATE.get('echos', [])]:
             raise ValueError('unknown Echo')
+        if b.get('remember'):
+            echo_remember(b['remember'])
         return call('alexa_devices', 'send_text_command', {'device_id': dev, 'text_command': cmd})
     if act == 'all_lights_off':
         return call('light', 'turn_off', {'entity_id': 'all'})

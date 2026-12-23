@@ -456,3 +456,20 @@ select { background: var(--card2); color: var(--ink); border: 1px solid var(--li
 .mcard.game { grid-template-columns: 112px minmax(0, 1fr); }
 .mcard.game .mc-art { width: 112px; height: 112px; }
 .apps.five .appt { height: 44px; }
+
+.appt.ask-t { --c: #F2F4F7; color: #0B0E12; display: flex; align-items: center; gap: 8px; }
+.appt.ask-t svg { flex: none; }
+.apps.five .appt span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
+.ask-wrap { position: fixed; inset: 0; background: rgba(5,7,10,.72); display: flex; align-items: flex-start; justify-content: center; padding-top: 12vh; z-index: 60; }
+.ask { width: min(720px, 92vw); display: flex; flex-direction: column; gap: 14px; padding: 20px; }
+.ask-h { display: flex; align-items: center; justify-content: space-between; font-size: 20px; }
+.ask-row { display: flex; gap: 10px; }
+.ask-row input { flex: 1; min-width: 0; height: 56px; border-radius: 14px; border: 1px solid var(--line); background: #0B0E12; color: #fff; font: inherit; font-size: 20px; padding: 0 16px; }
+.ask-row .btn { height: 56px; padding: 0 22px; display: inline-flex; align-items: center; gap: 8px; font-size: 18px; }
+.ask-tip { font-size: 13px; color: var(--mute); }
+.ask-rec { display: flex; flex-wrap: wrap; gap: 8px; }
+.ask-rec .chip { display: inline-flex; align-items: center; padding: 0; overflow: hidden; }
+.ask-rec .chip button { background: none; border: 0; color: inherit; font: inherit; padding: 10px 14px; cursor: pointer; }
+.ask-rec .chip .rx { padding: 10px 12px 10px 4px; color: var(--mute); font-size: 18px; line-height: 1; }
+.appt.ask-t { flex-direction: row; justify-content: flex-start; align-items: center; color: #0B0E12; }
+.appt.ask-t span, .appt.ask-t svg { color: #0B0E12; }

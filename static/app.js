@@ -22,7 +22,7 @@
     weather: 'M7 18h10a4 4 0 0 0 .5-7.97A6 6 0 0 0 6.1 11.5 3.5 3.5 0 0 0 7 18z',
     system: 'M3 12h4l3-8 4 16 3-8h4',
     power: 'M12 3v9M6.3 6.3a8 8 0 1 0 11.4 0',
-    play: 'M7 5l12 7-12 7z', prev: 'M6 5v14M18 5L8 12l10 7z', next: 'M18 5v14M6 5l10 7-10 7z',
+    search: 'M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5 20 20', close: 'M6 6l12 12M18 6 6 18', play: 'M7 5l12 7-12 7z', prev: 'M6 5v14M18 5L8 12l10 7z', next: 'M18 5v14M6 5l10 7-10 7z',
     volup: 'M4 9h4l5-4v14l-5-4H4zM17 9v6M14 12h6', voldn: 'M4 9h4l5-4v14l-5-4H4zM15 12h5', mute: 'M4 9h4l5-4v14l-5-4H4zM16 9l5 6M21 9l-5 6',
     pause: 'M8 5v14M16 5v14', timetable: 'M4 5h16v15H4zM4 9h16M9 13h2M9 16h2M13 13h4M13 16h4M8 3v4M16 3v4', darts: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10zM12 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2zM14 10l7-7M18 3h3v3', game: 'M6 9h12a4 4 0 0 1 3.9 4.9l-.8 3.4a2.3 2.3 0 0 1-4 1L15 16H9l-2.1 2.3a2.3 2.3 0 0 1-4-1l-.8-3.4A4 4 0 0 1 6 9zM8 11v4M6 13h4M15.5 12.5h.01M17.5 14.5h.01', music: 'M9 18V5l12-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM21 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z',
     off: 'M3 3l18 18M9 18h6M10 21h4M8.2 8.2A6 6 0 0 0 8.5 13.9c.6.5 1 1.2 1 2.1h5c0-.4.1-.8.2-1.1M17.6 13.5A6 6 0 0 0 9.4 3.6'
@@ -319,6 +319,32 @@
   var ECHO_TILES = [['Liked songs', 'play my liked songs on Spotify', '#1DB954'], ['Discover', 'play Discover Weekly on Spotify', '#1A8D4A'],
     ['Kids\u2019 songs', 'play kids songs on Spotify', '#E8A33D'], ['Calm music', 'play calm music on Spotify', '#4F7CAC'], ['Radio 2', 'play BBC Radio 2', '#E4572E']];
   var echoSel = null;
+  // What to say to Alexa for something typed in the Play box.
+  function echoCmd(t) { return /^play\b/i.test(t) ? t : /\b(radio|fm|station)\b/i.test(t) ? 'play ' + t : 'play ' + t + ' on Spotify'; }
+  function echoAsk() {
+    var x = (V.echos || []).find(function (y) { return y.id === echoSel; }); if (!x) return;
+    var where = x.group ? x.name : (x.area || x.name), rec = V.echo_recent || [];
+    var el = document.createElement('div'); el.className = 'ask-wrap'; el.id = 'ask';
+    el.innerHTML = '<form class="ask card"><div class="ask-h"><b>Play on ' + esc(where) + '</b><button type="button" class="ib" data-x aria-label="Close">' + ic('close', 20) + '</button></div>' +
+      '<div class="ask-row"><input id="askq" type="text" autocomplete="off" enterkeyhint="go" placeholder="A song, artist, album, playlist or station">' +
+      '<button class="btn pri" type="submit">' + ic('play', 18) + 'Play</button></div>' +
+      '<div class="ask-tip">Adding the artist helps, like \u201cShake It Off by Taylor Swift\u201d. Stations play from the radio, everything else from Spotify.</div>' +
+      (rec.length ? '<div class="ask-rec">' + rec.map(function (r) {
+        return '<span class="chip"><button type="button" data-r="' + esc(r) + '">' + esc(r) + '</button><button type="button" class="rx" data-f="' + esc(r) + '" aria-label="Forget">\u00d7</button></span>'; }).join('') + '</div>' : '') + '</form>';
+    document.body.appendChild(el);
+    var go = function (t) {
+      t = (t || '').trim(); if (!t) return;
+      act({ action: 'alexa', device: x.id, command: echoCmd(t), remember: t }); toast('Asking Alexa: ' + t); el.remove();
+    };
+    el.querySelector('form').onsubmit = function (e) { e.preventDefault(); go($('askq').value); };
+    el.onclick = function (e) {
+      var t = e.target.closest('button');
+      if (e.target === el || (t && t.hasAttribute('data-x'))) return el.remove();
+      if (t && t.dataset.r) return go(t.dataset.r);
+      if (t && t.dataset.f) { act({ action: 'echo_forget', text: t.dataset.f }); t.parentNode.remove(); }
+    };
+    setTimeout(function () { $('askq').focus(); }, 50);
+  }
   function echoCard(list) {
     var x = list.find(function (y) { return y.id === echoSel; }) || list.find(function (y) { return y.state === 'playing'; }) || list.find(function (y) { return !y.group; }) || list[0];
     echoSel = x.id;
@@ -336,7 +362,9 @@
       (x.amp ? ctrlRow({ entity: x.amp, state: x.state, volume: x.volume, muted: x.muted, cat: 'music' }) :
       '<div class="mc-ctrls">' + (playing ? say('pause', 'pause', 'Pause') : say('resume', 'play', 'Play')) + say('next', 'next', 'Next') +
       say('volume down', 'voldn', 'Volume down') + say('volume up', 'volup', 'Volume up') + '</div>') + '</div></div>' +
-      '<div class="apps five">' + ECHO_TILES.map(function (t) {
+      '<div class="apps five">' + '<button class="appt ask-t" data-act="echo_ask">' + ic('search', 18) + '<span>Play\u2026</span></button>' +
+      // Recent requests first, then the standard tiles, four in all.
+      (V.echo_recent || []).slice(0, 4).map(function (r) { return [r, echoCmd(r), '#3B4A5C']; }).concat(ECHO_TILES).slice(0, 4).map(function (t) {
         return '<button class="appt" style="--c:' + t[2] + '" data-act="alexa"' + d + ' data-cmd="' + esc(t[1]) + '"><span>' + esc(t[0]) + '</span></button>'; }).join('') + '</div>';
   }
   /* A dartboard that lights up where this visit's darts landed (or the last visit's, faded, between visits). */
@@ -736,6 +764,7 @@
     else if (a === 'room') { b.classList.toggle('on'); act({ action: 'room', on: b.dataset.on === '1', entities: b.dataset.ents.split(',') }); }
     else if (a === 'all_off') { act({ action: 'all_lights_off' }); toast('Turning every light off'); }
     else if (a === 'scene') { act({ entity: e, action: 'on' }); toast(b.textContent + ' on'); }
+    else if (a === 'echo_ask') echoAsk();
     else if (a === 'echo_sel') { echoSel = b.dataset.dev; draw(); }
     else if (a === 'alexa') { act({ action: 'alexa', device: b.dataset.dev, command: b.dataset.cmd }); toast(b.classList.contains('appt') ? 'Asking Alexa: ' + b.textContent : 'Sent'); }
     else if (a === 'm_launch') { act({ entity: e, action: 'launch', value: b.dataset.app }); toast('Opening ' + b.textContent.replace('On now', '')); }
