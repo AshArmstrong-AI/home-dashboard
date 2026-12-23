@@ -68,7 +68,8 @@ AREA_TPL = ("{% for d in ['light','media_player','scene','switch'] %}{% for s in
 ALEXA_TPL = ("{% set ns = namespace(d=[]) %}{% for e in integration_entities('alexa_devices') %}"
              "{% set i = device_id(e) %}{% if i and i not in ns.d %}{% set ns.d = ns.d + [i] %}"
              "{% set mp = device_entities(i) | select('match', 'media_player') | list %}"
-             "{% if device_entities(i) | select('match', 'notify') | list %}#ECHO\t{{ i }}\t{{ device_attr(i, 'name_by_user') or device_attr(i, 'name') }}\t{{ device_attr(i, 'model') or '' }}\t{{ mp[0] if mp else '' }}\t{{ area_name(i) or '' }}\n{% endif %}"
+             "{% set an = device_entities(i) | select('match', 'notify') | select('search', 'announce') | list %}"
+             "{% if device_entities(i) | select('match', 'notify') | list %}#ECHO\t{{ i }}\t{{ device_attr(i, 'name_by_user') or device_attr(i, 'name') }}\t{{ device_attr(i, 'model') or '' }}\t{{ mp[0] if mp else '' }}\t{{ area_name(i) or '' }}\t{{ an[0] if an else '' }}\n{% endif %}"
              "{% endif %}{% endfor %}"
              # Alexa Media Player's speakers, which report what is playing with artwork.
              "{% for e in integration_entities('alexa_media') %}{% if e.startswith('media_player.') %}"
@@ -93,6 +94,10 @@ def poll_loop():
                 STATE['states'] = states; STATE['ok'] = True; STATE['error'] = ''; STATE['updated'] = t
                 STATE['version'] += 1
             find_dart_base(states)
+            try:
+                fryer_tick(states)
+            except Exception as ex:
+                print('fryer: %r' % ex, flush=True)
             if t - last_area > 120:
                 try:
                     txt = ha('POST', '/api/template', {'template': AREA_TPL})
@@ -125,7 +130,7 @@ def poll_loop():
                         if p2[0] == '#AMP' and p2[1]:
                             amp[p2[2].strip().lower()] = p2[1].strip()
                     for line in lines:
-                        p2 = (line + '\t' * 6).split('\t')
+                        p2 = (line + '\t' * 7).split('\t')
                         if p2[0] != '#ECHO' or not p2[1]:
                             continue
                         name, model = p2[2].strip(), p2[3].strip()
@@ -134,7 +139,7 @@ def poll_loop():
                             continue
                         echos.append({'id': p2[1].strip(), 'name': re.sub(r"^\w+'s ", '', name), 'model': model,
                                       'media': amp.get(name.lower()) or p2[4].strip(), 'amp': amp.get(name.lower(), ''),
-                                      'area': p2[5].strip(), 'group': 'group' in model.lower()})
+                                      'area': p2[5].strip(), 'announce': p2[6].strip(), 'group': 'group' in model.lower()})
                     echos.sort(key=lambda x: (x['group'], x['name']))
                     # Every other Alexa player (a Fire TV stick, for one) stays off the dashboard.
                     every = set(amp.values()) | {l.split('\t')[1].strip() for l in lines if l.startswith('#ADMP\t')}
@@ -361,6 +366,53 @@ def dart_kind(seg):
 def count_dart(seg):
     k = dart_kind(seg); c = DARTS.setdefault('counts', {})
     c[k] = c.get(k, 0) + 1
+
+FRYER = {'baskets': {}, 'sync': False, 'seen': False}
+FRY_DONE_WORDS = re.compile(r'end|finish|done|complete|standby|idle|stop|off|pull', re.I)
+
+def parse_ts(v):
+    try:
+        d = datetime.datetime.fromisoformat(str(v).replace('Z', '+00:00'))
+        return d if d.tzinfo else d.replace(tzinfo=datetime.timezone.utc)
+    except (TypeError, ValueError):
+        return None
+
+def fryer_tick(states):
+    """Follow the air fryer's baskets. When one finishes on time, announce it on the kitchen Echo."""
+    nowt = datetime.datetime.now(datetime.timezone.utc)
+    finished = []
+    for e, st in states.items():
+        m = re.match(r'^sensor\.(.+)_basket_(\d)_cooking_status$', e)
+        if not m:
+            continue
+        pre, n = 'sensor.' + m.group(1) + '_basket_', m.group(2)
+        FRYER['seen'] = True
+        g = lambda k: (states.get(pre + n + '_' + k) or {}).get('state')
+        status = st.get('state') or ''
+        end = parse_ts(g('cooking_end'))
+        cooking = bool(end and end > nowt - datetime.timedelta(seconds=5) and not FRY_DONE_WORDS.search(status))
+        b = FRYER['baskets'].get(n, {})
+        if b.get('cooking') and not cooking and b.get('end'):
+            prev_end = parse_ts(b['end'])
+            # Finished on time (not stopped early): its end time has come.
+            if prev_end and abs((nowt - prev_end).total_seconds()) < 120:
+                finished.append(n)
+                b['done_at'] = nowt.isoformat()
+        FRYER['baskets'][n] = {'n': n, 'status': status, 'cooking': cooking, 'end': end.isoformat() if end else (b.get('end') if not cooking else ''),
+                               'set_temp': num(g('cooking_set_temperature'), None), 'temp': num(g('current_temperature'), None),
+                               'done_at': b.get('done_at', '')}
+        sync = next((v for k, v in states.items() if re.match(r'^binary_sensor\..+_sync_baskets$', k)), None)
+        FRYER['sync'] = bool(sync and sync.get('state') == 'on')
+    if finished:
+        echo = next((x for x in STATE.get('echos', []) if x.get('announce') and not x['group'] and 'kitchen' in (x['area'] or '').lower()), None) \
+            or next((x for x in STATE.get('echos', []) if x.get('announce') and not x['group']), None)
+        if echo:
+            still = [b['n'] for b in FRYER['baskets'].values() if b['cooking']]
+            msg = ("Air fryer basket %s is done. Basket %s is still cooking." % (finished[0], still[0])) if still else "The air fryer's done."
+            try:
+                ha('POST', '/api/services/notify/send_message', {'entity_id': echo['announce'], 'message': msg})
+            except Exception as ex:
+                print('fryer announce: %r' % ex, flush=True)
 
 def find_dart_base(states):
     last = next((e for e in states if e.startswith('sensor.') and e.endswith('_last_dart')), None)
@@ -676,6 +728,7 @@ def build():
             'media': media, 'bins': bins, 'calendars': cals, 'agenda': agenda, 'elec': elec, 'gas': gas, 'rates': rates, 'points': points,
             'solar': solar, 'battery': battery, 'system': system, 'weather': weather, 'power': power, 'house': house, 'darts': darts, 'timetable': CFG.get('timetable_url') or '',
             'echo_recent': ECHO_RECENT,
+            'fryer': {'baskets': sorted(FRYER['baskets'].values(), key=lambda b: b['n']), 'sync': FRYER['sync']} if FRYER['seen'] else None,
             'echos': [dict(x, **echo_state(S.get(x['media']))) for x in STATE.get('echos', [])],
             'dart_day': {'visit': DARTS.get('visit', []), 'last': DARTS.get('last_visit'), 'visits': len(DARTS.get('visits', [])),
                          'best': max(DARTS.get('visits') or [0]), 'counts': DARTS.get('counts', {}), 'avg': round(sum(DARTS['visits']) / len(DARTS['visits']), 1) if DARTS.get('visits') else None,

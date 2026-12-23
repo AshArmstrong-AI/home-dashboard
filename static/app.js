@@ -22,7 +22,7 @@
     weather: 'M7 18h10a4 4 0 0 0 .5-7.97A6 6 0 0 0 6.1 11.5 3.5 3.5 0 0 0 7 18z',
     system: 'M3 12h4l3-8 4 16 3-8h4',
     power: 'M12 3v9M6.3 6.3a8 8 0 1 0 11.4 0',
-    search: 'M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5 20 20', close: 'M6 6l12 12M18 6 6 18', play: 'M7 5l12 7-12 7z', prev: 'M6 5v14M18 5L8 12l10 7z', next: 'M18 5v14M6 5l10 7-10 7z',
+    search: 'M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5 20 20', close: 'M6 6l12 12M18 6 6 18', flame: 'M12 3c1 3 5 5 5 10a5 5 0 0 1-10 0c0-2 1-3.5 2-4.5 0 2 1 3 2 3 0-3-1-5 1-8.5z', check: 'M5 12.5l4.5 4.5L19 7.5', play: 'M7 5l12 7-12 7z', prev: 'M6 5v14M18 5L8 12l10 7z', next: 'M18 5v14M6 5l10 7-10 7z',
     volup: 'M4 9h4l5-4v14l-5-4H4zM17 9v6M14 12h6', voldn: 'M4 9h4l5-4v14l-5-4H4zM15 12h5', mute: 'M4 9h4l5-4v14l-5-4H4zM16 9l5 6M21 9l-5 6',
     pause: 'M8 5v14M16 5v14', timetable: 'M4 5h16v15H4zM4 9h16M9 13h2M9 16h2M13 13h4M13 16h4M8 3v4M16 3v4', darts: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10zM12 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2zM14 10l7-7M18 3h3v3', game: 'M6 9h12a4 4 0 0 1 3.9 4.9l-.8 3.4a2.3 2.3 0 0 1-4 1L15 16H9l-2.1 2.3a2.3 2.3 0 0 1-4-1l-.8-3.4A4 4 0 0 1 6 9zM8 11v4M6 13h4M15.5 12.5h.01M17.5 14.5h.01', music: 'M9 18V5l12-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM21 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z',
     off: 'M3 3l18 18M9 18h6M10 21h4M8.2 8.2A6 6 0 0 0 8.5 13.9c.6.5 1 1.2 1 2.1h5c0-.4.1-.8.2-1.1M17.6 13.5A6 6 0 0 0 9.4 3.6'
@@ -134,6 +134,20 @@
     }
     return svg + '</svg>';
   }
+  /* Air fryer: one short line per basket while cooking, and for 10 minutes after it finishes. */
+  function fryerLine() {
+    var f = V.fryer; if (!f) return '';
+    var now = Date.now(), parts = [];
+    f.baskets.forEach(function (b) {
+      var end = b.end ? Date.parse(b.end) : 0, left = Math.round((end - now) / 60000);
+      var label = f.sync ? 'Air fryer' : 'Basket ' + b.n;
+      if (b.cooking && end) parts.push('<span class="fry on">' + ic('flame', 16) + label + (b.set_temp ? ' \u00b7 ' + Math.round(b.set_temp) + '\u00b0' : '') + ' \u00b7 ' + (left >= 1 ? left + ' min left' : 'nearly done') + '</span>');
+      else if (b.done_at && now - Date.parse(b.done_at) < 600000) parts.push('<span class="fry done">' + ic('check', 16) + label + ' done</span>');
+    });
+    if (f.sync && parts.length > 1) parts = parts.slice(0, 1);
+    return parts.length ? '<div class="fry-row">' + parts.join('') + '</div>' : '';
+  }
+
   function pgHome() {
     var h = new Date().getHours(), mode = sceneMode(h), greet = h < 5 ? 'Hello' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
     var b = V.bins[0], next = V.agenda.filter(function (e) { return e.cal !== 'Bins' && (e.end || e.start) >= localISO(); }).slice(0, 5);
@@ -148,7 +162,7 @@
     return header('Home', dateText(true)) + notConnected() +
       '<section class="hero wx-hero" style="background:' + skyCss(wk, nt) + '">' + fxCanvas(wk, nt) +
       (w ? '<button class="hero-wx" data-go="weather">' + wxIcon(w.state, 96, nt) + '<span class="num">' + Math.round(w.temp) + '°</span><span class="small">' + esc(wxText(w.state)) + (hiLo ? '<br>' + hiLo : '') + '</span></button>' : '') +
-      '<div><h2>' + greet + '</h2><div class="line">' + esc(summaryLine()) + '</div></div></section>' +
+      '<div><h2>' + greet + '</h2><div class="line">' + esc(summaryLine()) + '</div>' + fryerLine() + '</div></section>' +
       // Energy in one card: now, today, tomorrow's sun
       '<button class="card hen" data-go="energy">' +
         '<div><span class="lbl">Using now</span><span class="num">' + (P && P.home != null ? k1(P.home) + '<span class="unit"> kW</span>' : '–') + '</span><span class="small">' + (V.elec.current_rate ? pence(V.elec.current_rate) + '/kWh' : '') + '</span></div>' +

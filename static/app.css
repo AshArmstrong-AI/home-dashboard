@@ -477,3 +477,7 @@ select { background: var(--card2); color: var(--ink); border: 1px solid var(--li
 .ask-kinds .chip { padding: 8px 14px; font-size: 15px; }
 .ask-kinds .chip.on { background: #fff; color: #0B0E12; border-color: #fff; }
 #askwill { font-size: 14px; }
+.fry-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+.fry { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 999px; font-size: 15px; font-weight: 600; background: rgba(0,0,0,.35); color: #fff; }
+.fry.on { background: rgba(232,120,40,.9); }
+.fry.done { background: rgba(40,150,90,.9); }
