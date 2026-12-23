@@ -69,7 +69,10 @@ ALEXA_TPL = ("{% set ns = namespace(d=[]) %}{% for e in integration_entities('al
              "{% set i = device_id(e) %}{% if i and i not in ns.d %}{% set ns.d = ns.d + [i] %}"
              "{% set mp = device_entities(i) | select('match', 'media_player') | list %}"
              "{% if device_entities(i) | select('match', 'notify') | list %}#ECHO\t{{ i }}\t{{ device_attr(i, 'name_by_user') or device_attr(i, 'name') }}\t{{ device_attr(i, 'model') or '' }}\t{{ mp[0] if mp else '' }}\t{{ area_name(i) or '' }}\n{% endif %}"
-             "{% endif %}{% endfor %}")
+             "{% endif %}{% endfor %}"
+             # Alexa Media Player's speakers, which report what is playing with artwork.
+             "{% for e in integration_entities('alexa_media') %}{% if e.startswith('media_player.') %}"
+             "#AMP\t{{ e }}\t{{ state_attr(e, 'friendly_name') or '' }}\n{% endif %}{% endfor %}")
 
 AREA_TPL_SIMPLE = ("{% for d in ['light','media_player','scene','switch'] %}{% for s in states[d] %}"
                    "{{ s.entity_id }}\t{{ area_name(s.entity_id) or '' }}\n{% endfor %}{% endfor %}")
@@ -114,8 +117,13 @@ def poll_loop():
                 with LOCK: STATE['areas'] = areas; STATE['floors'] = floors
                 last_area = t
                 try:
-                    echos = []
-                    for line in str(ha('POST', '/api/template', {'template': ALEXA_TPL})).splitlines():
+                    echos, amp = [], {}
+                    lines = str(ha('POST', '/api/template', {'template': ALEXA_TPL})).splitlines()
+                    for line in lines:
+                        p2 = (line + '\t' * 6).split('\t')
+                        if p2[0] == '#AMP' and p2[1]:
+                            amp[p2[2].strip().lower()] = p2[1].strip()
+                    for line in lines:
                         p2 = (line + '\t' * 6).split('\t')
                         if p2[0] != '#ECHO' or not p2[1]:
                             continue
@@ -124,7 +132,8 @@ def poll_loop():
                         if re.search(r'fire ?tv|voice service|app$', model + ' ' + name, re.I):
                             continue
                         echos.append({'id': p2[1].strip(), 'name': re.sub(r"^\w+'s ", '', name), 'model': model,
-                                      'media': p2[4].strip(), 'area': p2[5].strip(), 'group': 'group' in model.lower()})
+                                      'media': amp.get(name.lower()) or p2[4].strip(), 'amp': amp.get(name.lower(), ''),
+                                      'area': p2[5].strip(), 'group': 'group' in model.lower()})
                     echos.sort(key=lambda x: (x['group'], x['name']))
                     with LOCK: STATE['echos'] = echos
                 except Exception as ex:
@@ -648,7 +657,8 @@ def echo_state(st):
         return {'state': '', 'title': '', 'artist': '', 'picture': ''}
     a = st.get('attributes', {})
     return {'state': st.get('state', ''), 'title': a.get('media_title') or '', 'artist': a.get('media_artist') or '',
-            'picture': a.get('entity_picture') or '', 'volume': round(a['volume_level'] * 100) if a.get('volume_level') is not None else None}
+            'picture': a.get('entity_picture') or '', 'volume': round(a['volume_level'] * 100) if a.get('volume_level') is not None else None,
+            'muted': bool(a.get('is_volume_muted')), 'source_app': a.get('source') or a.get('media_content_provider') or ''}
 
 # ---------------------------------------------------------------- actions
 

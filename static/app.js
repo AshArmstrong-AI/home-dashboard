@@ -323,16 +323,19 @@
     var x = list.find(function (y) { return y.id === echoSel; }) || list.find(function (y) { return y.state === 'playing'; }) || list.find(function (y) { return !y.group; }) || list[0];
     echoSel = x.id;
     var playing = x.state === 'playing', d = ' data-dev="' + x.id + '"';
+    // Artwork can be a Home Assistant link (fetched through this server) or a full web address.
+    var art = x.picture ? (/^https?:/.test(x.picture) ? x.picture : '/media' + x.picture) : '';
     var say = function (cmd, icn, label, cls) { return '<button class="ib' + (cls || '') + '" data-act="alexa"' + d + ' data-cmd="' + esc(cmd) + '" aria-label="' + label + '">' + ic(icn, cls ? 26 : 22) + '</button>'; };
     var pick = list.length > 1 ? '<div class="echo-pick">' + list.map(function (y) {
       return '<button class="chip' + (y.id === x.id ? ' on' : '') + '" data-act="echo_sel" data-dev="' + y.id + '">' + esc(y.group ? y.name : (y.area || y.name)) + '</button>'; }).join('') + '</div>' : '';
-    return '<div class="mcard echo"' + (x.picture ? ' style="--art:url(\'/media' + esc(x.picture) + '\')"' : '') + '><div class="np-bg"></div>' +
-      '<div class="art mc-art"' + (x.picture ? ' style="background-image:url(\'/media' + esc(x.picture) + '\')"' : ' style="background:linear-gradient(150deg,rgba(0,0,0,.1),rgba(0,0,0,.55)),#1DB954"') + '>' + (x.picture ? '' : ic('music', 44)) + '</div>' +
+    return '<div class="mcard echo"' + (art ? ' style="--art:url(\'' + esc(art) + '\')"' : '') + '><div class="np-bg"></div>' +
+      '<div class="art mc-art"' + (art ? ' style="background-image:url(\'' + esc(art) + '\')"' : ' style="background:linear-gradient(150deg,rgba(0,0,0,.1),rgba(0,0,0,.55)),#1DB954"') + '>' + (x.picture ? '' : ic('music', 44)) + '</div>' +
       '<div class="mc-main">' + (pick || '<div class="np-dev"><span class="small">' + esc(x.name) + (x.area && !x.group ? ' \u00b7 ' + esc(x.area) : '') + '</span></div>') +
       '<div class="mc-title">' + esc(x.title || (playing ? 'Playing' : 'Pick something to play')) + '</div>' +
       (x.artist ? '<div class="np-sub">' + esc(x.artist) + '</div>' : '') +
+      (x.amp ? ctrlRow({ entity: x.amp, state: x.state, volume: x.volume, muted: x.muted, cat: 'music' }) :
       '<div class="mc-ctrls">' + (playing ? say('pause', 'pause', 'Pause') : say('resume', 'play', 'Play')) + say('next', 'next', 'Next') +
-      say('volume down', 'voldn', 'Volume down') + say('volume up', 'volup', 'Volume up') + '</div></div></div>' +
+      say('volume down', 'voldn', 'Volume down') + say('volume up', 'volup', 'Volume up') + '</div>') + '</div></div>' +
       '<div class="apps five">' + ECHO_TILES.map(function (t) {
         return '<button class="appt" style="--c:' + t[2] + '" data-act="alexa"' + d + ' data-cmd="' + esc(t[1]) + '"><span>' + esc(t[0]) + '</span></button>'; }).join('') + '</div>';
   }
@@ -403,7 +406,7 @@
     var musicOnTv = tv && isOn(tv) && (tv.app === 'Spotify' || tv.app === 'YouTube Music');
     var speaker = music.find(active) || music.find(isOn) || music[0];
     var echos = V.echos || [];
-    var echoMedia = echos.map(function (x) { return x.media; });
+    var echoMedia = echos.map(function (x) { return x.media; }).concat(echos.map(function (x) { return x.amp; }));
     if (speaker && echoMedia.indexOf(speaker.entity) >= 0) speaker = null;
     html += '<section class="card msec"><h2>' + ic('music', 20) + 'Listen</h2>';
     if (musicOnTv) html += playerCard(tv, 'music', { label: tv.app + ' on ' + tv.name, title: tv.title || tv.app });
