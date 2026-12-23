@@ -880,6 +880,10 @@
   function pgSystem() {
     var html = header('System', '') + '<section class="card"><div class="room-h"><span class="dot' + (V.ok ? '' : ' bad') + '"></span><h2>' + (V.ok ? 'Connected to Home Assistant' : 'Not connected') + '</h2></div><div class="small" style="margin-top:6px">' + esc(V.error || 'Updated ' + new Date(V.updated * 1000).toLocaleTimeString('en-GB')) + '</div>' +
       '<div style="display:flex;gap:10px;margin-top:12px;flex-wrap:wrap"><a class="btn" href="/setup" style="display:inline-flex;align-items:center;text-decoration:none;color:var(--ink)">Change token</a><button class="btn" data-act="update">Check for app update</button>' + (findWindows().length ? '<button class="btn" data-act="windows">House windows and rooms</button>' : '') + '</div></section>';
+    html += '<section class="card"><h2 class="lbl">Overnight clock</h2><div class="light" style="grid-template-columns:1fr auto"><span class="nm">Dim the wall screen to a clock at night</span>' +
+      '<button class="sw blue' + (NIGHT.on ? ' on' : '') + '" data-act="night_on" aria-label="Overnight clock" aria-pressed="' + !!NIGHT.on + '"></button></div>' +
+      '<div class="nt"><label>From <input type="time" data-act="night_from" value="' + esc(NIGHT.from) + '"></label><label>To <input type="time" data-act="night_to" value="' + esc(NIGHT.to) + '"></label><button class="btn" data-act="night_show">Show it now</button></div>' +
+      '<div class="small">Comes on after 2 minutes without a touch. Touch the screen to wake it. The doorbell wakes it too.</div></section>';
     if (V.system.length) html += '<section class="card"><h2 class="lbl">Ad blocking (AdGuard)</h2>' + V.system.map(function (s) {
       return '<div class="light" style="grid-template-columns:1fr auto"><span class="nm">' + esc(s.name) + '</span><button class="sw blue' + (s.on ? ' on' : '') + '" data-act="toggle" data-e="' + s.entity + '" aria-label="' + esc(s.name) + '" aria-pressed="' + s.on + '"></button></div>'; }).join('') + '</section>';
     return html;
@@ -1017,7 +1021,59 @@
     el.innerHTML = '<span class="bell-i">' + ic('bell', 30) + '</span><div><b>Someone is at the door</b><span>' + esc(c.name) + '</span></div>' + (c.live ? '<button class="btn pri" data-see>See who it is</button>' : '') + '<button class="ib" data-no aria-label="Close">' + ic('close', 20) + '</button>';
     el.onclick = function (e) { if (e.target.closest('[data-see]')) { bellSeen = c.ding; el.remove(); liveOpen(c.id); } else if (e.target.closest('[data-no]')) { bellSeen = c.ding; el.remove(); } };
     document.body.appendChild(el); setTimeout(function () { if (el.parentNode) el.remove(); }, 60000);
+    touched = Date.now(); nightOff();
   }
+
+  /* ---------------- overnight clock ----------------
+     Only the wall screen dims by itself. It works from its own clock and remembers the hours, so it carries on without the server. */
+  var NIGHT = { on: true, from: '22:00', to: '06:00' }, WALL = window.matchMedia('(orientation: portrait) and (min-width: 900px)'), IDLE = 120000;
+  var touched = 0, nightEl = null, nightShow = false, nightKey = '';
+  try { NIGHT = JSON.parse(localStorage.getItem('night')) || NIGHT; } catch (e) { /* the usual hours will do */ }
+  function nightSet(n) {
+    if (!n || JSON.stringify(n) === JSON.stringify(NIGHT)) return;
+    NIGHT = n; try { localStorage.setItem('night', JSON.stringify(n)); } catch (e) { /* asked for again on the next visit */ }
+  }
+  function nightHours(d) {
+    var m = function (t) { var p = String(t).split(':'); return +p[0] * 60 + +p[1]; }, n = d.getHours() * 60 + d.getMinutes(), a = m(NIGHT.from), b = m(NIGHT.to);
+    return a < b ? n >= a && n < b : a > b && (n >= a || n < b);
+  }
+  function nightLine() {
+    if (!V || !V.ok) return '';
+    var on = V.rooms.filter(function (r) { return r.any_on; }).map(function (r) { return r.name; }), out = [];
+    if (V.weather && V.weather.temp != null) out.push(Math.round(V.weather.temp) + '° outside');
+    if (on.length) out.push(on.length > 3 ? 'Lights on in ' + on.length + ' rooms' : 'Lights on: ' + on.join(', '));
+    return out.join(' · ');
+  }
+  function nightTick() {
+    var want = nightShow || NIGHT.on && WALL.matches && !live && Date.now() - touched > IDLE && nightHours(new Date());
+    if (!want) { nightOff(); return; }
+    if (!nightEl) {
+      var el = nightEl = document.createElement('div'); el.id = 'night'; nightKey = '';
+      el.innerHTML = '<div><b></b><span></span><i></i></div>';
+      // The touch that wakes the screen only wakes it: nothing underneath is pressed.
+      el.addEventListener('click', function (ev) { ev.stopPropagation(); touched = Date.now(); nightShow = false; nightOff(); });
+      document.body.appendChild(el); el.offsetWidth; el.classList.add('on');
+      setTimeout(function () { if (nightEl === el) { var a = $('ask'); if (a) a.remove(); document.body.classList.add('asleep'); } }, 2100);
+    }
+    var t = clockText(), l = nightLine(), k = t + l; if (k === nightKey) return; nightKey = k;
+    var box = nightEl.firstChild, m = Math.floor(Date.now() / 60000);
+    box.children[0].textContent = t; box.children[1].textContent = dateText(true); box.children[2].textContent = l;
+    // Moves a little each minute, so the screen never holds one picture all night.
+    box.style.transform = 'translate(' + (Math.sin(m / 9) * 5).toFixed(2) + 'vw,' + (Math.cos(m / 13) * 9).toFixed(2) + 'vh)';
+  }
+  function nightOff() {
+    var el = nightEl; if (!el) return; nightEl = null; nightShow = false;
+    document.body.classList.remove('asleep'); el.classList.remove('on'); el.classList.add('off'); setTimeout(function () { el.remove(); }, 450);
+    draw();
+  }
+  function nightSave(p) {
+    var n = { on: NIGHT.on, from: NIGHT.from, to: NIGHT.to }; Object.keys(p).forEach(function (k) { n[k] = p[k]; });
+    if (!n.from || !n.to) return;
+    nightSet(n); if (V) V.night = n; draw();
+    fetch('/api/night', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(n) }).then(function (r) { if (!r.ok) throw 0; toast('Saved'); }).catch(function () { toast('That did not save. Please try again.'); });
+  }
+  document.addEventListener('pointerdown', function () { if (!nightEl) touched = Date.now(); }, true);
+  window.addEventListener('blur', function () { if (!nightEl) touched = Date.now(); });  // a touch inside the timetable
 
   function pgTimetable() {
     // The visual timetable app (its own container), shown full size inside the dashboard.
@@ -1032,6 +1088,7 @@
     if (!V) return;
     if (OLD_PAGES[page]) page = OLD_PAGES[page];
     if (!PAGES[page] || (page === 'weather' && !V.weather) || (page === 'cameras' && !(V.cameras || []).length)) page = 'home';
+    if (document.body.classList.contains('asleep')) { bellBanner(); return; }
     drawNav(); bellBanner();
     var tmp = document.createElement('div');
     try { tmp.innerHTML = PAGES[page](); }
@@ -1081,7 +1138,7 @@
     fetch('/api/view' + (ver ? '?v=' + ver : ''), { cache: 'no-store', signal: ctl.signal }).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); }).then(function (j) {
       if (V && V.lost) { V.lost = false; ver = ''; }
       if (j.same) { if (V) V.updated = j.updated; if (page === 'system') paint(); }
-      else { V = j; ver = j.v || ''; paint(); }
+      else { V = j; ver = j.v || ''; nightSet(j.night); paint(); }
       fails = 0;
     }).catch(function () {
       wait = Math.min(10000, 1000 * ++fails);
@@ -1112,6 +1169,8 @@
     else if (a === 'scene') { act({ entity: e, action: 'on' }); toast(b.textContent + ' on'); }
     else if (a === 'live') liveOpen(b.dataset.cam);
     else if (a === 'windows') winSetup();
+    else if (a === 'night_on') nightSave({ on: !NIGHT.on });
+    else if (a === 'night_show') { nightShow = true; nightTick(); }
     else if (a === 'echo_ask') echoAsk();
     else if (a === 'echo_sel') { echoSel = b.dataset.dev; draw(); }
     else if (a === 'alexa') { act({ action: 'alexa', device: b.dataset.dev, command: b.dataset.cmd }); toast(b.classList.contains('appt') ? 'Asking Alexa: ' + b.textContent : 'Sent'); }
@@ -1147,11 +1206,13 @@
     if (t.dataset.act === 'brightness') act({ entity: t.dataset.e, action: 'brightness', value: +t.value });
     if (t.dataset.act === 'room_brightness') act({ action: 'room_brightness', entities: t.dataset.ents.split(','), value: +t.value });
     if (t.dataset.act === 'volume') act({ entity: t.dataset.e, action: 'volume', value: Math.round(+t.value * (+t.dataset.cap || 100) / 100) });
+    if (t.dataset.act === 'night_from') nightSave({ from: t.value });
+    if (t.dataset.act === 'night_to') nightSave({ to: t.value });
     if (t.dataset.act === 'source') act({ entity: t.dataset.e, action: 'source', value: t.value });
   });
   window.addEventListener('hashchange', function () { page = (location.hash || '#home').slice(1); draw(); });
 
-  tick(); setInterval(tick, 1000);
+  tick(); setInterval(tick, 1000); nightTick(); setInterval(nightTick, 1000);
   load();
   // Countdowns, greetings and "now" markers move on with the clock.
   setInterval(function () { var m = new Date().getMinutes(); if (m !== lastMin) { lastMin = m; if (V) paint(); } }, 1000);

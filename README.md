@@ -27,4 +27,5 @@ Checks GitHub at about 3:20am and installs a new commit, with the same health ch
 - **Cameras** appear by themselves from `camera.*` entities. Live view is WebRTC, set up through this server, and stops after 3 minutes.
 - **House pictures** (`/house`) stay in the data folder. The browser cuts the house out of the midday picture, so all three need the same framing.
 - **Lit windows**: the browser finds the windows by comparing the night and peak pictures. Match each one to a room from the Energy or System page and it glows when that room's lights are on, softer when dimmed. The matches are saved in the data folder (never in this repo).
+- **Overnight clock:** a large portrait screen (900px wide or more) dims to a clock between the hours set on the System page (22:00 to 06:00 at first), after 2 minutes without a touch. A touch or the doorbell wakes it. Phones and laptops never dim.
 - **Fonts:** Inter and Space Grotesk (SIL Open Font License), in `static/fonts`.

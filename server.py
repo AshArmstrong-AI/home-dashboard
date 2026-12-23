@@ -36,6 +36,8 @@ if os.path.exists(CONF):
     except (OSError, ValueError):
         pass
 
+NIGHT = {'on': True, 'from': '22:00', 'to': '06:00'}  # the wall screen's overnight clock
+
 def save_conf():
     tmp = CONF + '.tmp'
     with open(tmp, 'w') as f:
@@ -838,7 +840,7 @@ def build():
 
     return {'ok': ok, 'error': err, 'updated': upd, 'now': now().isoformat(timespec='seconds'), 'rooms': room_list, 'lights_on': lights_on,
             'media': media, 'bins': bins, 'calendars': cals, 'agenda': agenda, 'elec': elec, 'gas': gas, 'rates': rates, 'points': points,
-            'solar': solar, 'battery': battery, 'system': system, 'weather': weather, 'power': power, 'house': house, 'windows': CFG.get('windows') or [], 'darts': darts, 'timetable': CFG.get('timetable_url') or '',
+            'solar': solar, 'battery': battery, 'system': system, 'weather': weather, 'power': power, 'house': house, 'windows': CFG.get('windows') or [], 'night': dict(NIGHT, **(CFG.get('night') or {})), 'darts': darts, 'timetable': CFG.get('timetable_url') or '',
             'echo_recent': ECHO_RECENT,
             'cameras': cameras(S),
             'fryer': {'baskets': sorted(FRYER['baskets'].values(), key=lambda b: b['n']), 'sync': FRYER['sync']} if FRYER['seen'] else None,
@@ -1309,6 +1311,12 @@ class H(BaseHTTPRequestHandler):
                 except (KeyError, TypeError, ValueError):
                     return self.send(400, {'error': 'bad request'})
             CFG['windows'] = out; save_conf(); changed()
+            return self.send(200, {'ok': True})
+        if p == '/api/night':
+            t = r'([01]\d|2[0-3]):[0-5]\d'
+            if not isinstance(b.get('on'), bool) or not all(isinstance(b.get(k), str) and re.fullmatch(t, b[k]) for k in ('from', 'to')):
+                return self.send(400, {'error': 'Please give both times'})
+            CFG['night'] = {k: b[k] for k in ('on', 'from', 'to')}; save_conf(); changed()
             return self.send(200, {'ok': True})
         if p == '/api/house':
             name = b.get('name')

@@ -520,3 +520,14 @@ button.hf-tip { width: 100%; text-align: left; cursor: pointer; font: inherit; f
 .ws-b { position: absolute; padding: 0; border: 0; background: none; cursor: pointer; border-radius: 3px; } .ws-b.on { outline: 1.2px solid #fff; box-shadow: 0 0 0 3px rgba(255,255,255,.18); }
 .ws-n { display: flex; align-items: center; justify-content: space-between; color: var(--ink2); }
 @media (orientation: portrait) and (min-width: 900px) { .ask { zoom: 1.35; width: min(600px, 66vw); } }
+
+/* Overnight clock */
+#night { position: fixed; inset: 0; z-index: 64; background: #000; display: grid; place-items: center; opacity: 0; transition: opacity 2s ease; cursor: pointer; }
+#night.on { opacity: 1; } #night.off { transition-duration: .4s; }
+#night > div { text-align: center; color: #6E5C4A; transition: transform 4s ease; }
+#night b { display: block; font: 500 min(27vw, 46vh)/1 'Space Grotesk', sans-serif; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+#night span { display: block; margin-top: 2vh; font-size: max(20px, min(3.6vw, 5vh)); } #night i { display: block; min-height: 1.4em; margin-top: 1vh; font-style: normal; font-size: max(16px, min(2.6vw, 4vh)); }
+.asleep #app { visibility: hidden; }
+.nt { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 12px 0 10px; } .nt label { display: inline-flex; align-items: center; gap: 8px; color: var(--ink2); }
+.nt input { height: 44px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--line2); background: var(--bg); color: var(--ink); font: inherit; color-scheme: dark; }
+@media (max-width: 600px) { .nt label { width: 100%; justify-content: space-between; } }
