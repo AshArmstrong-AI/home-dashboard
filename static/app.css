@@ -473,3 +473,7 @@ select { background: var(--card2); color: var(--ink); border: 1px solid var(--li
 .ask-rec .chip .rx { padding: 10px 12px 10px 4px; color: var(--mute); font-size: 18px; line-height: 1; }
 .appt.ask-t { flex-direction: row; justify-content: flex-start; align-items: center; color: #0B0E12; }
 .appt.ask-t span, .appt.ask-t svg { color: #0B0E12; }
+.ask-kinds { display: flex; gap: 8px; flex-wrap: wrap; }
+.ask-kinds .chip { padding: 8px 14px; font-size: 15px; }
+.ask-kinds .chip.on { background: #fff; color: #0B0E12; border-color: #fff; }
+#askwill { font-size: 14px; }

@@ -320,27 +320,42 @@
     ['Kids\u2019 songs', 'play kids songs on Spotify', '#E8A33D'], ['Calm music', 'play calm music on Spotify', '#4F7CAC'], ['Radio 2', 'play BBC Radio 2', '#E4572E']];
   var echoSel = null;
   // What to say to Alexa for something typed in the Play box.
-  function echoCmd(t) { return /^play\b/i.test(t) ? t : /\b(radio|fm|station)\b/i.test(t) ? 'play ' + t : 'play ' + t + ' on Spotify'; }
+  // Saying what kind of thing it is ("the song …", "the playlist …") makes Alexa far more accurate.
+  var ASK_KINDS = [['song', 'Song'], ['artist', 'Artist'], ['album', 'Album'], ['playlist', 'Playlist'], ['station', 'Radio']];
+  var askKind = 'song';
+  function echoCmd(t, kind) {
+    t = t.trim();
+    if (/^play\b/i.test(t)) return t;
+    if (kind === 'station' || (!kind && /\b(radio|fm|station)\b/i.test(t))) return 'play ' + t;
+    if (kind === 'artist') return 'play songs by ' + t + ' on Spotify';
+    if (kind === 'song' || kind === 'album' || kind === 'playlist') return 'play the ' + kind + ' ' + t + ' on Spotify';
+    return 'play ' + t + ' on Spotify';
+  }
   function echoAsk() {
     var x = (V.echos || []).find(function (y) { return y.id === echoSel; }); if (!x) return;
     var where = x.group ? x.name : (x.area || x.name), rec = V.echo_recent || [];
     var el = document.createElement('div'); el.className = 'ask-wrap'; el.id = 'ask';
     el.innerHTML = '<form class="ask card"><div class="ask-h"><b>Play on ' + esc(where) + '</b><button type="button" class="ib" data-x aria-label="Close">' + ic('close', 20) + '</button></div>' +
+      '<div class="ask-kinds">' + ASK_KINDS.map(function (k) { return '<button type="button" class="chip' + (k[0] === askKind ? ' on' : '') + '" data-k="' + k[0] + '">' + k[1] + '</button>'; }).join('') + '</div>' +
       '<div class="ask-row"><input id="askq" type="text" autocomplete="off" enterkeyhint="go" placeholder="A song, artist, album, playlist or station">' +
       '<button class="btn pri" type="submit">' + ic('play', 18) + 'Play</button></div>' +
-      '<div class="ask-tip">Adding the artist helps, like \u201cShake It Off by Taylor Swift\u201d. Stations play from the radio, everything else from Spotify.</div>' +
+      '<div class="ask-tip" id="askwill">Pick what it is, then type its name. For a song, adding the artist helps: \u201cShake It Off by Taylor Swift\u201d.</div>' +
       (rec.length ? '<div class="ask-rec">' + rec.map(function (r) {
-        return '<span class="chip"><button type="button" data-r="' + esc(r) + '">' + esc(r) + '</button><button type="button" class="rx" data-f="' + esc(r) + '" aria-label="Forget">\u00d7</button></span>'; }).join('') + '</div>' : '') + '</form>';
+        return '<span class="chip"><button type="button" data-r="' + esc(r) + '">' + esc(r.replace(/^play (the (song|album|playlist) |songs by )?/i, '').replace(/ on spotify$/i, '')) + '</button><button type="button" class="rx" data-f="' + esc(r) + '" aria-label="Forget">\u00d7</button></span>'; }).join('') + '</div>' : '') + '</form>';
     document.body.appendChild(el);
-    var go = function (t) {
-      t = (t || '').trim(); if (!t) return;
-      act({ action: 'alexa', device: x.id, command: echoCmd(t), remember: t }); toast('Asking Alexa: ' + t); el.remove();
+    // Remembered requests are stored as the exact words sent, so they replay the same way.
+    var go = function (cmd) {
+      cmd = (cmd || '').trim(); if (!cmd) return;
+      act({ action: 'alexa', device: x.id, command: cmd, remember: cmd }); toast('Sent to Alexa: \u201c' + cmd + '\u201d'); el.remove();
     };
-    el.querySelector('form').onsubmit = function (e) { e.preventDefault(); go($('askq').value); };
+    var preview = function () { var v = $('askq').value.trim(); $('askwill').textContent = v ? 'Alexa will hear: \u201c' + echoCmd(v, askKind) + '\u201d' : 'Pick what it is, then type its name.'; };
+    el.querySelector('form').onsubmit = function (e) { e.preventDefault(); var v = $('askq').value.trim(); if (v) go(echoCmd(v, askKind)); };
+    el.querySelector('#askq').oninput = preview;
     el.onclick = function (e) {
       var t = e.target.closest('button');
       if (e.target === el || (t && t.hasAttribute('data-x'))) return el.remove();
-      if (t && t.dataset.r) return go(t.dataset.r);
+      if (t && t.dataset.r) return go(echoCmd(t.dataset.r));
+      if (t && t.dataset.k) { askKind = t.dataset.k; el.querySelectorAll('[data-k]').forEach(function (c) { c.classList.toggle('on', c === t); }); preview(); return $('askq').focus(); }
       if (t && t.dataset.f) { act({ action: 'echo_forget', text: t.dataset.f }); t.parentNode.remove(); }
     };
     setTimeout(function () { $('askq').focus(); }, 50);
@@ -364,7 +379,7 @@
       say('volume down', 'voldn', 'Volume down') + say('volume up', 'volup', 'Volume up') + '</div>') + '</div></div>' +
       '<div class="apps five">' + '<button class="appt ask-t" data-act="echo_ask">' + ic('search', 18) + '<span>Play\u2026</span></button>' +
       // Recent requests first, then the standard tiles, four in all.
-      (V.echo_recent || []).slice(0, 4).map(function (r) { return [r, echoCmd(r), '#3B4A5C']; }).concat(ECHO_TILES).slice(0, 4).map(function (t) {
+      (V.echo_recent || []).slice(0, 4).map(function (r) { return [r.replace(/^play (the (song|album|playlist) |songs by )?/i, '').replace(/ on spotify$/i, ''), echoCmd(r), '#3B4A5C']; }).concat(ECHO_TILES).slice(0, 4).map(function (t) {
         return '<button class="appt" style="--c:' + t[2] + '" data-act="alexa"' + d + ' data-cmd="' + esc(t[1]) + '"><span>' + esc(t[0]) + '</span></button>'; }).join('') + '</div>';
   }
   /* A dartboard that lights up where this visit's darts landed (or the last visit's, faded, between visits). */
