@@ -623,3 +623,59 @@ button.hf-tip { width: 100%; text-align: left; cursor: pointer; font: inherit; f
   .qrooms.big, .qrooms.big.five { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; } .qrooms.big .qroom { min-height: 54px; font-size: 13px; line-height: 1.2; gap: 4px; padding: 7px 10px; }
   .hf-scene { max-width: calc(46vh * 1.99); }
 }
+
+
+/* ---------------- Home ----------------
+   The house stands at the top under the real sky. Below it, everything the family uses daily, one tap away. */
+.hh { position: relative; height: 498px; overflow: hidden; flex: none; margin: 0 -14px; }
+.hh button { background: none; border: 0; color: inherit; font: inherit; cursor: pointer; padding: 0; }
+.hh-sky { position: absolute; inset: 0; overflow: hidden; -webkit-mask-image: linear-gradient(#000 55%, transparent 96%); mask-image: linear-gradient(#000 55%, transparent 96%); } .hh-sky img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.hh-house { position: absolute; left: 53%; top: 126px; width: 730px; transform: translateX(-50%); aspect-ratio: 1080 / 542; }
+.hh-house span { position: absolute; inset: 0; display: block; -webkit-mask-image: radial-gradient(56% 74% at 47% 47%, #000 64%, transparent); mask-image: radial-gradient(56% 74% at 47% 47%, #000 64%, transparent); }
+.hh-top { position: absolute; left: 24px; right: 24px; top: 14px; display: flex; justify-content: space-between; align-items: flex-start; pointer-events: none; text-shadow: 0 2px 16px rgba(0,0,0,.45); } .hh-top button { pointer-events: auto; }
+.hh-clk { font-size: 118px; line-height: 1; font-weight: 500; letter-spacing: -.045em; margin-left: -5px; } .hh-d { font-size: 18px; color: #E6EAF0; margin-top: 2px; }
+.hh-wx { text-align: right; padding: 8px 0 8px 20px !important; } .hh-wx b { display: block; font-size: 52px; line-height: 1; font-weight: 500; } .hh-wx span { display: block; font-size: 15px; line-height: 1.4; color: #E6EAF0; margin-top: 6px; } .hh-wx span::first-letter { text-transform: uppercase; }
+.hh-say { position: absolute; left: 0; right: 0; bottom: 0; padding: 60px 24px 6px; background: linear-gradient(transparent, rgba(7,9,12,.82) 55%, var(--bg)); pointer-events: none; } .hh-say h1 { margin: 0; font-size: 29px; line-height: 1.2; font-weight: 500; letter-spacing: -.02em; text-shadow: 0 1px 14px rgba(7,9,12,.9); } .hh-say h1 > span { display: block; }
+.hh-say em { font-style: normal; color: var(--solar); } .hh-say i { font-style: normal; color: #7DBBFF; } .hh-say .fry-row { margin-top: 10px; }
+.hh.bare { height: 330px; }
+.hs { display: grid; grid-template-columns: 1fr 1fr 1fr 1.35fr; border-block: 1px solid var(--line); flex: none; } .hs.three { grid-template-columns: repeat(3, 1fr); }
+.hs button { background: none; border: 0; color: var(--ink); font: inherit; text-align: left; padding: 11px 4px 11px 10px; cursor: pointer; min-width: 0; } .hs > button:first-child { padding-left: 4px; }
+.hs b { display: block; color: var(--ink); font-size: 25px; line-height: 1.15; font-weight: 600; white-space: nowrap; } .hs b i { font-style: normal; font-size: 13px; font-weight: 500; color: var(--mute); margin-left: 4px; } .hs span { font-size: 12.5px; color: var(--mute); }
+.hs-b { display: flex; align-items: center; gap: 10px; } .hs-b .can { width: 34px; height: 40px; flex: none; } .hs-b > span { min-width: 0; } .hs-b b { font-size: 17px; } .hs-b > span > span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hr-h, .sec-h { align-items: center; } .hr-h { display: flex; gap: 12px; min-height: 38px; margin-bottom: 8px; } .hr-h h2, .cu h2, .shop h2 { margin: 0; font-size: 17px; font-weight: 600; } .hr-h .hint { flex: 1; font-size: 13px; color: var(--mute); } .hr-h .btn { min-height: 38px; margin-left: auto; }
+.hr-g { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px; }
+.rt { position: relative; overflow: hidden; height: 66px; border: 0; border-radius: 16px; padding: 0 14px; background: #141920; color: var(--ink2); font: inherit; text-align: left; cursor: pointer; display: flex; flex-direction: column; justify-content: center; gap: 1px; touch-action: pan-y; transition: transform .12s, box-shadow .4s; }
+.rt::before { content: ''; position: absolute; inset: 0; background: linear-gradient(100deg, #FFC95C, #F0A63A); clip-path: inset(0 calc(100% - var(--b, 0%)) 0 0); transition: clip-path .25s; }
+.rt.on { background: #C08430; color: #1D1405; box-shadow: 0 6px 34px rgba(245,184,65,.24); } .rt.sliding::before { transition: none; }
+.rt > * { position: relative; } .rt b { font-size: 15.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .rt .ls { font-size: 13px; color: var(--mute); }
+.rt.on b, .rt.on .ls { color: #1D1405; } .rt:active { transform: scale(.97); } .rt:disabled { opacity: .5; }
+.hm2, .h2c { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; } .hm2.solo, .h2c.solo { grid-template-columns: minmax(0, 1fr); }
+.hm2 .hmedia, .hd { min-height: 172px; border: 0; } .hd { position: relative; overflow: hidden; padding: 0; cursor: pointer; background: #10151B; } .hd .cam-pic { position: absolute; inset: 0; } .hd-i { position: absolute; inset: 0 0 54px; display: grid; place-items: center; color: var(--dim); }
+.hd-b { position: absolute; left: 0; right: 0; bottom: 0; display: flex; align-items: flex-end; gap: 10px; padding: 40px 14px 12px 16px; background: linear-gradient(transparent, rgba(5,7,10,.85) 60%); } .hd-b .small { color: #DDE3EA; } .hd-b .ib { background: var(--ink); color: var(--bg); border-radius: 50%; flex: none; }
+.cu, .h2c .shop { border: 0; background: none; padding: 0 4px; } .cu .sec-h, .shop .sec-h { margin-bottom: 4px; }
+.pt-b { border: 0; background: none; color: var(--ink2); font: inherit; font-size: 18px; display: none; align-items: center; gap: 8px; padding: 10px 0 10px 18px; cursor: pointer; }
+#main[data-page="home"] { padding-top: 0; overflow-x: hidden; }
+@media (orientation: portrait) and (min-width: 900px) and (max-aspect-ratio: 7/10) {
+  #app:has(#main[data-page="home"]) { padding-top: 0; }
+  #main[data-page="home"] { margin: 0 -14px; padding: 0 14px 4px; gap: 13px; }
+  .nav.sec { display: none; } .pt-b { display: inline-flex; } .ptop .small { margin-left: auto; }
+}
+@media (orientation: landscape) and (min-width: 1000px) { .hh { height: 380px; border-radius: var(--r); margin: 0; } .hh-clk { display: none; } .hh-house { width: 600px; top: 44px; left: 58%; } }
+@media (max-width: 600px), (max-width: 1100px) and (min-aspect-ratio: 4/5) and (max-aspect-ratio: 3/2) {
+  .hh { margin: 0 -12px; } .hh-clk { display: none; } .hh-d { font-size: 16px; margin: 0; } .hh-top { left: 16px; right: 16px; top: 12px; } .hh-wx { padding-top: 0 !important; } .hh-wx b { font-size: 38px; } .hh-wx span { font-size: 13px; margin-top: 4px; }
+  .hh-say { padding: 40px 16px 6px; } .hh-say h1 { font-size: 24px; } .hr-h .hint { display: none; }
+  #main[data-page="home"] { margin: 0 -12px; padding: 0 12px 6px; }
+}
+@media (max-width: 600px) {
+  .hh { height: 318px; } .hh.bare { height: 190px; } .hh-wx br, .hh-wx br + * { display: none; } .hh-wx span { max-width: 96px; margin-left: auto; height: 1.4em; overflow: hidden; } .hh-house { width: 470px; top: 30px; }
+  #app:has(#main[data-page="home"]) { padding-top: 0; }
+  .hs, .hs.three { grid-template-columns: repeat(2, minmax(0, 1fr)); } .hs b { font-size: 22px; } .hs button { padding: 9px 4px; } .hs-b b { font-size: 16px; }
+  .hr-g { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; } .rt { height: 62px; padding: 0 11px; } .rt b { font-size: 14.5px; }
+  .hm2, .h2c { grid-template-columns: minmax(0, 1fr); } .hm2 .hmedia { min-height: 0; } .hd { aspect-ratio: 16 / 9; }
+}
+@media (min-width: 601px) and (max-width: 1100px) and (min-aspect-ratio: 4/5) and (max-aspect-ratio: 3/2) {
+  .hh { height: 236px; margin: 0 -14px 0 -10px; } .hh-house { width: 450px; left: auto; right: -34px; top: 4px; transform: none; } .hh-say { right: 290px; bottom: 12px; padding: 0 16px; background: none; } .hh-say h1 { font-size: 22px; } .hh-top { flex-direction: column; gap: 6px; } .hh-wx { text-align: left; padding: 0 !important; }
+  #app:has(#main[data-page="home"]) { padding-top: 0; } #app:has(#main[data-page="home"]) #side { padding-top: 12px; }
+  #main[data-page="home"] { margin: 0 -14px 0 -10px; padding: 0 14px 6px 10px; gap: 10px; }
+  .hs b { font-size: 21px; } .hs button { padding-block: 8px; } .hs-b b { font-size: 15px; } .rt { height: 54px; } .hm2 .hmedia, .hd { min-height: 150px; }
+}

@@ -65,7 +65,7 @@
   function drawNav() {
     var four = firstFour(), rest = four.indexOf(page) < 0;
     $('nav').innerHTML = pages().map(function (p) {
-      return '<button class="nav' + (four.indexOf(p[0]) < 0 ? ' rest' : '') + '" data-go="' + p[0] + '"' + (page === p[0] ? ' aria-current="page"' : '') + '>' + ic(p[0]) + '<span class="lab">' + p[1] + '</span><span class="val">' + esc(p[2]) + '</span></button>';
+      return '<button class="nav' + (four.indexOf(p[0]) < 0 ? ' rest' : '') + (p[0] === 'weather' || p[0] === 'system' ? ' sec' : '') + '" data-go="' + p[0] + '"' + (page === p[0] ? ' aria-current="page"' : '') + '>' + ic(p[0]) + '<span class="lab">' + p[1] + '</span><span class="val">' + esc(p[2]) + '</span></button>';
     }).join('') + '<button class="nav nav-more" data-act="more" aria-haspopup="dialog"' + (rest ? ' aria-current="page"' : '') + '>' + ic('more') + '<span class="lab">More</span></button>';
     moreFill();
     $('conn').innerHTML = '<span class="dot' + (V.ok ? '' : ' bad') + '"></span>' + (V.ok ? 'Live from Home Assistant' : 'Not connected');
@@ -98,7 +98,7 @@
   SMALL.addEventListener('change', function () { if ($('more')) history.back(); if (V) draw(); });
 
   /* ---------------- pages ---------------- */
-  function header(t, sub) { return '<div class="ptop"><span class="num">' + clockText() + '</span><span class="small"><b>' + esc(dateText(true)) + '</b><i>' + esc(dateText()) + '</i></span></div><header class="pg"><h1 class="num">' + t + '</h1><span class="sub">' + (sub || '') + '</span></header>' + notConnected(); }
+  function header(t, sub) { return '<div class="ptop"><span class="num">' + clockText() + '</span><span class="small"><b>' + esc(dateText(true)) + '</b><i>' + esc(dateText()) + '</i></span>' + (V.weather && V.weather.temp != null ? '<button class="pt-b" data-go="weather">' + ic('weather', 22) + Math.round(V.weather.temp) + '\u00b0</button>' : '') + '<button class="pt-b" data-go="system" aria-label="System">' + ic('system', 22) + (V.ok ? '' : '<span class="dot bad"></span>') + '</button></div><header class="pg"><h1 class="num">' + t + '</h1><span class="sub">' + (sub || '') + '</span></header>' + notConnected(); }
   function notConnected() { return V.ok ? '' : '<div class="note" style="border-color:var(--bad);color:var(--ink)">' + esc(V.error) + (/token/.test(V.error || '') ? ' <a href="/setup" style="color:var(--solar)">Set up</a>' : '') + '</div>'; }
 
   /* The house: cut out of its own midday picture once, in the browser, so it can stand on any sky without a box
@@ -396,43 +396,52 @@
     return parts.length ? '<div class="fry-row">' + parts.join('') + '</div>' : '';
   }
 
+  /* Two short sentences: what is lit, then the one thing worth knowing next. */
+  function homeSay() {
+    var on = V.rooms.filter(function (r) { return r.any_on; }).map(function (r) { return '<em>' + esc(r.name) + '</em>'; });
+    var a = !on.length ? 'All lights are off.' : on.length === 1 ? on[0] + ' is lit.' : on.length === 2 ? on[0] + ' and ' + on[1] + ' are lit.' : '<em>' + on.length + ' rooms</em> are lit.';
+    var b = V.bins[0], names = b ? V.bins.filter(function (x) { return x.date === b.date; }).map(function (x) { return esc(x.name); }).join(' and ') : '', hr = new Date().getHours(), out = '';
+    var ev = V.agenda.filter(function (e) { return e.cal !== 'Bins' && !e.allday && new Date(e.start) > Date.now() && dayName(e.start) === 'Today'; })[0];
+    var mins = ev ? Math.round((new Date(ev.start) - Date.now()) / 60000) : 0;
+    if (ev && mins <= 90) out = esc(ev.summary) + ' in ' + mins + ' minute' + (mins === 1 ? '' : 's') + '.';
+    else if (b && b.days === 1 && hr >= 15) out = '<i>' + names + '</i> goes out tonight.';
+    else if (b && b.days === 0 && hr < 10) out = '<i>' + names + '</i> is collected today.';
+    else if (ev) out = esc(ev.summary) + ' at ' + hhmm(ev.start) + '.';
+    else { var tm = V.agenda.filter(function (e) { return e.cal !== 'Bins' && dayName(e.start) === 'Tomorrow'; })[0]; out = tm ? 'Tomorrow: ' + esc(tm.summary) + '.' : 'Nothing else today.'; }
+    return a + ' <span>' + out + '</span>';
+  }
+  function homeHero() {
+    var sc = scene(), w = V.weather, d0 = w && w.daily && w.daily[0], art = sc ? houseArt(sc) : '', sky = sc ? skyArt(sc) : ''; if (sc) findWindows();
+    return '<section class="hh' + (sc ? '' : ' bare') + '"><div class="hh-sky" style="background:' + skyCss(wxKind(w && w.state)) + '">' + (sky ? '<img src="' + sky + '" alt="">' : '') + '</div>' +
+      (sc ? '<button class="hh-house" data-go="energy" aria-label="Energy"><span>' + (art ? '<img class="hf-art" src="' + art + '" alt="The house">' + winImgs(winLevel) : '') + '</span></button>' : '') +
+      '<div class="hh-top"><div><div class="num hh-clk">' + clockText() + '</div><div class="hh-d">' + esc(dateText(true)) + '</div></div>' +
+      (w ? '<button class="hh-wx" data-go="weather"><b class="num">' + Math.round(w.temp) + '\u00b0</b><span>' + esc(wxText(w.state)) + (d0 && d0.temperature != null ? '<br>High ' + Math.round(d0.temperature) + '\u00b0 \u00b7 low ' + Math.round(d0.templow) + '\u00b0' : '') + '</span></button>' : '') + '</div>' +
+      '<div class="hh-say"><h1 class="num">' + homeSay() + '</h1>' + fryerLine() + '</div></section>';
+  }
+  function homeRooms() {
+    return '<section class="hr"><div class="hr-h"><h2>Rooms</h2><span class="hint">Tap to switch, slide to dim</span>' + (V.lights_on ? '<button class="btn" data-act="all_off">All off</button>' : '') + '</div><div class="hr-g">' + V.rooms.map(function (r) {
+      var L = r.lights.filter(function (l) { return !l.unavailable; }), dm = L.filter(function (l) { return l.dim; }), lit = dm.filter(function (l) { return l.on; });
+      var b = lit.length ? Math.round(lit.reduce(function (t, l) { return t + l.brightness; }, 0) / lit.length) : 0, off = r.lights.length && !L.length;
+      return '<button class="rt' + (r.any_on ? ' on' : '') + '" data-act="room" data-on="' + (r.any_on ? 0 : 1) + '" data-ents="' + esc(r.entities.join(',')) + '" aria-pressed="' + !!r.any_on + '"' + (off ? ' disabled' : '') +
+        (dm.length ? ' data-dim="' + b + '" data-dents="' + esc((lit.length ? lit : dm).map(function (l) { return l.entity; }).join(',')) + '" style="--b:' + (r.any_on ? b || 100 : 0) + '%"' : ' style="--b:' + (r.any_on ? 100 : 0) + '%"') + '><b>' + esc(r.name) + '</b><span class="ls">' + (off ? 'Offline' : r.any_on ? (b ? b + '%' : 'On') : 'Off') + '</span></button>';
+    }).join('') + '</div></section>';
+  }
+  function homeDoor() {
+    var c = (V.cameras || []).find(function (x) { return x.bell; }) || (V.cameras || [])[0]; if (!c) return '';
+    var pic = camPic(c), bad = !pic || camBad[c.id] === pic, last = [c.ding ? 'Rang ' + ago(c.ding) : '', c.motion ? 'Movement ' + ago(c.motion) : ''].filter(Boolean);
+    return '<div class="card hd" data-go="cameras" role="button" tabindex="0" data-cam="' + esc(c.id) + '">' + (bad ? '<span class="hd-i">' + ic('cameras', 44) + '</span>' : '<img class="cam-pic" src="' + esc(pic) + '" alt="' + esc(c.name) + '">') +
+      '<div class="hd-b"><span class="mt"><b>' + esc(c.name) + '</b><span class="small">' + esc(!c.online ? 'Offline' : last[c.motion && (!c.ding || c.motion > c.ding) ? last.length - 1 : 0] || 'Nothing yet') + '</span></span>' +
+      (c.live ? '<button class="ib" data-act="live" data-cam="' + esc(c.id) + '" aria-label="Watch live">' + ic('play', 20) + '</button>' : '') + '</div></div>';
+  }
   function pgHome() {
-    var h = new Date().getHours(), greet = h < 5 ? 'Hello' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
-    var b = V.bins[0], next = V.agenda.filter(function (e) { return e.cal !== 'Bins' && (e.end || e.start) >= localISO(); }).slice(0, 5);
-    var P = livePower(), w = V.weather, np = nowPlaying(), wk = wxKind(w && w.state), nt = isNight();
-    var d0 = w && w.daily && w.daily[0], hiLo = d0 && d0.temperature != null ? 'High ' + Math.round(d0.temperature) + '° · low ' + Math.round(d0.templow) + '°' : '';
-    var chips = [
-      ['lights', (V.lights_on ? V.lights_on + ' light' + (V.lights_on > 1 ? 's' : '') + ' on' : 'All lights off'), V.lights_on ? 'var(--solar)' : 'var(--dim)'],
-      b ? ['calendar', esc(b.name) + ' · ' + binWhen(b).toLowerCase(), b.colour] : null,
-      V.elec.current_rate ? ['energy', pence(V.elec.current_rate) + '/kWh now', 'var(--grid)'] : null
-    ].filter(Boolean);
-    var onRooms = V.rooms.filter(function (r) { return r.any_on; });
-    return header('Home', '') +
-      '<section class="hero wx-hero" style="background:' + skyCss(wk) + '">' +
-      (w ? '<button class="hero-wx" data-go="weather">' + wxIcon(w.state, 84, nt) + '<span class="num">' + Math.round(w.temp) + '°</span><span class="small">' + esc(wxText(w.state)) + (hiLo ? '<br>' + hiLo : '') + '</span></button>' : '') +
-      '<div><span class="hero-d">' + esc(dateText(true)) + '</span><h2>' + greet + '</h2><div class="line">' + esc(summaryLine()) + '</div>' + fryerLine() + '</div></section>' +
-      // Energy in one card: now, today, tomorrow's sun
-      '<button class="card hen" data-go="energy">' +
-        '<div><span class="lbl">Using now</span><span class="num">' + (P && P.home != null ? k1(P.home) + '<span class="unit"> kW</span>' : '–') + '</span><span class="small">' + (V.elec.current_rate ? pence(V.elec.current_rate) + '/kWh' : '') + '</span></div>' +
-        '<div><span class="lbl">Used today</span><span class="num">' + kwh(V.elec.current_accumulative_consumption) + '<span class="unit"> kWh</span></span><span class="small">' + (V.elec.current_accumulative_cost ? pounds(V.elec.current_accumulative_cost) + ' so far' : '') + '</span></div>' +
-        '<div><span class="lbl">Solar tomorrow</span><span class="num" style="color:var(--solar)">' + f1(V.solar.tomorrow) + '<span class="unit"> kWh</span></span><span class="small">Forecast</span></div>' +
-      '</button>' +
-      // Lights and bins on the left, the media player two rows tall on the right
-      '<div class="hgrid">' +
-      tile('lights', 'Lights', V.lights_on ? V.lights_on + ' on' : 'All off', V.lights_on ? 'var(--solar)' : 'var(--ink)', onRooms.map(function (r) { return r.name; }).join(', ') || 'Tap to control') +
-      (function () {
-        var same = b ? V.bins.filter(function (x) { return x.date === b.date; }) : [];
-        return '<button class="card tile hbins" data-go="calendar"><span class="hb-txt"><span class="lbl">Next bins</span><span class="num big" style="color:' + (b && b.days <= 1 ? 'var(--solar)' : 'var(--ink)') + '">' + (b ? (b.days != null && b.days > 1 ? dayName(b.date) : binWhen(b)) : '–') + '</span>' +
-          '<span class="small">' + (b ? esc(same.map(function (x) { return x.name; }).join(' + ')) + (b.days === 1 ? ' · out tonight' : '') : 'No dates yet') + '</span></span>' +
-          '<span class="hb-pics">' + same.map(function (x) { return binSvg(x.colour, 64); }).join('') + '</span></button>';
-      })() +
-      homeMedia(np) + '</div>' +
-      (V.shopping ? '<div class="h2c">' : '') +
-      '<section class="card"><h2 class="lbl">Coming up</h2>' + (next.length ? next.slice(0, 3).map(evRow).join('') : '<div class="empty">Nothing in the calendar.</div>') + '</section>' +
-      (V.shopping ? shopCard() + '</div>' : '') +
-      '<section class="card"><div class="sec-h"><h2 class="lbl">Rooms</h2><button class="btn pri" data-act="all_off">All lights off</button></div><div class="qrooms big' + (V.rooms.length > 8 ? ' five' : '') + '">' + V.rooms.map(function (r) {
-        return '<button class="qroom' + (r.any_on ? ' on' : '') + '" data-act="room" data-on="' + (r.any_on ? 0 : 1) + '" data-ents="' + esc(r.entities.join(',')) + '">' + ic('lights', 24) + '<span>' + esc(r.name) + '</span></button>';
-      }).join('') + '</div></section>';
+    var next = V.agenda.filter(function (e) { return e.cal !== 'Bins' && (e.end || e.start) >= localISO(); }).slice(0, 3), P = livePower(), b = V.bins[0], door = homeDoor();
+    var cost = ((V.elec.current_accumulative_cost || {}).value || 0) + ((V.gas.current_accumulative_cost || {}).value || 0), same = b ? V.bins.filter(function (x) { return x.date === b.date; }) : [];
+    var fig = function (go, v, unit, label, col) { return '<button data-go="' + go + '"><b class="num"' + (col ? ' style="color:' + col + '"' : '') + '>' + v + (unit ? '<i>' + unit + '</i>' : '') + '</b><span>' + label + '</span></button>'; };
+    return homeHero() + notConnected() +
+      '<section class="hs' + (b ? '' : ' three') + '">' + fig('energy', P && P.home != null ? k1(P.home) : '\u2013', 'kW', 'Using now') + fig('energy', cost ? '\u00a3' + cost.toFixed(2) : '\u2013', '', 'Spent today') + fig('energy', f1(V.solar.tomorrow), 'kWh', 'Sun tomorrow', 'var(--solar)') +
+      (b ? '<button class="hs-b" data-go="calendar">' + same.map(function (x) { return binSvg(x.colour, 40); }).join('') + '<span><b>' + (b.days != null && b.days > 1 ? dayName(b.date) : binWhen(b)) + '</b><span>' + esc(same.map(function (x) { return x.name; }).join(' + ')) + '</span></span></button>' : '') + '</section>' +
+      homeRooms() + '<div class="hm2' + (door ? '' : ' solo') + '">' + homeMedia(nowPlaying()) + door + '</div>' +
+      '<div class="h2c' + (V.shopping ? '' : ' solo') + '"><section class="card cu"><div class="sec-h"><h2>Coming up</h2><button class="sh-add" data-go="calendar">Calendar</button></div>' + (next.length ? next.map(evRow).join('') : '<div class="empty">Nothing in the calendar.</div>') + '</section>' + (V.shopping ? shopCard() : '') + '</div>';
   }
   /* ---------------- shopping list ---------------- */
   function shopRow(i) {
@@ -441,7 +450,7 @@
   function shopCard() {
     // Three items, so the page still fits the wall screen; the rest are one tap away.
     var L = V.shopping.items;
-    return '<section class="card shop"><div class="sec-h"><h2 class="lbl">Shopping list</h2><button class="sh-add" data-act="shop_open">' + (L.length > 3 ? 'See all ' + L.length : 'Add') + '</button></div>' +
+    return '<section class="card shop"><div class="sec-h"><h2>Shopping list</h2><button class="sh-add" data-act="shop_open">' + (L.length > 3 ? 'See all ' + L.length : 'Add') + '</button></div>' +
       (L.length ? L.slice(0, 3).map(shopRow).join('') : '<div class="empty">Nothing on the list. Say \u201cAlexa, add milk to the shopping list\u201d.</div>') + '</section>';
   }
   function shopOpen() {
@@ -1222,7 +1231,7 @@
     if (a.tagName === 'CANVAS') return;
     morphKids(a, b);
   }
-  function tick() { $('time').textContent = clockText(); $('date').textContent = dateText(); var p = document.querySelector('.ptop .num'); if (p) p.textContent = clockText(); }
+  function tick() { $('time').textContent = clockText(); $('date').textContent = dateText(); document.querySelectorAll('.ptop .num, .hh-clk').forEach(function (p) { p.textContent = clockText(); }); }
   /* The server holds each request until something changes, so updates show at once and an idle screen does nothing. */
   var ver = '', fails = 0, inFlight = null, paintT = 0;
   function paint() {
@@ -1282,7 +1291,7 @@
   /* Slide across a bulb to dim it. A tap still switches it. */
   var drag = null, slid = 0;
   document.addEventListener('pointerdown', function (ev) {
-    var b = ev.target.closest('.lt[data-dim]'); if (!b || b.disabled) return;
+    var b = ev.target.closest('[data-dim]'); if (!b || b.disabled) return;
     drag = { b: b, x: ev.clientX, y: ev.clientY, from: +b.dataset.dim, w: b.getBoundingClientRect().width, on: false, v: null };
   });
   document.addEventListener('pointermove', function (ev) {
@@ -1296,7 +1305,7 @@
     var d = drag; drag = null; if (!d || !d.on) return;
     d.b.classList.remove('sliding'); slid = Date.now();
     if (ev.type === 'pointercancel') { busyUntil = 0; draw(); return; }
-    act({ entity: d.b.dataset.e, action: 'brightness', value: d.v });
+    if (d.b.dataset.dents) act({ action: 'room_brightness', entities: d.b.dataset.dents.split(','), value: d.v }); else act({ entity: d.b.dataset.e, action: 'brightness', value: d.v });
   }
   document.addEventListener('pointerup', dragEnd); document.addEventListener('pointercancel', dragEnd);
   document.addEventListener('click', function (ev) { if (Date.now() - slid < 350) { ev.stopPropagation(); ev.preventDefault(); } }, true);
