@@ -321,8 +321,16 @@
   var echoSel = null;
   // What to say to Alexa for something typed in the Play box.
   // Saying what kind of thing it is ("the song …", "the playlist …") makes Alexa far more accurate.
-  var ASK_KINDS = [['song', 'Song'], ['artist', 'Artist'], ['album', 'Album'], ['playlist', 'Playlist'], ['station', 'Radio']];
-  var askKind = 'song';
+  // Playlist first: on Spotify Free, Alexa plays playlists, artists and albums (shuffled) but not single songs.
+  var ASK_KINDS = [['playlist', 'Playlist'], ['artist', 'Artist'], ['album', 'Album'], ['station', 'Radio'], ['song', 'Song']];
+  var ASK_HINT = {
+    playlist: 'One of your Spotify playlists, by its name. For one exact song, make a playlist with just that song in it.',
+    artist: 'Plays a shuffled mix of their songs.',
+    album: 'Plays the album, shuffled.',
+    station: 'A radio station, like \u201cBBC Radio 2\u201d or \u201cCapital FM\u201d.',
+    song: 'On Spotify Free, Alexa plays a mix based on the song, not always the song itself. A one-song playlist works better.'
+  };
+  var askKind = 'playlist';
   function echoCmd(t, kind) {
     t = t.trim();
     if (/^play\b/i.test(t)) return t;
@@ -337,9 +345,9 @@
     var el = document.createElement('div'); el.className = 'ask-wrap'; el.id = 'ask';
     el.innerHTML = '<form class="ask card"><div class="ask-h"><b>Play on ' + esc(where) + '</b><button type="button" class="ib" data-x aria-label="Close">' + ic('close', 20) + '</button></div>' +
       '<div class="ask-kinds">' + ASK_KINDS.map(function (k) { return '<button type="button" class="chip' + (k[0] === askKind ? ' on' : '') + '" data-k="' + k[0] + '">' + k[1] + '</button>'; }).join('') + '</div>' +
-      '<div class="ask-row"><input id="askq" type="text" autocomplete="off" enterkeyhint="go" placeholder="A song, artist, album, playlist or station">' +
+      '<div class="ask-row"><input id="askq" type="text" autocomplete="off" enterkeyhint="go" placeholder="Name of the playlist, artist, album or station">' +
       '<button class="btn pri" type="submit">' + ic('play', 18) + 'Play</button></div>' +
-      '<div class="ask-tip" id="askwill">Pick what it is, then type its name. For a song, adding the artist helps: \u201cShake It Off by Taylor Swift\u201d.</div>' +
+      '<div class="ask-tip" id="askwill">' + ASK_HINT[askKind] + '</div>' +
       (rec.length ? '<div class="ask-rec">' + rec.map(function (r) {
         return '<span class="chip"><button type="button" data-r="' + esc(r) + '">' + esc(r.replace(/^play (the (song|album|playlist) |songs by )?/i, '').replace(/ on spotify$/i, '')) + '</button><button type="button" class="rx" data-f="' + esc(r) + '" aria-label="Forget">\u00d7</button></span>'; }).join('') + '</div>' : '') + '</form>';
     document.body.appendChild(el);
@@ -348,7 +356,10 @@
       cmd = (cmd || '').trim(); if (!cmd) return;
       act({ action: 'alexa', device: x.id, command: cmd, remember: cmd }); toast('Sent to Alexa: \u201c' + cmd + '\u201d'); el.remove();
     };
-    var preview = function () { var v = $('askq').value.trim(); $('askwill').textContent = v ? 'Alexa will hear: \u201c' + echoCmd(v, askKind) + '\u201d' : 'Pick what it is, then type its name.'; };
+    var preview = function () {
+      var v = $('askq').value.trim();
+      $('askwill').textContent = ASK_HINT[askKind] + (v ? ' Alexa will hear: \u201c' + echoCmd(v, askKind) + '\u201d' : '');
+    };
     el.querySelector('form').onsubmit = function (e) { e.preventDefault(); var v = $('askq').value.trim(); if (v) go(echoCmd(v, askKind)); };
     el.querySelector('#askq').oninput = preview;
     el.onclick = function (e) {
