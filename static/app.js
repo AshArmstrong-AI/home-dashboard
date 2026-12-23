@@ -81,21 +81,32 @@
   function moreOpen() {
     if ($('more')) return;
     var el = document.createElement('div'); el.id = 'more'; el.innerHTML = '<div class="more-in" role="dialog" aria-label="More pages"><div class="more-g"></div></div>';
-    el.addEventListener('click', function (ev) { if (!ev.target.closest('[data-go]')) history.back(); });
-    document.body.appendChild(el); history.pushState({ more: 1 }, '', '#' + page); moreFill();
+    el.addEventListener('click', function (ev) { if (!ev.target.closest('[data-go]')) moreShut(); });
+    document.body.appendChild(el); if (!(history.state || {}).sub) history.pushState({ more: 1 }, '', '#' + page); moreFill();
   }
   function moreClose() { var m = $('more'); if (m) m.remove(); }
+  function moreShut() { if ((history.state || {}).more) history.back(); else moreClose(); }
+  /* On a phone the browser remembers at most two places: Home, and the page being looked at. The Home button always shows Home:
+     stepping back only tidies that memory, and wherever it lands (the timetable keeps steps of its own) Home stays on screen. */
+  var homeUntil = 0;
   function goPage(to) {
-    var sheet = !!$('more'), st = history.state || {}; moreClose();
-    if (to === page && !sheet) return;
-    page = to;
-    if (SMALL.matches && !sheet && to !== 'home' && !st.sub) history.pushState({ sub: 1 }, '', '#' + to);
-    else if (SMALL.matches && !sheet && to === 'home' && st.sub) history.back();
-    else history.replaceState(SMALL.matches && to !== 'home' ? { sub: 1 } : null, '', '#' + to);
+    var st = history.state || {}, was = page; moreClose(); page = to; homeUntil = 0;
+    if (!SMALL.matches) return history.replaceState(null, '', '#' + to);
+    if (to === 'home') {
+      history.replaceState(null, '', '#home');
+      if (st.sub || st.more) { homeUntil = Date.now() + 1000; history.back(); }
+    } else if (st.sub || st.more || was === to) history.replaceState({ sub: 1 }, '', '#' + to);
+    else history.pushState({ sub: 1 }, '', '#' + to);
+  }
+  function landed() {
+    moreClose();
+    if (Date.now() < homeUntil) { page = 'home'; if (location.hash !== '#home') history.replaceState(null, '', '#home'); }
+    else page = (location.hash || '#home').slice(1);
+    draw();
   }
   var SMALL = window.matchMedia('(max-width: 600px), (max-width: 1100px) and (min-aspect-ratio: 4/5) and (max-aspect-ratio: 3/2)');
-  window.addEventListener('popstate', moreClose);
-  SMALL.addEventListener('change', function () { if ($('more')) history.back(); if (V) draw(); });
+  window.addEventListener('popstate', landed);
+  SMALL.addEventListener('change', function () { if ($('more')) moreShut(); if (V) draw(); });
 
   /* ---------------- pages ---------------- */
   function header(t, sub) { return '<div class="ptop"><span class="num">' + clockText() + '</span><span class="small"><b>' + esc(dateText(true)) + '</b><i>' + esc(dateText()) + '</i></span>' + (V.weather && V.weather.temp != null ? '<button class="pt-b" data-go="weather">' + ic('weather', 22) + Math.round(V.weather.temp) + '\u00b0</button>' : '') + '</div><header class="pg"><h1 class="num">' + t + '</h1><span class="sub">' + (sub || '') + '</span></header>' + notConnected(); }
@@ -1361,7 +1372,7 @@
     if (t.dataset.act === 'night_to') nightSave({ to: t.value });
     if (t.dataset.act === 'source') act({ entity: t.dataset.e, action: 'source', value: t.value });
   });
-  window.addEventListener('hashchange', function () { page = (location.hash || '#home').slice(1); draw(); });
+  window.addEventListener('hashchange', landed);
 
   tick(); setInterval(tick, 1000); nightTick(); setInterval(nightTick, 1000);
   load();
