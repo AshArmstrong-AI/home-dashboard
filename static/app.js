@@ -99,6 +99,16 @@
 
   /* ---------------- pages ---------------- */
   function header(t, sub) { return '<div class="ptop"><span class="num">' + clockText() + '</span><span class="small"><b>' + esc(dateText(true)) + '</b><i>' + esc(dateText()) + '</i></span>' + (V.weather && V.weather.temp != null ? '<button class="pt-b" data-go="weather">' + ic('weather', 22) + Math.round(V.weather.temp) + '\u00b0</button>' : '') + '</div><header class="pg"><h1 class="num">' + t + '</h1><span class="sub">' + (sub || '') + '</span></header>' + notConnected(); }
+  /* The top of every page: a picture that belongs to the page, one plain sentence, and the main button. */
+  function topBar() {
+    return '<div class="ptop"><span class="num">' + clockText() + '</span><span class="small"><b>' + esc(dateText(true)) + '</b><i>' + esc(dateText()) + '</i></span>' + (V.weather && V.weather.temp != null && page !== 'weather' ? '<button class="pt-b" data-go="weather">' + ic('weather', 22) + Math.round(V.weather.temp) + '\u00b0</button>' : '') + '</div>';
+  }
+  function pageTop(kind, title, sub, o) {
+    o = o || {};
+    return '<section class="ph ph-' + kind + '"><div class="ph-bg"' + (o.css ? ' style="' + o.css + '"' : '') + '>' + (o.bg || '') + '</div>' + topBar() + (o.body || '') +
+      '<div class="ph-t"><div><h1 class="num">' + title + '</h1>' + (sub ? '<p>' + sub + '</p>' : '') + '</div>' + (o.right || '') + '</div></section>' + notConnected();
+  }
+  function skyBg(dim) { var sc = scene(), k = sc ? skyArt(sc) : ''; return { css: 'background:' + skyCss(wxKind(V.weather && V.weather.state)), bg: k ? '<img src="' + k + '" alt=""' + (dim ? ' class="dim"' : '') + '>' : '' }; }
   function notConnected() { return V.ok ? '' : '<div class="note" style="border-color:var(--bad);color:var(--ink)">' + esc(V.error) + (/token/.test(V.error || '') ? ' <a href="/setup" style="color:var(--solar)">Set up</a>' : '') + '</div>'; }
 
   /* The house: cut out of its own midday picture once, in the browser, so it can stand on any sky without a box
@@ -419,12 +429,13 @@
       '<div class="hh-say"><h1 class="num">' + homeSay() + '</h1>' + fryerLine() + '</div></section>';
   }
   function homeRooms() {
-    return '<section class="hr"><div class="hr-h"><h2>Rooms</h2><span class="hint">Tap to switch, slide to dim</span>' + (V.lights_on ? '<button class="btn" data-act="all_off">All off</button>' : '') + '</div><div class="hr-g">' + V.rooms.map(function (r) {
+    return '<section class="hr"><div class="hr-h"><h2>Rooms</h2><span class="hint">Tap to switch, slide to dim</span>' + (V.lights_on ? '<button class="btn" data-act="all_off">All off</button>' : '') + '</div><div class="hr-g">' + V.rooms.map(roomTile).join('') + '</div></section>';
+  }
+  function roomTile(r) {
       var L = r.lights.filter(function (l) { return !l.unavailable; }), dm = L.filter(function (l) { return l.dim; }), lit = dm.filter(function (l) { return l.on; });
       var b = lit.length ? Math.round(lit.reduce(function (t, l) { return t + l.brightness; }, 0) / lit.length) : 0, off = r.lights.length && !L.length;
       return '<button class="rt' + (r.any_on ? ' on' : '') + '" data-act="room" data-on="' + (r.any_on ? 0 : 1) + '" data-ents="' + esc(r.entities.join(',')) + '" aria-pressed="' + !!r.any_on + '"' + (off ? ' disabled' : '') +
         (dm.length ? ' data-dim="' + b + '" data-dents="' + esc((lit.length ? lit : dm).map(function (l) { return l.entity; }).join(',')) + '" style="--b:' + (r.any_on ? b || 100 : 0) + '%"' : ' style="--b:' + (r.any_on ? 100 : 0) + '%"') + '><b>' + esc(r.name) + '</b><span class="ls">' + (off ? 'Offline' : r.any_on ? (b ? b + '%' : 'On') : 'Off') + '</span></button>';
-    }).join('') + '</div></section>';
   }
   function homeDoor() {
     var c = (V.cameras || []).find(function (x) { return x.bell; }) || (V.cameras || [])[0]; if (!c) return '';
@@ -514,7 +525,10 @@
   }
   function pgLights() {
     var on = V.rooms.filter(function (r) { return r.any_on; }).length;
-    var html = header('Lights', (V.lights_on ? V.lights_on + ' on in ' + on + ' room' + (on > 1 ? 's' : '') : 'All off') + '<span class="hint"> \u00b7 slide a light to dim it</span>' + (V.lights_on ? '<button class="btn pri" data-act="all_off">All lights off</button>' : ''));
+    var sc = scene(), art = sc ? houseArt(sc) : '', o = skyBg(); if (sc) findWindows();
+    o.body = art ? '<div class="lh"><img class="hf-art" src="' + art + '" alt="The house">' + winImgs(winLevel) + '</div>' : '';
+    o.right = V.lights_on ? '<button class="btn pri" data-act="all_off">All off</button>' : '';
+    var html = pageTop('lights', V.lights_on ? '<em>' + V.lights_on + ' light' + (V.lights_on > 1 ? 's' : '') + '</em> on in ' + on + ' room' + (on > 1 ? 's' : '') : 'All lights are off', 'Tap to switch, slide to dim', o);
     var curFloor = null, floors = V.rooms.some(function (r) { return r.floor; });
     if (!floors) html += '<div class="rooms">';
     V.rooms.forEach(function (r) {
@@ -526,24 +540,13 @@
         curFloor = r.floor;
       }
       var list = r.lights, names = lightNames(r);
-      var dimmable = list.filter(function (l) { return l.dim && !l.unavailable; });
-      var lit = dimmable.filter(function (l) { return l.on; });
-      var bri = lit.length ? Math.round(lit.reduce(function (a, l) { return a + l.brightness; }, 0) / lit.length) : 0;
-      var dimEnts = (lit.length ? lit : dimmable).map(function (l) { return l.entity; });
-      var off = list.filter(function (l) { return l.unavailable; }).length;
-      // Rooms with three or more lights (like the kitchen) get a full row.
-      html += '<section class="card room' + (r.any_on ? ' lit' : '') + (list.length >= 3 ? ' wide' : list.length === 1 && !r.scenes.length ? ' one' : list.length === 2 ? ' two' : '') + '">' +
-        '<div class="room-h"><span class="rbulb' + (r.any_on ? ' on' : '') + '">' + ic('lights', 22) + '</span><div style="flex:1;min-width:0"><h2>' + esc(r.name) + '</h2><div class="small">' +
-        (r.any_on ? r.on + ' of ' + r.count + ' on' + (bri ? ' · ' + bri + '%' : '') : 'Off') + (off ? ' · ' + off + ' offline' : '') + '</div></div>' +
-        '<button class="sw big' + (r.any_on ? ' on' : '') + '" data-act="room" data-on="' + (r.any_on ? 0 : 1) + '" data-ents="' + esc(r.entities.join(',')) + '" aria-label="' + esc(r.name) + ' all lights" aria-pressed="' + r.any_on + '"></button></div>' +
-        '<div class="lts">' + list.map(function (l, li) {
+      html += '<section class="lr' + (list.length >= 3 ? ' wide' : '') + (list.length > 1 ? ' multi' : '') + '">' + roomTile(r) +
+        (list.length > 1 ? '<div class="lts">' + list.map(function (l, li) {
           var st = l.unavailable ? 'Offline' : l.on ? (l.dim ? l.brightness + '%' : 'On') : 'Off';
           return '<button class="lt' + (l.on ? ' on' : '') + '" data-act="toggle" data-e="' + l.entity + '" aria-pressed="' + l.on + '"' + (l.unavailable ? ' disabled' : '') + (l.dim ? ' data-dim="' + (l.on ? l.brightness : 0) + '"' : '') + (l.on && l.dim ? ' style="--b:' + l.brightness + '%"' : '') + '>' +
-            ic(l.unavailable ? 'off' : 'lights', 20) + '<span class="ln">' + esc(names[li]) + '</span>' + (list.length === 1 ? '<span class="rn">' + esc(r.name) + '</span>' : '') + '<span class="ls">' + st + '</span></button>';
-        }).join('') + '</div>' +
-        (dimmable.length > 1 && !r.grouped ? '<div class="rdim">' + ic('solar', 18) + '<input type="range" min="0" max="100" value="' + bri + '" style="--p:' + bri + '%" data-act="room_brightness" data-ents="' + esc(dimEnts.join(',')) + '" aria-label="' + esc(r.name) + ' brightness"></div>' : '') +
-        (r.scenes.length ? '<div class="scenes">' + r.scenes.map(function (sc) { return '<button class="scene" data-act="scene" data-e="' + sc.entity + '">' + esc(sc.name) + '</button>'; }).join('') + '</div>' : '') +
-        '</section>';
+            '<span class="ln">' + esc(names[li]) + '</span><span class="ls">' + st + '</span></button>';
+        }).join('') + '</div>' : '') +
+        (r.scenes.length ? '<div class="scenes">' + r.scenes.map(function (sc) { return '<button class="scene" data-act="scene" data-e="' + sc.entity + '">' + esc(sc.name) + '</button>'; }).join('') + '</div>' : '') + '</section>';
     });
     return html + '</div>' + (V.rooms.length ? '' : '<div class="empty">No lights found in Home Assistant yet.</div>');
   }
@@ -757,14 +760,15 @@
     var by = function (c) { return V.media.filter(function (x) { return x.cat === c; }); };
     var tvs = by('video'), music = by('music'), games = by('game');
     var tv = tvs.find(function (x) { return x.remote; }) || tvs[0] || null;
-    var html = header('Media', mediaVal() || 'Nothing on');
-    if (!V.media.length) return html + '<div class="empty">No TVs, speakers or consoles found yet.</div>';
+    if (!V.media.length) return pageTop('media', 'Nothing here yet', '') + '<div class="empty">No TVs, speakers or consoles found yet.</div>';
     // Watch: the TV, with the four apps underneath
-    if (tv) html += '<section class="card msec"><h2>' + ic('media', 20) + 'Watch</h2>' + playerCard(tv, 'video', {}) +
+    var tvc = tv && isOn(tv) ? (APPS_WATCH.concat(APPS_LISTEN).find(function (a) { return a[1] === tv.app; }) || [0, 0, '#2B4A6B'])[2] : '#1B222C', html = pageTop('media', mediaVal() ? mediaVal().replace(/ now$/, '') : 'Nothing playing', '',
+      { css: 'background:linear-gradient(160deg,rgba(7,9,12,.42),rgba(7,9,12,.66)),' + tvc, bg: tv && isOn(tv) && tv.picture ? '<img class="blur" src="' + esc(picUrl(tv.picture)) + '" alt="">' : '', body: '' }).replace(/<div class="ph-t">.*?<\/div><\/div><\/section>/, '');
+    if (!tv) html += '</section>'; else html += playerCard(tv, 'video', {}) +
       '<div class="apps four">' + APPS_WATCH.map(function (a) {
         var cur = isOn(tv) && tv.app === a[1];
         return '<button class="appt' + (cur ? ' cur' : '') + '" style="--c:' + a[2] + '"' + (cur ? ' disabled' : ' data-act="' + (isOn(tv) ? 'm_launch' : 'm_toggle') + '" data-e="' + tv.entity + '" data-app="' + a[0] + '"') + '><span>' + esc(a[1]) + '</span>' + (cur ? '<i class="small">On now</i>' : '') + '</button>';
-      }).join('') + '</div></section>';
+      }).join('') + '</div></section>' + notConnected();
     // Listen: Spotify (or YouTube Music) playing on the TV, or any speaker Home Assistant knows
     var musicOnTv = tv && isOn(tv) && (tv.app === 'Spotify' || tv.app === 'YouTube Music');
     var speaker = music.find(active) || music.find(isOn) || music[0];
@@ -810,7 +814,17 @@
 
 
   function pgCalendar() {
-    var html = header('Calendar', 'Next two weeks');
+    var nx = V.agenda.filter(function (e) { return e.cal !== 'Bins' && (e.allday ? (e.end || e.start) > localISO() || e.start.slice(0, 10) === localISO() : new Date(e.end || e.start) > Date.now()); })[0];
+    var html = pageTop('cal', nx ? '<em>' + esc(nx.summary) + '</em>' : 'Nothing coming up', nx ? dayName(nx.start, true) + (nx.allday ? '' : ' at ' + hhmm(nx.start)) : 'The next two weeks are clear', skyBg(true));
+    var wk = '', fc = (V.weather && V.weather.daily) || [];
+    for (var di = 0; di < 7; di++) {
+      var dt = new Date(); dt.setHours(12, 0, 0, 0); dt.setDate(dt.getDate() + di);
+      var iso = dt.getFullYear() + '-' + String(dt.getMonth() + 1).padStart(2, '0') + '-' + String(dt.getDate()).padStart(2, '0');
+      var evs = V.agenda.filter(function (e) { var a = e.start.slice(0, 10), b = (e.end || e.start).slice(0, 10); return e.cal !== 'Bins' && (a === iso || a < iso && (e.allday ? b > iso : b >= iso)); }), bn = V.bins.filter(function (x) { return x.date === iso; }), f = fc[di];
+      wk += '<button class="wk' + (di ? '' : ' now') + '" data-act="day" data-d="' + iso + '"' + (evs.length ? '' : ' disabled') + ' aria-label="' + dayName(iso, true) + ', ' + evs.length + ' event' + (evs.length === 1 ? '' : 's') + '"><span>' + dt.toLocaleDateString('en-GB', { weekday: 'short' }) + '</span><b class="num">' + dt.getDate() + '</b>' +
+        (f ? wxIcon(f.condition, 30, false) + '<i>' + Math.round(f.temperature) + '\u00b0</i>' : '') + '<em>' + evs.slice(0, 3).map(function (e) { return '<u style="background:' + e.colour + '"></u>'; }).join('') + bn.map(function (x) { return binSvg(x.colour, 18); }).join('') + '</em></button>';
+    }
+    html += '<section class="wks">' + wk + '</section>';
     if (V.bins.length) html += '<div class="bins-row">' + V.bins.map(function (b) {
       var soon = b.days != null && b.days <= 1;
       return '<section class="card bin' + (soon ? ' soon' : '') + '">' + binSvg(b.colour) + '<div style="flex:1;min-width:0"><div class="small">' + esc(b.name) + '</div>' +
@@ -823,7 +837,7 @@
     var keys = Object.keys(days).sort();
     if (!keys.length) return html + '<div class="empty">Nothing in the next two weeks.</div>';
     keys.forEach(function (d) {
-      html += '<div class="day"><h3>' + dayName(d, true) + '</h3>' + days[d].map(function (e) {
+      html += '<div class="day" id="d-' + d + '"><h3>' + dayName(d, true) + '</h3>' + days[d].map(function (e) {
         return '<div class="ev"><span class="bar" style="background:' + e.colour + '"></span><span class="t">' + (e.allday ? 'All day' : hhmm(e.start) + (e.end ? '–' + hhmm(e.end) : '')) + '</span>' +
           '<span><div class="s">' + esc(e.summary) + '</div><div class="c">' + esc(e.cal) + (e.location ? ' · ' + esc(e.location) : '') + '</div></span></div>';
       }).join('') + '</div>';
@@ -841,22 +855,15 @@
       : best ? ['Cheapest time later', 'From ' + hhmm(best.start) + ' at ' + (best.value * 100).toFixed(1) + 'p/kWh.'] : null;
     var sub = [P && P.home != null ? 'Using ' + k1(P.home) + ' kW' : '', rate && rate.value != null ? pence(rate) + '/kWh' : ''].filter(Boolean).join(' \u00b7 ');
     var vals = V.rates.map(function (r) { return r.value || 0; }), max = Math.max.apply(null, vals.concat(0)) || 1, min = Math.min.apply(null, vals.concat(max)), flat = V.rates.length && max - min < 0.005;
-    var html = header('Energy', 'Now, prices, solar and costs') +
-      (sc ? '<section class="card house-full">' + (function () { var k = skyArt(sc); return '<div class="hf-sky">' + (k ? '<img src="' + k + '" alt="">' : '') + '</div>'; })() +
-        '<div class="hf-top"><h2>' + (main ? 'Running on ' + main : 'Home') + '</h2><span class="hf-sub">' + sub + '</span></div>' + houseScene(sc) +
-        (function () {
-          // Stays until every window has a room, and says how many are left.
-          var left = WINS.filter(function (w) { return !winRoom(w); }).length; if (!left) return '';
-          return '<button class="hf-tip" data-act="windows">' + ic('lights', 18) + (left === WINS.length ? '<b>Match the windows to your rooms</b><span>So each one lights up with its room.</span>'
-            : '<b>' + left + ' window' + (left > 1 ? 's' : '') + ' still to match</b><span>Tap to pick the room' + (left > 1 ? 's' : '') + '.</span>') + '</button>';
-        })() +
-        (tip ? '<div class="hf-tip">' + ic('energy', 18) + '<b>' + tip[0] + '</b><span>' + tip[1] + '</span></div>' : '') + '</section>' : '') +
-      '<div class="grid gx">' +
-      (V.battery ? stat('Battery', V.battery.soc.value != null ? Math.round(V.battery.soc.value) + '%' : '–', 'var(--batt)', P && P.battery ? k1(P.battery) + ' kW ' + (P.battery > 0 ? 'going in' : 'coming out') : '') : '') +
-      stat('Electricity price', pence(rate), 'var(--grid)', flat ? 'The same all day' : e.next_rate ? 'Next ' + pence(e.next_rate) : '') +
-      (V.battery ? stat('Solar today', so.today != null ? f1(so.today) + '<span class="unit"> kWh</span>' : '–', 'var(--solar)', so.remaining != null ? f1(so.remaining) + ' kWh still to come' : 'Forecast')
-        : stat('Gas price', pence(g.current_rate), 'var(--warm)', 'per kWh')) +
-      '</div>';
+    var eo = skyBg(), bat = V.battery && V.battery.soc.value, fig = function (v, unit, label, col) { return '<div><b class="num"' + (col ? ' style="color:' + col + '"' : '') + '>' + v + (unit ? '<i>' + unit + '</i>' : '') + '</b><span>' + label + '</span></div>'; };
+    eo.body = sc ? houseScene(sc) : '';
+    var left = sc ? WINS.filter(function (w) { return !winRoom(w); }).length : 0;
+    var html = pageTop('energy', main ? 'Running on <em>' + main + '</em>' : 'Energy', sub, eo) +
+      '<section class="hs">' + fig(pence(rate), '', flat ? 'Electricity, all day' : e.next_rate ? 'Next ' + pence(e.next_rate) : 'Electricity', 'var(--grid)') + fig(pence(g.current_rate), '', 'Gas', 'var(--warm)') +
+      (V.battery ? fig(bat != null ? Math.round(bat) + '%' : '\u2013', '', 'Battery', 'var(--batt)') : fig(f1(so.today), 'kWh', 'Sun today', 'var(--solar)')) + fig(f1(V.battery ? so.remaining : so.tomorrow), 'kWh', V.battery ? 'Sun still to come' : 'Sun tomorrow', 'var(--solar)') + '</section>' +
+      (tip ? '<div class="hf-tip">' + ic('energy', 18) + '<b>' + tip[0] + '</b><span>' + tip[1] + '</span></div>' : '') +
+      (left ? '<button class="hf-tip" data-act="windows">' + ic('lights', 18) + (left === WINS.length ? '<b>Match the windows to your rooms</b><span>So each one lights up with its room.</span>'
+        : '<b>' + left + ' window' + (left > 1 ? 's' : '') + ' still to match</b><span>Tap to pick the room' + (left > 1 ? 's' : '') + '.</span>') + '</button>' : '');
     // Prices today as a short strip, when they change through the day.
     if (V.rates.length && !flat) {
       var nowT = Date.now();
@@ -941,11 +948,8 @@
   }
   function pgWeather() {
     var w = V.weather, k = wxKind(w.state), nt = isNight(), d = w.daily || [], d0 = d[0] || {};
-    var html = header('Weather', 'Forecast from Met.no') + '<div class="wx-page">';
-    html += '<section class="card wx-big" style="background:' + skyCss(k) + '">' + '<div class="wx-in">' +
-      wxIcon(w.state, 128, nt) + '<div class="wx-t"><div class="wx-now"><span class="num t">' + Math.round(w.temp) + '°</span><div><div class="c">' + esc(wxText(w.state)) + '</div>' +
-      '<div class="small">' + (w.feels != null ? 'Feels like ' + Math.round(w.feels) + '° · ' : '') + (d0.temperature != null ? 'High ' + Math.round(d0.temperature) + '° · low ' + Math.round(d0.templow) + '°' : '') + '</div></div></div>' +
-      '<div class="wx-story">' + esc(wxStory(w)) + '</div></div></div></section>';
+    var wo = skyBg(); wo.body = '<div class="wx-hero2"><div><b class="num">' + Math.round(w.temp) + '\u00b0</b><span>' + esc(wxText(w.state)) + '<br>' + (w.feels != null ? 'Feels like ' + Math.round(w.feels) + '\u00b0<br>' : '') + (d0.temperature != null ? 'High ' + Math.round(d0.temperature) + '\u00b0 \u00b7 low ' + Math.round(d0.templow) + '\u00b0' : '') + '</span></div>' + wxIcon(w.state, 170, nt) + '</div>';
+    var html = pageTop('weather', esc(wxStory(w)), '', wo) + '<div class="wx-page">';
     if (w.hourly && w.hourly.length) html += '<section class="card wx-hours"><div class="sec-h"><h2 class="lbl">Next 24 hours</h2><span class="small"><i class="key" style="background:#F5B841"></i>temperature <i class="key" style="background:rgba(90,169,255,.6)"></i>chance of rain</span></div>' +
       '<div class="hicons">' + w.hourly.filter(function (f, i) { return !(i % 3); }).map(function (f) { var hh = new Date(f.datetime).getHours(); return '<span>' + wxIcon(f.condition, 34, hh < 7 || hh >= 17) + '</span>'; }).join('') + '</div>' + hourChart(w.hourly) + '</section>';
     html += '<div class="wx-cols">';
@@ -969,7 +973,7 @@
   }
 
   function pgSystem() {
-    var html = header('System', '') + '<section class="card"><div class="room-h"><span class="dot' + (V.ok ? '' : ' bad') + '"></span><h2>' + (V.ok ? 'Connected to Home Assistant' : 'Not connected') + '</h2></div><div class="small" style="margin-top:6px">' + esc(V.error || 'Updated ' + new Date(V.updated * 1000).toLocaleTimeString('en-GB')) + '</div>' +
+    var html = pageTop('sys', V.ok ? 'Everything is connected' : '<em>Not connected</em>', 'Settings for this dashboard', skyBg(true)) + '<section class="card"><div class="room-h"><span class="dot' + (V.ok ? '' : ' bad') + '"></span><h2>' + (V.ok ? 'Connected to Home Assistant' : 'Not connected') + '</h2></div><div class="small" style="margin-top:6px">' + esc(V.error || 'Updated ' + new Date(V.updated * 1000).toLocaleTimeString('en-GB')) + '</div>' +
       '<div style="display:flex;gap:10px;margin-top:12px;flex-wrap:wrap"><a class="btn" href="/setup" style="display:inline-flex;align-items:center;text-decoration:none;color:var(--ink)">Change token</a><button class="btn" data-act="update">Check for app update</button>' + (findWindows().length ? '<button class="btn" data-act="windows">House windows and rooms</button>' : '') + '</div></section>';
     html += '<section class="card"><h2 class="lbl">Overnight clock</h2><div class="light" style="grid-template-columns:1fr auto"><span class="nm">Dim the wall screen to a clock at night</span>' +
       '<button class="sw blue' + (NIGHT.on ? ' on' : '') + '" data-act="night_on" aria-label="Overnight clock" aria-pressed="' + !!NIGHT.on + '"></button></div>' +
@@ -1048,8 +1052,8 @@
     });
   }
   function pgCameras() {
-    var cs = V.cameras || [], html = header('Cameras', cs.length > 1 ? cs.length + ' cameras' : 'Live view stops by itself after 3 minutes');
-    html += '<div class="cams' + (cs.length > 2 ? ' many' : '') + '">' + cs.map(function (c) {
+    var cs = V.cameras || [], one = cs.length === 1, html = one ? '<div class="cam-top">' + topBar() + '</div>' + notConnected() : pageTop('cams', cs.length + ' cameras', 'Live view stops by itself after 3 minutes', skyBg(true));
+    html += '<div class="cams' + (cs.length > 2 ? ' many' : one ? ' solo' : '') + '">' + cs.map(function (c) {
       var pic = camPic(c), bad = !pic || camBad[c.id] === pic, latest = [c.ding, c.motion].filter(Boolean).sort().pop();
       var facts = [c.bell ? ['bell', 'Last rung', ago(c.ding) || '\u2013'] : null, ['cameras', 'Last movement', ago(c.motion) || '\u2013'],
         c.battery != null ? ['battery', 'Battery', '<span style="color:' + (c.battery < 20 ? 'var(--bad)' : 'inherit') + '">' + Math.round(c.battery) + '%</span>'] : null].filter(Boolean);
@@ -1204,6 +1208,7 @@
     }
     var main = $('main');
     if (main.dataset.page !== page) { main.innerHTML = ''; main.dataset.page = page; }
+    if (page === 'timetable') delete main.dataset.full; else main.dataset.full = '1';
     morphKids(main, tmp); shopFill();
   }
   /* Update the page in place: unchanged pictures, sliders and animations are left alone. */
@@ -1274,6 +1279,7 @@
     else if (a === 'all_off') { act({ action: 'all_lights_off' }); toast('Turning every light off'); }
     else if (a === 'scene') { act({ entity: e, action: 'on' }); toast(b.textContent + ' on'); }
     else if (a === 'more') moreOpen();
+    else if (a === 'day') { var dd = $('d-' + b.dataset.d); if (dd) { dd.scrollIntoView({ behavior: 'smooth', block: 'start' }); dd.classList.add('hit'); setTimeout(function () { dd.classList.remove('hit'); }, 1400); } }
     else if (a === 'live') liveOpen(b.dataset.cam);
     else if (a === 'shop_open') shopOpen();
     else if (a === 'shop_tick') { var dn = b.classList.toggle('done'); b.setAttribute('aria-checked', dn); act({ action: 'shop_tick', uid: b.dataset.u, done: dn }); }
