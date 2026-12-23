@@ -23,7 +23,7 @@ Checks GitHub at about 3:20am and installs a new commit, with the same health ch
 ## Notes
 
 - **Live updates:** changes are pushed by Home Assistant (`/api/stream`, needs a token from an admin user). Without that it checks every 2 seconds.
-- **Lights** are always the individual bulbs. Light groups, such as Hue rooms, are never used to decide what is on.
+- **Lights** are always the individual bulbs. Light groups, such as Hue rooms, are never used to decide what is on. The exception is a light group made in Home Assistant with "Hide members" on: that shows as one light, for a pair that always goes on together.
 - **Cameras** appear by themselves from `camera.*` entities. Live view is WebRTC, set up through this server, and stops after 3 minutes.
 - **House pictures** (`/house`) stay in the data folder. The browser cuts the house out of the midday picture, so all three need the same framing.
 - **Lit windows**: the browser finds the windows by comparing the night and peak pictures. Match each one to a room from the Energy or System page and it glows when that room's lights are on, softer when dimmed. Every indoor Home Assistant area is offered; one without smart lights stays dark, or lights up with its TV if it has one. The matches are saved in the data folder (never in this repo).

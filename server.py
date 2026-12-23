@@ -77,6 +77,8 @@ ALEXA_TPL = ("{% set ns = namespace(d=[]) %}{% for e in integration_entities('al
              "{% for e in integration_entities('alexa_media') %}{% if e.startswith('media_player.') %}"
              "#AMP\t{{ e }}\t{{ state_attr(e, 'friendly_name') or '' }}\n{% endif %}{% endfor %}"
              "{% for e in integration_entities('alexa_devices') %}{% if e.startswith('media_player.') %}#ADMP\t{{ e }}\n{% endif %}{% endfor %}"
+             # Lights hidden behind a group ("Hide members"), so the group is shown as one light.
+             "{% for s in states.light if is_hidden_entity(s.entity_id) %}#HIDE\t{{ s.entity_id }}\n{% endfor %}"
              # The Alexa shopping list, from whichever Alexa integration has one.
              "{% for i in ['alexa_devices', 'alexa_media'] %}{% for e in integration_entities(i) %}{% if e.startswith('todo.') and 'shopping' in e %}#SHOP\t{{ e }}\n{% endif %}{% endfor %}{% endfor %}")
 
@@ -221,7 +223,7 @@ def poll_loop():
                     # Every other Alexa player (a Fire TV stick, for one) stays off the dashboard.
                     every = set(amp.values()) | {l.split('\t')[1].strip() for l in lines if l.startswith('#ADMP\t')}
                     keep = {x['media'] for x in echos} | {x['amp'] for x in echos}
-                    with LOCK: STATE['echos'] = echos; STATE['alexa_skip'] = every - keep
+                    with LOCK: STATE['echos'] = echos; STATE['alexa_skip'] = every - keep; STATE['hidden'] = {l.split('\t')[1].strip() for l in lines if l.startswith('#HIDE\t')}
                     shop_use(next((l.split('\t')[1].strip() for l in lines if l.startswith('#SHOP\t')), ''), states)
                 except Exception as ex:
                     print('alexa devices: %r' % ex, flush=True)
@@ -714,13 +716,25 @@ def build():
             members.update(m)
             for x in m:                       # a bulb with no room of its own belongs to its group's room
                 if A.get(s['entity_id']): home_of.setdefault(x, A[s['entity_id']])
+    # A group made in Home Assistant with its members hidden is one light: a pair that always goes on together.
+    hidden = STATE.get('hidden', set())
+    pairs = {s['entity_id']: s['attributes']['entity_id'] for s in lights
+             if not s['attributes'].get('is_hue_group') and isinstance(s['attributes'].get('entity_id'), list) and s['attributes']['entity_id']
+             and all(m in S and m in hidden for m in s['attributes']['entity_id'])}
+    inside = {m for ms in pairs.values() for m in ms}
     for s in sorted(lights, key=lambda s: s['attributes'].get('friendly_name', s['entity_id'])):
         e = s['entity_id']; a = s['attributes']; area = A.get(e) or home_of.get(e) or 'Other'
+        if e in inside:
+            continue
         r = rooms.setdefault(area, {'name': area, 'grouped': False, 'lights': [], 'scenes': []})
         modes = a.get('supported_color_modes') or []
         item = {'entity': e, 'name': a.get('friendly_name', e), 'on': s['state'] == 'on', 'unavailable': s['state'] == 'unavailable',
                 'dim': any(m not in ('onoff',) for m in modes), 'brightness': round((a.get('brightness') or 0) / 2.55)}
-        if isinstance(a.get('entity_id'), list) and a.get('entity_id') or a.get('is_hue_group'):
+        if e in pairs:
+            each = [S[m] for m in pairs[e]]; lit = [m for m in each if m['state'] == 'on']
+            item.update(on=bool(lit), unavailable=all(m['state'] == 'unavailable' for m in each),
+                        brightness=round(max([m['attributes'].get('brightness') or 0 for m in lit] or [0]) / 2.55))
+        elif isinstance(a.get('entity_id'), list) and a.get('entity_id') or a.get('is_hue_group'):
             # A group (a Hue room, say) only repeats what its bulbs do, and can still say "on" when they are all off.
             # Use its bulbs, never the group; keep it only if Home Assistant has none of the bulbs themselves.
             r['grouped'] = True
