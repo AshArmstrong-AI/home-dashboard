@@ -315,6 +315,27 @@
       '<div class="np-sub">' + esc(on ? ([m.artist, m.album].filter(Boolean).join(' · ') || (m.title && m.app && m.app !== m.title ? m.app : '')) : '') + '</div>' +
       (on ? ctrlRow(m) : '<button class="btn pri" data-act="m_toggle" data-e="' + m.entity + '" style="align-self:flex-start">Turn on</button>') + '</div></div>';
   }
+  /* Echo player: ask Alexa to play things, as if said out loud. Works with Spotify Free through the Echo. */
+  var ECHO_TILES = [['Liked songs', 'play my liked songs on Spotify', '#1DB954'], ['Discover', 'play Discover Weekly on Spotify', '#1A8D4A'],
+    ['Kids\u2019 songs', 'play kids songs on Spotify', '#E8A33D'], ['Calm music', 'play calm music on Spotify', '#4F7CAC'], ['Radio 2', 'play BBC Radio 2', '#E4572E']];
+  var echoSel = null;
+  function echoCard(list) {
+    var x = list.find(function (y) { return y.id === echoSel; }) || list.find(function (y) { return y.state === 'playing'; }) || list.find(function (y) { return !y.group; }) || list[0];
+    echoSel = x.id;
+    var playing = x.state === 'playing', d = ' data-dev="' + x.id + '"';
+    var say = function (cmd, icn, label, cls) { return '<button class="ib' + (cls || '') + '" data-act="alexa"' + d + ' data-cmd="' + esc(cmd) + '" aria-label="' + label + '">' + ic(icn, cls ? 26 : 22) + '</button>'; };
+    var pick = list.length > 1 ? '<div class="echo-pick">' + list.map(function (y) {
+      return '<button class="chip' + (y.id === x.id ? ' on' : '') + '" data-act="echo_sel" data-dev="' + y.id + '">' + esc(y.group ? y.name : (y.area || y.name)) + '</button>'; }).join('') + '</div>' : '';
+    return '<div class="mcard echo"' + (x.picture ? ' style="--art:url(\'/media' + esc(x.picture) + '\')"' : '') + '><div class="np-bg"></div>' +
+      '<div class="art mc-art"' + (x.picture ? ' style="background-image:url(\'/media' + esc(x.picture) + '\')"' : ' style="background:linear-gradient(150deg,rgba(0,0,0,.1),rgba(0,0,0,.55)),#1DB954"') + '>' + (x.picture ? '' : ic('music', 44)) + '</div>' +
+      '<div class="mc-main">' + (pick || '<div class="np-dev"><span class="small">' + esc(x.name) + (x.area && !x.group ? ' \u00b7 ' + esc(x.area) : '') + '</span></div>') +
+      '<div class="mc-title">' + esc(x.title || (playing ? 'Playing' : 'Pick something to play')) + '</div>' +
+      (x.artist ? '<div class="np-sub">' + esc(x.artist) + '</div>' : '') +
+      '<div class="mc-ctrls">' + (playing ? say('pause', 'pause', 'Pause') : say('resume', 'play', 'Play')) + say('next', 'next', 'Next') +
+      say('volume down', 'voldn', 'Volume down') + say('volume up', 'volup', 'Volume up') + '</div></div></div>' +
+      '<div class="apps five">' + ECHO_TILES.map(function (t) {
+        return '<button class="appt" style="--c:' + t[2] + '" data-act="alexa"' + d + ' data-cmd="' + esc(t[1]) + '"><span>' + esc(t[0]) + '</span></button>'; }).join('') + '</div>';
+  }
   /* A dartboard that lights up where this visit's darts landed (or the last visit's, faded, between visits). */
   var BOARD = [20, 1, 18, 4, 13, 6, 10, 15, 2, 17, 3, 19, 7, 16, 8, 11, 14, 9, 12, 5];
   function segKey(seg) {
@@ -381,10 +402,12 @@
     // Listen: Spotify (or YouTube Music) playing on the TV, or any speaker Home Assistant knows
     var musicOnTv = tv && isOn(tv) && (tv.app === 'Spotify' || tv.app === 'YouTube Music');
     var speaker = music.find(active) || music.find(isOn) || music[0];
-    // On the wall screen (Android), a button that opens the Spotify app on the screen itself.
-    var here = /Android/i.test(navigator.userAgent) ? '<a class="btn hdr-btn" href="intent:#Intent;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;package=com.spotify.music;end">' + ic('music', 16) + 'Spotify on this screen</a>' : '';
-    html += '<section class="card msec"><h2>' + ic('music', 20) + 'Listen' + here + '</h2>';
+    var echos = V.echos || [];
+    var echoMedia = echos.map(function (x) { return x.media; });
+    if (speaker && echoMedia.indexOf(speaker.entity) >= 0) speaker = null;
+    html += '<section class="card msec"><h2>' + ic('music', 20) + 'Listen</h2>';
     if (musicOnTv) html += playerCard(tv, 'music', { label: tv.app + ' on ' + tv.name, title: tv.title || tv.app });
+    else if (echos.length) html += echoCard(echos);
     else if (speaker) html += playerCard(speaker, 'music', {});
     else html += '<div class="mcard empty-m"><div class="art mc-art" style="background:linear-gradient(150deg,rgba(0,0,0,.1),rgba(0,0,0,.55)),#1DB954">' + ic('music', 44) + '</div>' +
       '<div class="mc-main"><div class="mc-title">Nothing playing</div><div class="np-sub">Put Spotify on the TV, then pick music from your phone.</div>' +
@@ -710,6 +733,8 @@
     else if (a === 'room') { b.classList.toggle('on'); act({ action: 'room', on: b.dataset.on === '1', entities: b.dataset.ents.split(',') }); }
     else if (a === 'all_off') { act({ action: 'all_lights_off' }); toast('Turning every light off'); }
     else if (a === 'scene') { act({ entity: e, action: 'on' }); toast(b.textContent + ' on'); }
+    else if (a === 'echo_sel') { echoSel = b.dataset.dev; draw(); }
+    else if (a === 'alexa') { act({ action: 'alexa', device: b.dataset.dev, command: b.dataset.cmd }); toast(b.classList.contains('appt') ? 'Asking Alexa: ' + b.textContent : 'Sent'); }
     else if (a === 'm_launch') { act({ entity: e, action: 'launch', value: b.dataset.app }); toast('Opening ' + b.textContent.replace('On now', '')); }
     else if (a === 'm_source') { act({ entity: e, action: 'source', value: b.dataset.src }); toast(b.dataset.src); }
     else if (a.indexOf('m_') === 0) { act({ entity: e, action: a.slice(2), value: b.dataset.v === '1' }); }

@@ -438,4 +438,21 @@ select { background: var(--card2); color: var(--ink); border: 1px solid var(--li
 .tt-frame { flex: 1; width: 100%; min-height: 0; border: 0; border-radius: var(--r); background: #fff; }
 #main[data-page="timetable"] { overflow: hidden; padding-bottom: 0; }
 
-.msec h2 .hdr-btn { margin-left: auto; min-height: 36px; padding: 0 14px; font-size: 14px; display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
+/* old */ .msec h2 .hdr-btn { margin-left: auto; min-height: 36px; padding: 0 14px; font-size: 14px; display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
+
+.apps.five { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.apps.five .appt { height: 46px; padding: 0 12px; }
+.apps.five .appt span { font-size: 15px; }
+.echo-pick { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 2px; }
+.echo-pick .chip { padding: 6px 12px; font-size: 13px; }
+.echo-pick .chip.on { background: #fff; color: #0B0E12; border-color: #fff; }
+@media (max-width: 600px) { .apps.five { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.mcard.echo { grid-template-columns: 112px minmax(0, 1fr); }
+.mcard.echo .mc-art { width: 112px; height: 112px; }
+.apps.four .appt { height: 50px; }
+.dstats { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+.dstats div { padding: 8px 8px; }
+@media (max-width: 700px) { .dstats { grid-template-columns: repeat(3, 1fr); } }
+.mcard.game { grid-template-columns: 112px minmax(0, 1fr); }
+.mcard.game .mc-art { width: 112px; height: 112px; }
+.apps.five .appt { height: 44px; }

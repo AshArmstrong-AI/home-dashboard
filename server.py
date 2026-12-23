@@ -64,6 +64,13 @@ AREA_TPL = ("{% for d in ['light','media_player','scene','switch'] %}{% for s in
             "{{ e }}\t{{ area_name(e) or '' }}\t{{ (floor_name(a) if a else '') or '' }}\t{{ ls }}\n{% endfor %}{% endfor %}"
             # Straight from the floor list: every area on every floor.
             "{% for f in floors() %}{% for a in floor_areas(f) %}#AREA\t{{ area_name(a) }}\t{{ floor_name(f) }}\n{% endfor %}{% endfor %}")
+# Echo speakers from the Alexa Devices integration: one line per device, with its media player if it has one.
+ALEXA_TPL = ("{% set ns = namespace(d=[]) %}{% for e in integration_entities('alexa_devices') %}"
+             "{% set i = device_id(e) %}{% if i and i not in ns.d %}{% set ns.d = ns.d + [i] %}"
+             "{% set mp = device_entities(i) | select('match', 'media_player') | list %}"
+             "{% if device_entities(i) | select('match', 'notify') | list %}#ECHO\t{{ i }}\t{{ device_attr(i, 'name_by_user') or device_attr(i, 'name') }}\t{{ device_attr(i, 'model') or '' }}\t{{ mp[0] if mp else '' }}\t{{ area_name(i) or '' }}\n{% endif %}"
+             "{% endif %}{% endfor %}")
+
 AREA_TPL_SIMPLE = ("{% for d in ['light','media_player','scene','switch'] %}{% for s in states[d] %}"
                    "{{ s.entity_id }}\t{{ area_name(s.entity_id) or '' }}\n{% endfor %}{% endfor %}")
 # Words that mean a floor, whether set as a Home Assistant floor or as a label.
@@ -106,6 +113,22 @@ def poll_loop():
                             floors[area] = floor
                 with LOCK: STATE['areas'] = areas; STATE['floors'] = floors
                 last_area = t
+                try:
+                    echos = []
+                    for line in str(ha('POST', '/api/template', {'template': ALEXA_TPL})).splitlines():
+                        p2 = (line + '\t' * 6).split('\t')
+                        if p2[0] != '#ECHO' or not p2[1]:
+                            continue
+                        name, model = p2[2].strip(), p2[3].strip()
+                        # Speakers only: leave out Fire TV sticks and app registrations.
+                        if re.search(r'fire ?tv|voice service|app$', model + ' ' + name, re.I):
+                            continue
+                        echos.append({'id': p2[1].strip(), 'name': re.sub(r"^\w+'s ", '', name), 'model': model,
+                                      'media': p2[4].strip(), 'area': p2[5].strip(), 'group': 'group' in model.lower()})
+                    echos.sort(key=lambda x: (x['group'], x['name']))
+                    with LOCK: STATE['echos'] = echos
+                except Exception as ex:
+                    print('alexa devices: %r' % ex, flush=True)
             if t - last_cal > 300:
                 start = now().replace(hour=0, minute=0, second=0, microsecond=0)
                 end = start + datetime.timedelta(days=35)
@@ -615,9 +638,17 @@ def build():
     return {'ok': ok, 'error': err, 'updated': upd, 'now': now().isoformat(timespec='seconds'), 'rooms': room_list, 'lights_on': lights_on,
             'media': media, 'bins': bins, 'calendars': cals, 'agenda': agenda, 'elec': elec, 'gas': gas, 'rates': rates, 'points': points,
             'solar': solar, 'battery': battery, 'system': system, 'weather': weather, 'power': power, 'house': house, 'darts': darts, 'timetable': CFG.get('timetable_url') or '',
+            'echos': [dict(x, **echo_state(S.get(x['media']))) for x in STATE.get('echos', [])],
             'dart_day': {'visit': DARTS.get('visit', []), 'last': DARTS.get('last_visit'), 'visits': len(DARTS.get('visits', [])),
                          'best': max(DARTS.get('visits') or [0]), 'counts': DARTS.get('counts', {}), 'avg': round(sum(DARTS['visits']) / len(DARTS['visits']), 1) if DARTS.get('visits') else None,
                          'tons': sum(1 for v in DARTS.get('visits', []) if v >= 100), 'max': sum(1 for v in DARTS.get('visits', []) if v == 180)} if darts else None}
+
+def echo_state(st):
+    if not st:
+        return {'state': '', 'title': '', 'artist': '', 'picture': ''}
+    a = st.get('attributes', {})
+    return {'state': st.get('state', ''), 'title': a.get('media_title') or '', 'artist': a.get('media_artist') or '',
+            'picture': a.get('entity_picture') or '', 'volume': round(a['volume_level'] * 100) if a.get('volume_level') is not None else None}
 
 # ---------------------------------------------------------------- actions
 
@@ -625,6 +656,12 @@ def do_action(b):
     e = str(b.get('entity', '')); act = b.get('action'); S = STATE['states']
     def call(domain, service, data):
         return ha('POST', '/api/services/%s/%s' % (domain, service), data)
+    if act == 'alexa':
+        # Ask an Echo something, as if said out loud ("play my liked songs on Spotify", "pause", "volume 4").
+        dev = str(b.get('device', '')); cmd = str(b.get('command', '')).strip()[:200]
+        if not cmd or dev not in [x['id'] for x in STATE.get('echos', [])]:
+            raise ValueError('unknown Echo')
+        return call('alexa_devices', 'send_text_command', {'device_id': dev, 'text_command': cmd})
     if act == 'all_lights_off':
         return call('light', 'turn_off', {'entity_id': 'all'})
     if act == 'room':
