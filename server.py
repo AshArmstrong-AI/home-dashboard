@@ -366,6 +366,41 @@ def quiet_night(rows):
     low = sorted(min(v) for v in nights.values() if len(v) >= 4)
     return int(round(low[(len(low) - 1) // 2], -1)) if len(low) >= 3 else None
 
+# ---------------------------------------------------------------- the timetable's current step, for Home
+
+TT = {'now': None}
+
+def timetable_loop():
+    """Asks the timetable app what is happening now, so Home can say so. Quiet when that app is off."""
+    while True:
+        fresh = None; url = CFG.get('timetable_url') or ''
+        if url:
+            try:
+                with urllib.request.urlopen(urllib.parse.urljoin(url, '/api/current'), timeout=4) as r:
+                    j = json.loads(r.read(200000))
+                lab = lambda k: str((j.get(k) or {}).get('label') or '')[:60]
+                nr = j.get('next_routine') or {}
+                fresh = {'routine': str(j.get('routine') or '')[:60], 'now': lab('now'), 'next': lab('next'), 'done': bool(j.get('all_done')),
+                         'then': {'name': str(nr.get('name') or '')[:60], 'start': str(nr.get('start') or '')[:5], 'date': str(nr.get('date') or '')[:10]} if nr.get('name') else None}
+            except Exception:
+                fresh = None
+        if fresh != TT['now']:
+            TT['now'] = fresh; changed()
+        time.sleep(15)
+
+def gear(S):
+    """Heating, plugs, fans, dehumidifiers and vacuums. Empty until there are some, so Devices shows no empty boxes."""
+    out = []
+    for e in sorted(S):
+        d = e.split('.')[0]; a = S[e].get('attributes') or {}
+        if d not in ('climate', 'humidifier', 'fan', 'vacuum') and not (d == 'switch' and a.get('device_class') == 'outlet'):
+            continue
+        st = S[e].get('state')
+        out.append({'entity': e, 'kind': 'plug' if d == 'switch' else d, 'name': a.get('friendly_name') or e, 'area': STATE.get('areas', {}).get(e, ''), 'on': st not in ('off', 'unavailable', 'unknown', 'docked', 'idle', None),
+                    'state': st, 'offline': st in ('unavailable', None), 'target': a.get('temperature') if d == 'climate' else a.get('humidity') if d == 'humidifier' else None,
+                    'current': a.get('current_temperature') if d == 'climate' else a.get('current_humidity') if d == 'humidifier' else None})
+    return out
+
 # ---------------------------------------------------------------- building the view
 
 def num(s, default=None):
@@ -958,7 +993,7 @@ def build():
             'solar': solar, 'battery': battery, 'system': system, 'weather': weather, 'power': power, 'house': house, 'windows': CFG.get('windows') or [], 'every_room': STATE.get('every_room', []), 'night': dict(NIGHT, **(CFG.get('night') or {})), 'darts': darts, 'timetable': CFG.get('timetable_url') or '',
             'echo_recent': ECHO_RECENT, 'night_usual': USUAL['watts'],
             'shopping': {'items': SHOP['items']} if SHOP['entity'] else None,
-            'cameras': cameras(S),
+            'cameras': cameras(S), 'gear': gear(S), 'boys': TT['now'],
             'fryer': {'baskets': sorted(FRYER['baskets'].values(), key=lambda b: b['n']), 'sync': FRYER['sync']} if FRYER['seen'] else None,
             'echos': [dict(x, **echo_state(S.get(x['media']))) for x in STATE.get('echos', [])],
             'dart_day': {'visit': DARTS.get('visit', []), 'last': DARTS.get('last_visit'), 'visits': len(DARTS.get('visits', [])),
@@ -1271,6 +1306,11 @@ def do_action(b):
             if link:
                 return call('media_player', 'play_media', {'entity_id': e, 'media_content_type': 'url', 'media_content_id': link})
             return call('media_player', 'play_media', {'entity_id': e, 'media_content_type': 'app', 'media_content_id': app})
+    outlet = d == 'switch' and ((S.get(e) or {}).get('attributes') or {}).get('device_class') == 'outlet'
+    if act == 'toggle' and (outlet or d in ('fan', 'humidifier') and e in S):
+        return call(d, 'toggle', {'entity_id': e})
+    if d == 'climate' and act == 'target' and e in S:
+        return call('climate', 'set_temperature', {'entity_id': e, 'temperature': max(5.0, min(25.0, float(b.get('value', 18))))})
     if d == 'switch' and 'adguard' in e and 'dhcp' not in e and act == 'toggle':
         return call('switch', 'toggle', {'entity_id': e})
     raise ValueError('not allowed')
@@ -1525,6 +1565,7 @@ class H(BaseHTTPRequestHandler):
 if __name__ == '__main__':
     threading.Thread(target=poll_loop, daemon=True).start()
     threading.Thread(target=darts_loop, daemon=True).start()
+    threading.Thread(target=timetable_loop, daemon=True).start()
     threading.Thread(target=stream_loop, daemon=True).start()
     threading.Thread(target=live_sweeper, daemon=True).start()
     print('Home dashboard on port %d, data in %s' % (PORT, DATA_DIR), flush=True)

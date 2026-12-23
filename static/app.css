@@ -627,10 +627,10 @@ button.hf-tip { width: 100%; text-align: left; cursor: pointer; font: inherit; f
 
 /* ---------------- Home ----------------
    The house stands at the top under the real sky. Below it, everything the family uses daily, one tap away. */
-.hh { position: relative; height: 498px; overflow: hidden; flex: none; margin: 0 -14px; }
+.hh { position: relative; height: 470px; overflow: hidden; flex: none; margin: 0 -14px; }
 .hh button { background: none; border: 0; color: inherit; font: inherit; cursor: pointer; padding: 0; }
 .hh-sky { position: absolute; inset: 0; overflow: hidden; -webkit-mask-image: linear-gradient(#000 55%, transparent 96%); mask-image: linear-gradient(#000 55%, transparent 96%); } .hh-sky img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.hh-house { position: absolute; left: 53%; top: 126px; width: 730px; transform: translateX(-50%); aspect-ratio: 1080 / 542; }
+.hh-house { position: absolute; left: 53%; top: 118px; width: 700px; transform: translateX(-50%); aspect-ratio: 1080 / 542; }
 .hh-house span { position: absolute; inset: 0; display: block; -webkit-mask-image: radial-gradient(56% 74% at 47% 47%, #000 64%, transparent); mask-image: radial-gradient(56% 74% at 47% 47%, #000 64%, transparent); }
 .hh-top { position: absolute; left: 24px; right: 24px; top: 14px; display: flex; justify-content: space-between; align-items: flex-start; pointer-events: none; text-shadow: 0 2px 16px rgba(0,0,0,.45); } .hh-top button { pointer-events: auto; }
 .hh-clk { font-size: 118px; line-height: 1; font-weight: 500; letter-spacing: -.045em; margin-left: -5px; } .hh-d { font-size: 18px; color: #E6EAF0; margin-top: 2px; }
@@ -658,7 +658,7 @@ button.hf-tip { width: 100%; text-align: left; cursor: pointer; font: inherit; f
 @media (orientation: portrait) and (min-width: 900px) and (max-aspect-ratio: 7/10) {
   #app:has(#main[data-full]) { padding-top: 0; }
   #main[data-full] { margin: 0 -14px; padding: 0 14px 4px; gap: 13px; }
-  .nav.sec { display: none; } .pt-b { display: inline-flex; } .ptop .small { margin-left: auto; }
+  .pt-b { display: inline-flex; } .ptop .small { margin-left: auto; }
 }
 @media (orientation: landscape) and (min-width: 1000px) { .hh { height: 380px; border-radius: var(--r); margin: 0; } .hh-clk { display: none; } .hh-house { width: 600px; top: 44px; left: 58%; } }
 @media (max-width: 600px), (max-width: 1100px) and (min-aspect-ratio: 4/5) and (max-aspect-ratio: 3/2) {
@@ -720,3 +720,19 @@ button.hf-tip { width: 100%; text-align: left; cursor: pointer; font: inherit; f
 }
 .cu, .h2c .shop { background: none; }
 .ph-media .mc-art { box-shadow: 0 18px 50px rgba(0,0,0,.5), inset 0 0 0 1.5px rgba(255,255,255,.2); }
+
+/* ---------------- Home summary, Devices, the System cog ---------------- */
+.hh-say h1 { pointer-events: auto; cursor: pointer; width: fit-content; }
+.hw { border: 0; background: #11151B; color: var(--ink); font: inherit; text-align: left; border-radius: var(--r); padding: 12px 16px 10px; cursor: pointer; display: block; width: 100%; flex: none; } .hw i { font-style: normal; }
+.hw-s { display: flex; justify-content: space-between; align-items: baseline; gap: 14px; margin-bottom: 8px; } .hw-s b { font-size: 15.5px; font-weight: 600; } .hw-s i { color: var(--grid); font-size: 14px; font-weight: 600; white-space: nowrap; }
+.hw-g { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); } .hw-g span { display: grid; justify-items: center; font-size: 13px; color: var(--mute); } .hw-g b { font-size: 17px; color: var(--ink); } .hw-g .r { color: var(--grid); min-height: 1.3em; font-size: 12px; }
+.hb { border: 0; background: linear-gradient(100deg, #213B36, #14211F); color: var(--ink); font: inherit; border-radius: var(--r); min-height: 56px; padding: 0 18px; display: flex; align-items: center; gap: 12px; text-align: left; cursor: pointer; width: 100%; flex: none; } .hb svg { color: #8FE0B4; flex: none; } .hb-l { color: #A9D9C2; font-size: 14px; } .hb b { font: 600 20px 'Space Grotesk', sans-serif; } .hb b::first-letter { text-transform: uppercase; } .hb-n { color: #C9D9D2; font-size: 15px; margin-left: auto; text-align: right; }
+.dv { display: flex; flex-direction: column; gap: 9px; } .dv .fry-row { margin: 0; } .dv .fry { padding: 13px 18px; font-size: 17px; }
+.gr-g { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; } .gr { display: flex; align-items: center; gap: 8px; min-height: 66px; border-radius: 16px; background: #141920; padding: 8px 10px 8px 14px; } .gr-t { flex: 1; min-width: 0; display: grid; } .gr-t b { font-size: 15.5px; } .gr .ls { font-size: 13px; color: var(--mute); } .gr-n { font-size: 24px; min-width: 58px; text-align: center; } .gr .ib { font-size: 24px; }
+.cog { border: 0; background: none; color: var(--mute); cursor: pointer; display: grid; place-items: center; width: 44px; min-height: 44px; border-radius: 12px; flex: none; position: relative; } .cog[aria-current] { color: #fff; background: var(--sel); } .cog.bad { color: var(--bad); } .cog.bad::after { content: ''; position: absolute; right: 8px; top: 8px; width: 9px; height: 9px; border-radius: 50%; background: var(--bad); }
+.ph-gaming .cover { opacity: .6; } .wx-x { position: absolute; z-index: 5; right: 18px; top: 14px; width: 48px; height: 48px; border-radius: 50%; border: 0; background: rgba(10,14,18,.6); color: #fff; display: grid; place-items: center; cursor: pointer; }
+#main[data-page="weather"] { position: relative; animation: rise .3s ease-out; } @keyframes rise { from { transform: translateY(60px); opacity: 0; } } #main[data-page="weather"] .ptop { padding-right: 62px; }
+@media (prefers-reduced-motion: reduce) { #main[data-page="weather"], #more, .more-in { animation: none; } }
+@media (orientation: portrait) and (min-width: 900px) and (max-aspect-ratio: 7/10) { .cog { align-self: center; width: 40px; } #nav { align-items: center; } }
+@media (max-width: 600px) { .cog { display: none; } .hw-g { grid-template-columns: repeat(6, minmax(0, 1fr)); } .hw-g span:nth-child(n+7) { display: none; } .hw-s i { display: none; } .hb { padding: 0 14px; } .hb b { font-size: 18px; } .hb-n { font-size: 14px; } .gr-g { grid-template-columns: minmax(0, 1fr); } .wx-x { top: 10px; right: 10px; width: 42px; height: 42px; } .wx-hero2 .wxi { margin-right: 40px; } }
+@media (min-width: 601px) and (max-width: 1100px) and (min-aspect-ratio: 4/5) and (max-aspect-ratio: 3/2) { .cog { align-self: center; } .hw { padding: 9px 14px 6px; } .hw-s { margin-bottom: 3px; } .hb { min-height: 50px; } .wx-x { top: 10px; } .wx-hero2 .wxi { margin-right: 60px; } }
