@@ -259,10 +259,13 @@
     var room = winRoom(w), any = V.lights_on ? .95 : 0;
     if (!room) return (V.windows || []).length ? 0 : any;
     if (room === '*') return any; if (room === '-') return 0;
-    var r = V.rooms.find(function (x) { return x.name === room; }); if (!r || !r.any_on) return 0;
+    var r = V.rooms.find(function (x) { return x.name === room; });
+    if (!r || !r.any_on) return roomTv(room, true) ? .7 : 0;
     var lit = r.lights.filter(function (l) { return l.on; }), b = lit.reduce(function (t, l) { return t + (l.dim && l.brightness ? l.brightness : 100); }, 0) / (lit.length || 1);
     return .65 + .35 * Math.min(1, b / 100);
   }
+  /* A TV lights a room too, which is all there is to go on where no bulb is smart. */
+  function roomTv(room, on) { return V.media.some(function (m) { return m.cat === 'video' && m.area === room && (!on || isOn(m)); }); }
   function winImgs(level) {
     return WINS.map(function (w, i) { return '<img class="hf-win" alt="" src="' + w.src + '" style="left:' + w.l.toFixed(2) + '%;top:' + w.t.toFixed(2) + '%;width:' + w.w.toFixed(2) + '%;height:' + w.h.toFixed(2) + '%;opacity:' + level(w, i).toFixed(2) + '">'; }).join('');
   }
@@ -272,7 +275,8 @@
     var el = document.createElement('div'); el.className = 'ask-wrap'; el.id = 'ask'; document.body.appendChild(el);
     var at = Math.max(0, WINS.findIndex(function (w) { return !winRoom(w); })), map = {}, night = { pic: 'night', light: [1, 1, 1] };
     WINS.forEach(function (w, i) { map[i] = winRoom(w); });
-    var names = V.rooms.map(function (r) { return r.name; }).filter(function (n) { return n !== 'Other'; });
+    var names = V.rooms.map(function (r) { return r.name; }).filter(function (n) { return n !== 'Other'; }), lit = names.slice();
+    names = names.concat((V.every_room || []).filter(function (n) { return names.indexOf(n) < 0; }));
     var show = function () {
       var w = WINS[at], art = houseArt(night), Z = 2.4, tx = Math.min(0, Math.max(100 - 100 * Z, 50 - w.x * Z)), ty = Math.min(0, Math.max(118 - 100 * Z, 59 - w.y * Z));
       if (!art) setTimeout(function () { if (el.parentNode) show(); }, 300);
@@ -280,6 +284,7 @@
         '<div class="ws"><div class="ws-in" style="transform:translate(' + tx.toFixed(1) + '%,' + ty.toFixed(1) + '%) scale(' + Z + ')">' + (art ? '<img class="hf-art" src="' + art + '" alt="">' : '') + winImgs(function (x, i) { return i === at ? 1 : map[i] && map[i] !== '-' ? .45 : 0; }) +
         WINS.map(function (x, i) { return '<button type="button" class="ws-b' + (i === at ? ' on' : '') + '" data-w="' + i + '" aria-label="Window ' + (i + 1) + '" style="left:' + (x.x - x.bw / 2 - .7) + '%;top:' + (x.y - x.bh / 2 - 1.4) + '%;width:' + (x.bw + 1.4) + '%;height:' + (x.bh + 2.8) + '%"></button>'; }).join('') + '</div></div>' +
         '<div class="ws-n"><button type="button" class="btn" data-go2="-1">Back</button><span>Window ' + (at + 1) + ' of ' + WINS.length + '</span><button type="button" class="btn" data-go2="1">' + (at === WINS.length - 1 ? 'Finish' : 'Skip') + '</button></div>' +
+        '<div class="ws-d">' + WINS.map(function (x, i) { return '<button type="button" class="' + (i === at ? 'on' : '') + (map[i] ? ' set' : '') + '" data-w="' + i + '" aria-label="Window ' + (i + 1) + (map[i] ? ', matched' : '') + '">' + (i + 1) + '</button>'; }).join('') + '</div>' +
         '<div class="ask-kinds">' + names.concat(['*', '-']).map(function (n) { return '<button type="button" class="chip' + (map[at] === n ? ' on' : '') + '" data-room="' + esc(n) + '">' + (n === '*' ? 'Any light on' : n === '-' ? 'Always dark' : esc(n)) + '</button>'; }).join('') + '</div></div>';
     };
     var close = function () { el.remove(); draw(); };
@@ -291,7 +296,9 @@
       if (t.dataset.room) {
         map[at] = t.dataset.room; V.windows = WINS.map(function (w, i) { return { x: +w.x.toFixed(1), y: +w.y.toFixed(1), room: map[i] }; }).filter(function (m) { return m.room; });
         fetch('/api/windows', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ windows: V.windows }) }).then(function (r) { if (!r.ok) toast('That did not save'); }).catch(function () { toast('That did not save'); });
-        step(1);
+        var n = t.dataset.room, last = at === WINS.length - 1; step(1);
+        if (n !== '*' && n !== '-' && lit.indexOf(n) < 0) toast(roomTv(n) ? n + ' has no smart lights, so it lights up with the TV' : n + ' has no smart lights yet, so it stays dark until it does');
+        else if (last) toast('The windows now follow your rooms');
       }
     };
     show();

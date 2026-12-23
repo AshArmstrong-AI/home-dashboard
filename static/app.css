@@ -546,3 +546,8 @@ button.hf-tip { width: 100%; text-align: left; cursor: pointer; font: inherit; f
 #night i.hi { color: #9A7040; }
 @media (min-width: 900px) { .qrooms.big.five { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
 .h2c .ev-t { min-width: 0; line-height: 1.3; } .h2c .ev-n { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+/* Jump to a window by number */
+.ws-d { display: grid; grid-template-columns: repeat(11, minmax(0, 1fr)); gap: 5px; }
+.ws-d button { height: 40px; padding: 0; border-radius: 10px; border: 1px solid var(--line2); background: none; color: var(--mute); font: inherit; font-size: 14px; cursor: pointer; }
+.ws-d .set { background: rgba(245,184,65,.14); color: var(--solar); border-color: rgba(245,184,65,.35); } .ws-d .on { outline: 2px solid #fff; outline-offset: 1px; }
+#toast { z-index: 80; }

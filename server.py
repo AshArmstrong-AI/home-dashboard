@@ -178,11 +178,13 @@ def poll_loop():
                     txt = ha('POST', '/api/template', {'template': AREA_TPL})
                 except urllib.error.HTTPError:
                     txt = ha('POST', '/api/template', {'template': AREA_TPL_SIMPLE})
-                areas, floors = {}, {}
+                areas, floors, every_room = {}, {}, []
                 for line in str(txt).splitlines():
                     parts = (line + '\t\t\t').split('\t')
                     ent, area, floor, labs = parts[0].strip(), parts[1].strip(), parts[2].strip(), parts[3].strip()
                     if ent == '#AREA':
+                        if area and not re.search(r'out|garden', floor, re.I):
+                            every_room.append(area)      # indoors, with or without smart lights
                         if area and floor:
                             floors[area] = floor
                         continue
@@ -195,7 +197,7 @@ def poll_loop():
                         floors[ent] = floor
                         if area and area not in floors:
                             floors[area] = floor
-                with LOCK: STATE['areas'] = areas; STATE['floors'] = floors
+                with LOCK: STATE['areas'] = areas; STATE['floors'] = floors; STATE['every_room'] = every_room
                 last_area = t; changed()
                 try:
                     echos, amp = [], {}
@@ -938,7 +940,7 @@ def build():
 
     return {'ok': ok, 'error': err, 'updated': upd, 'now': now().isoformat(timespec='seconds'), 'rooms': room_list, 'lights_on': lights_on,
             'media': media, 'bins': bins, 'calendars': cals, 'agenda': agenda, 'elec': elec, 'gas': gas, 'rates': rates, 'points': points,
-            'solar': solar, 'battery': battery, 'system': system, 'weather': weather, 'power': power, 'house': house, 'windows': CFG.get('windows') or [], 'night': dict(NIGHT, **(CFG.get('night') or {})), 'darts': darts, 'timetable': CFG.get('timetable_url') or '',
+            'solar': solar, 'battery': battery, 'system': system, 'weather': weather, 'power': power, 'house': house, 'windows': CFG.get('windows') or [], 'every_room': STATE.get('every_room', []), 'night': dict(NIGHT, **(CFG.get('night') or {})), 'darts': darts, 'timetable': CFG.get('timetable_url') or '',
             'echo_recent': ECHO_RECENT, 'night_usual': USUAL['watts'],
             'shopping': {'items': SHOP['items']} if SHOP['entity'] else None,
             'cameras': cameras(S),
