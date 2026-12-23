@@ -72,7 +72,8 @@ ALEXA_TPL = ("{% set ns = namespace(d=[]) %}{% for e in integration_entities('al
              "{% endif %}{% endfor %}"
              # Alexa Media Player's speakers, which report what is playing with artwork.
              "{% for e in integration_entities('alexa_media') %}{% if e.startswith('media_player.') %}"
-             "#AMP\t{{ e }}\t{{ state_attr(e, 'friendly_name') or '' }}\n{% endif %}{% endfor %}")
+             "#AMP\t{{ e }}\t{{ state_attr(e, 'friendly_name') or '' }}\n{% endif %}{% endfor %}"
+             "{% for e in integration_entities('alexa_devices') %}{% if e.startswith('media_player.') %}#ADMP\t{{ e }}\n{% endif %}{% endfor %}")
 
 AREA_TPL_SIMPLE = ("{% for d in ['light','media_player','scene','switch'] %}{% for s in states[d] %}"
                    "{{ s.entity_id }}\t{{ area_name(s.entity_id) or '' }}\n{% endfor %}{% endfor %}")
@@ -135,7 +136,10 @@ def poll_loop():
                                       'media': amp.get(name.lower()) or p2[4].strip(), 'amp': amp.get(name.lower(), ''),
                                       'area': p2[5].strip(), 'group': 'group' in model.lower()})
                     echos.sort(key=lambda x: (x['group'], x['name']))
-                    with LOCK: STATE['echos'] = echos
+                    # Every other Alexa player (a Fire TV stick, for one) stays off the dashboard.
+                    every = set(amp.values()) | {l.split('\t')[1].strip() for l in lines if l.startswith('#ADMP\t')}
+                    keep = {x['media'] for x in echos} | {x['amp'] for x in echos}
+                    with LOCK: STATE['echos'] = echos; STATE['alexa_skip'] = every - keep
                 except Exception as ex:
                     print('alexa devices: %r' % ex, flush=True)
             if t - last_cal > 300:
@@ -459,8 +463,9 @@ def build():
 
     # Media players
     media = []
+    skip = STATE.get('alexa_skip', set())
     for e, s in sorted(S.items()):
-        if not e.startswith('media_player.'):
+        if not e.startswith('media_player.') or e in skip:
             continue
         a = s['attributes']
         app = app_label(a.get('app_name') or a.get('app_id') or '')
