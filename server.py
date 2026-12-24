@@ -38,7 +38,8 @@ if os.path.exists(CONF):
     except (OSError, ValueError):
         pass
 
-NIGHT = {'on': True, 'from': '22:00', 'to': '06:00'}  # the wall screen's overnight clock
+NIGHT = {'on': True, 'from': '22:00', 'to': '06:00', 'usual': 160}  # the wall screen's overnight clock
+# usual: what the house normally uses at night, in watts, for the bedtime check. 0 works it out from the last two weeks.
 
 def save_conf():
     tmp = CONF + '.tmp'
@@ -1167,7 +1168,7 @@ def build():
     return {'ok': ok, 'error': err, 'updated': upd, 'now': now().isoformat(timespec='seconds'), 'rooms': room_list, 'lights_on': lights_on,
             'media': media, 'bins': bins, 'calendars': cals, 'agenda': agenda, 'elec': elec, 'gas': gas, 'rates': rates, 'points': points,
             'solar': solar, 'battery': battery, 'system': system, 'weather': weather, 'power': power, 'house': house, 'windows': CFG.get('windows') or [], 'every_room': STATE.get('every_room', []), 'night': dict(NIGHT, **(CFG.get('night') or {})), 'darts': darts, 'timetable': CFG.get('timetable_url') or '',
-            'dinner': dinner_view(), 'echo_recent': ECHO_RECENT, 'night_usual': USUAL['watts'],
+            'dinner': dinner_view(), 'echo_recent': ECHO_RECENT, 'night_usual': dict(NIGHT, **(CFG.get('night') or {}))['usual'] or USUAL['watts'], 'night_auto': USUAL['watts'],
             'shopping': {'items': SHOP['items']} if SHOP['entity'] else None,
             'cameras': cameras(S), 'gear': gear(S), 'boys': TT['now'],
             'fryer': {'baskets': sorted(FRYER['baskets'].values(), key=lambda b: b['n']), 'sync': FRYER['sync'], 'floor': next((f for f in (place(e) for e in S if 'air_fryer' in e or 'airfryer' in e) if f), ''), 'area': next((STATE['areas'][e] for e in S if re.search('air_?fryer', e) and STATE['areas'].get(e)), '')} if FRYER['seen'] else None,
@@ -1967,7 +1968,10 @@ class H(BaseHTTPRequestHandler):
             t = r'([01]\d|2[0-3]):[0-5]\d'
             if not isinstance(b.get('on'), bool) or not all(isinstance(b.get(k), str) and re.fullmatch(t, b[k]) for k in ('from', 'to')):
                 return self.send(400, {'error': 'Please give both times'})
-            CFG['night'] = {k: b[k] for k in ('on', 'from', 'to')}; save_conf(); changed()
+            u = b.get('usual', dict(NIGHT, **(CFG.get('night') or {}))['usual'])
+            if isinstance(u, bool) or not isinstance(u, int) or not (u == 0 or 20 <= u <= 5000):
+                return self.send(400, {'error': 'Please give a number of watts'})
+            CFG['night'] = {**{k: b[k] for k in ('on', 'from', 'to')}, 'usual': u}; save_conf(); changed()
             return self.send(200, {'ok': True})
         if p == '/api/house':
             name = b.get('name')

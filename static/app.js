@@ -1190,7 +1190,7 @@
       '<div style="display:flex;gap:10px;margin-top:12px;flex-wrap:wrap"><a class="btn" href="/setup" style="display:inline-flex;align-items:center;text-decoration:none;color:var(--ink)">Change token</a><button class="btn" data-act="update">Check for app update</button>' + (findWindows().length ? '<button class="btn" data-act="windows">House windows and rooms</button>' : '') + '</div></section>';
     html += '<section class="card"><h2 class="lbl">Overnight clock</h2><div class="light" style="grid-template-columns:1fr auto"><span class="nm">Dim the wall screen to a clock at night</span>' +
       '<button class="sw blue' + (NIGHT.on ? ' on' : '') + '" data-act="night_on" aria-label="Overnight clock" aria-pressed="' + !!NIGHT.on + '"></button></div>' +
-      '<div class="nt"><label>From <input type="time" data-act="night_from" value="' + esc(NIGHT.from) + '"></label><label>To <input type="time" data-act="night_to" value="' + esc(NIGHT.to) + '"></label><button class="btn" data-act="night_show">Show it now</button></div>' +
+      '<div class="nt"><label>From <input type="time" data-act="night_from" value="' + esc(NIGHT.from) + '"></label><label>To <input type="time" data-act="night_to" value="' + esc(NIGHT.to) + '"></label><button class="btn" data-act="night_show">Show it now</button></div><div class="nt"><label>Usual use at night <input type="number" inputmode="numeric" min="0" max="5000" step="10" style="width:92px" data-act="night_usual" value="' + (NIGHT.usual == null ? 160 : NIGHT.usual) + '"> W</label><span class="small">The clock warns you well above this.' + (V.night_auto ? ' The last two weeks say ' + V.night_auto + ' W.' : '') + '</span></div>' +
       '<div class="small">Comes on after 2 minutes without a touch. Touch the screen to wake it. The doorbell wakes it too.</div><div class="small" id="nightwhy" style="margin-top:6px;color:var(--ink)">' + nightWhy() + '</div></section>';
     if (V.system.length) html += '<section class="card"><h2 class="lbl">Ad blocking (AdGuard)</h2>' + V.system.map(function (s) {
       return '<div class="light" style="grid-template-columns:1fr auto"><span class="nm">' + esc(s.name) + '</span><button class="sw blue' + (s.on ? ' on' : '') + '" data-act="toggle" data-e="' + s.entity + '" aria-label="' + esc(s.name) + '" aria-pressed="' + s.on + '"></button></div>'; }).join('') + '</section>';
@@ -1408,7 +1408,7 @@
 
   /* ---------------- overnight clock ----------------
      Only the wall screen dims by itself. It works from its own clock and remembers the hours, so it carries on without the server. */
-  var NIGHT = { on: true, from: '22:00', to: '06:00' }, WALL = window.matchMedia('(orientation: portrait) and (min-width: 900px) and (max-aspect-ratio: 7/10)'), IDLE = 120000;
+  var NIGHT = { on: true, from: '22:00', to: '06:00', usual: 160 }, WALL = window.matchMedia('(orientation: portrait) and (min-width: 900px) and (max-aspect-ratio: 7/10)'), IDLE = 120000;
   var touched = 0, nightEl = null, nightShow = false, nightKey = '';
   try { NIGHT = JSON.parse(localStorage.getItem('night')) || NIGHT; } catch (e) { /* the usual hours will do */ }
   function nightSet(n) {
@@ -1465,7 +1465,7 @@
     draw();
   }
   function nightSave(p) {
-    var n = { on: NIGHT.on, from: NIGHT.from, to: NIGHT.to }; Object.keys(p).forEach(function (k) { n[k] = p[k]; });
+    var n = { on: NIGHT.on, from: NIGHT.from, to: NIGHT.to, usual: NIGHT.usual == null ? 160 : NIGHT.usual }; Object.keys(p).forEach(function (k) { n[k] = p[k]; });
     if (!n.from || !n.to) return;
     nightSet(n); if (V) V.night = n; draw();
     fetch('/api/night', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(n) }).then(function (r) { if (!r.ok) throw 0; toast('Saved'); }).catch(function () { toast('That did not save. Please try again.'); });
@@ -1620,6 +1620,7 @@
     if (t.dataset.act === 'volume') act({ entity: t.dataset.e, action: 'volume', value: Math.round(+t.value * (+t.dataset.cap || 100) / 100) });
     if (t.dataset.act === 'night_from') nightSave({ from: t.value });
     if (t.dataset.act === 'night_to') nightSave({ to: t.value });
+    if (t.dataset.act === 'night_usual') { var nu = Math.round(+t.value); if (nu === 0 || nu >= 20 && nu <= 5000) nightSave({ usual: nu }); else toast('Please give a number of watts, or 0 to work it out'); }
     if (t.dataset.act === 'source') act({ entity: t.dataset.e, action: 'source', value: t.value });
   });
   window.addEventListener('hashchange', landed);
