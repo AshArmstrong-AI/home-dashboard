@@ -601,11 +601,11 @@
   }
   /* Each oven, the hob and the air fryer as a line of time, so it is clear what is where. */
   function dinLanes(D, t) {
-    var a = D.serve - 180 * 60, z = D.serve + 34 * 60, X = function (s) { return Math.max(0, Math.min(100, (s - a) / (z - a) * 100)); };
-    var hrs = '', h = Math.ceil(a / 1800) * 1800; for (; h < z; h += 1800) hrs += '<i style="left:' + X(h).toFixed(2) + '%"' + (h % 3600 ? ' class="half"' : '') + '>' + (h % 3600 ? '' : cT(h)) + '</i>';
-    return '<section class="card dn-l"><div class="dn-x">' + hrs + '</div>' + D.places.map(function (p) {
+    var a = D.serve - D.span[0] * 60, z = D.serve + D.span[1] * 60, all = D.span[0] < 120, X = function (s) { return Math.max(0, Math.min(100, (s - a) / (z - a) * 100)); };
+    var hrs = '', h = Math.ceil(a / 1800) * 1800; for (; h < z; h += 1800) hrs += '<i style="left:' + X(h).toFixed(2) + '%"' + (h % 3600 && !all ? ' class="half"' : '') + '>' + (h % 3600 && !all ? '' : cT(h)) + '</i>';
+    return '<section class="card dn-l"><div class="dn-x">' + hrs + '</div>' + D.places.filter(function (p) { return D.steps.some(function (s) { return s.meal === D.meal && s.place === p[0] && s.mins; }); }).map(function (p) {
       var rows = [];
-      var bars = D.steps.filter(function (s) { return s.place === p[0] && s.mins; }).map(function (s) { var on = s.start || s.due; return { s: s, a: on, z: s.end || on + s.mins * 60 }; });
+      var bars = D.steps.filter(function (s) { return s.meal === D.meal && s.place === p[0] && s.mins; }).map(function (s) { var on = s.start || s.due; return { s: s, a: on, z: s.end || on + s.mins * 60 }; });
       bars.forEach(function (b) { for (var r = 0; rows[r] > b.a + 30; r++); rows[r] = b.z; b.r = r; b.near = bars.some(function (o) { return o !== b && o.z <= b.a && b.a - o.z < 1800; }); });
       return '<div class="dn-p"><b>' + esc(p[1]) + '</b><div class="dn-g" style="--n:' + Math.max(1, rows.length) + '">' + bars.map(function (b) {
         var l = X(b.a), w = X(b.z) - l; return '<span class="' + (b.s.off ? 'off' : b.s.start ? 'on' : '') + (w < 9 ? ' tiny' + (b.near ? ' after' : '') : '') + '" style="left:' + l.toFixed(2) + '%;width:' + w.toFixed(2) + '%;--r:' + b.r + '"><em>' + esc(b.s.bar) + '</em></span>'; }).join('') + '</div></div>';
@@ -617,16 +617,17 @@
   }
   function pgDinner() {
     var D = V.dinner, t = Date.now() / 1000, open = D.steps.filter(function (s) { return !s.done; }), due = open.filter(function (s) { return s.due <= t + 30; }), next = open.filter(function (s) { return s.due > t + 30; });
-    var eve = t < D.steps[0].due - 1800, over = !open.some(function (s) { return s.id === 'eat'; }), togo = D.serve - t, wall = WALL.matches, o = skyBg(true);
+    var eve = t < D.steps[0].due - 1800, over = !open.some(function (s) { return s.id === D.eat; }), togo = D.serve - t, wall = WALL.matches, o = skyBg(true);
     o.right = '<span class="dn-mv"><button class="btn" data-act="din" data-do="move" data-m="-15" aria-label="Fifteen minutes earlier">\u221215</button><button class="btn" data-act="din" data-do="move" data-m="15" aria-label="Fifteen minutes later">+15</button></span>';
     var status = over ? 'Enjoy it' : eve ? 'Start at ' + cT(D.steps[0].due) + ', ' + dayName(new Date(D.steps[0].due * 1000).toISOString()).toLowerCase() : togo > 0 ? '<span data-in="' + D.serve + '">' + inWords(togo) + '</span> to go' : 'Nearly there';
-    var html = pageTop('dinner', 'Dinner at <em>' + cT(D.serve) + '</em>', status, o);
-    if (D.late && !eve && !over) html += '<div class="note dn-late"><span><b>Running about ' + D.late + ' minutes late.</b> Moving dinner moves everything that has not started.</span>' + dinBtn('move', '', 'Eat at ' + cT(D.serve + D.late * 60), 'pri', ' data-m="' + D.late + '"') + '</div>';
+    var html = pageTop('dinner', esc(D.label) + ' at <em>' + cT(D.serve) + '</em>', status, o);
+    if (D.late && !eve && !over) html += '<div class="note dn-late"><span><b>Running about ' + D.late + ' minutes late.</b> Moving ' + D.label.toLowerCase() + ' moves everything that has not started.</span>' + dinBtn('move', '', 'Eat at ' + cT(D.serve + D.late * 60), 'pri', ' data-m="' + D.late + '"') + '</div>';
     var tm = D.steps.filter(function (s) { return s.start && s.mins && !s.off; }).sort(function (a, b) { return a.end - b.end; }).map(function (s) { return dinRing(s.id, s.bar || s.title, s.end, (s.end - s.start) / 60); }).concat(D.timers.map(function (x) { return dinRing(x.id, x.label, x.end, x.mins, true); }));
     // There is always a clock running: the next job and dinner itself fill in when little is cooking.
     if (!over && togo > 0 && tm.length < 4) {
-      if (!due.length && next[0] && next[0].id !== 'eat') tm.push(dinRing('', eve ? 'First job' : 'Next job', next[0].due, eve ? 960 : 60, false, true));
-      tm.push(dinRing('', 'Dinner', D.serve, (D.serve - D.steps[0].due) / 60, false, true));
+      if (!due.length && next[0] && next[0].id !== D.eat) tm.push(dinRing('', eve ? 'First job' : 'Next job', next[0].due, eve ? 960 : 60, false, true));
+      var first = D.steps.find(function (s) { return s.meal === D.meal; });
+      (eve ? D.meals : [D]).forEach(function (m) { tm.push(dinRing('', m.label, m.serve, (D.serve - first.due) / 60, false, true)); });
     }
     var rings = tm.length ? '<div class="dn-ts' + (tm.length > 5 ? ' many' : '') + '">' + tm.join('') + '</div>' : '';
     if (eve) {

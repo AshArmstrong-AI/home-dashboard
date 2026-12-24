@@ -668,7 +668,12 @@ def dinner_load():
     except Exception:
         pass
     if st.get('date') != p['date']:
-        st = {'date': p['date'], 'serve': at_local(p['date'], p['serve'])}
+        st = {'date': p['date']}
+    if not isinstance(st.get('serve'), dict):
+        # An older file kept one time to eat, for the first meal.
+        st['serve'] = {p['meals'][0]['id']: st['serve']} if st.get('serve') else {}
+    for m in p['meals']:
+        st['serve'].setdefault(m['id'], at_local(p['date'], m['serve']))
     for k, v in (('done', {}), ('start', {}), ('extra', {}), ('timers', []), ('said', []), ('voice', True)):
         st.setdefault(k, v)
     DINNER['st'] = st
@@ -689,12 +694,24 @@ def dinner_end(s, st):
     t = st['start'].get(s['id'])
     return t + (s.get('mins', 0) + st['extra'].get(s['id'], 0)) * 60 if t else None
 
-def dinner_due(s, st, by, serve):
+def dinner_serves(p, st):
+    return {m['id']: parse_ts(st['serve'][m['id']]).timestamp() for m in p['meals']}
+
+def dinner_meal(p, st, t, serves):
+    """The meal being made: the first with anything left to do, until the next one has to start."""
+    M = p['meals']
+    for i, m in enumerate(M[:-1]):
+        nxt = max(s['at'] for s in p['steps'] if s.get('meal', M[0]['id']) == M[i + 1]['id'])
+        if t < serves[M[i + 1]['id']] - nxt * 60 and any(s['id'] not in st['done'] for s in p['steps'] if s.get('meal', M[0]['id']) == m['id']):
+            return m
+    return M[-1]
+
+def dinner_due(s, st, by, serves):
     if s.get('after'):
         on = [st['start'].get(a) for a in s['after']]
         if all(on):
             return on[0] + s['plus'] * 60 if s.get('plus') else max(dinner_end(by[a], st) for a in s['after'])
-    return serve - s['at'] * 60
+    return serves[s.get('meal', 'dinner')] - s['at'] * 60
 
 def dinner_view(t=None):
     p, st = DINNER['plan'], DINNER['st']
@@ -702,19 +719,20 @@ def dinner_view(t=None):
         return None
     t = t or time.time()
     with DINNER_LOCK:
-        by = {s['id']: s for s in p['steps']}; serve = parse_ts(st['serve']).timestamp(); out = []; late = 0
+        by = {s['id']: s for s in p['steps']}; serves = dinner_serves(p, st); meal = dinner_meal(p, st, t, serves); serve = serves[meal['id']]; out = []; late = 0
         for s in p['steps']:
-            due, end, done = dinner_due(s, st, by, serve), dinner_end(s, st), st['done'].get(s['id'])
+            due, end, done = dinner_due(s, st, by, serves), dinner_end(s, st), st['done'].get(s['id'])
             off = s['id'] in st['done'] and any(s['id'] in x.get('after', []) and not x.get('plus') and x['id'] in st['done'] for x in p['steps'])
             out.append({**{k: s[k] for k in ('id', 'title', 'how', 'place', 'mins', 'bar', 'check', 'who', 'probe') if k in s},
-                        'due': round(due), 'done': done, 'start': st['start'].get(s['id']), 'end': round(end) if end else None, 'off': off})
+                        'meal': s.get('meal', 'dinner'), 'due': round(due), 'done': done, 'start': st['start'].get(s['id']), 'end': round(end) if end else None, 'off': off})
             # Only the slow things decide whether dinner itself is late.
-            if s.get('key'):
+            if s.get('key') and s.get('meal', 'dinner') == meal['id']:
                 plan = serve - s['at'] * 60
                 late = max(late, (end - plan - s['mins'] * 60) if end and not off else (t - plan) if not done else 0)
-        return {'name': p['name'], 'serve': round(serve), 'places': p['places'], 'steps': out, 'timers': st['timers'], 'voice': st['voice'],
+        return {'name': p['name'], 'serve': round(serve), 'meal': meal['id'], 'label': meal['label'], 'eat': meal['eat'], 'span': meal['span'],
+                'meals': [{'id': m['id'], 'label': m['label'], 'serve': round(serves[m['id']])} for m in p['meals']], 'places': p['places'], 'steps': out, 'timers': st['timers'], 'voice': st['voice'],
                 'before': [{**b, 'done': st['done'].get(b['id'])} for b in p.get('before', [])],
-                'late': int(-(-late // 300) * 5) if late > 480 else 0, 'near': serve - 36 * 3600 < t < serve + 4 * 3600}
+                'late': int(-(-late // 300) * 5) if late > 480 else 0, 'near': min(serves.values()) - 36 * 3600 < t < max(serves.values()) + 3 * 3600}
 
 def dinner_do(b):
     act, k, t = b.get('action'), str(b.get('id', '')), time.time()
@@ -741,7 +759,8 @@ def dinner_do(b):
             else:
                 raise ValueError('that is not cooking')
         elif act == 'dinner_move':
-            st['serve'] = (parse_ts(st['serve']) + datetime.timedelta(minutes=max(-120, min(180, int(b.get('mins', 0)))))).isoformat(timespec='seconds')
+            m = dinner_meal(p, st, t, dinner_serves(p, st))['id']
+            st['serve'][m] = (parse_ts(st['serve'][m]) + datetime.timedelta(minutes=max(-120, min(180, int(b.get('mins', 0)))))).isoformat(timespec='seconds')
         elif act == 'dinner_timer':
             m = max(1, min(240, int(b.get('mins', 5))))
             st['timers'] = st['timers'][-7:] + [{'id': 'x%d' % int(t * 10), 'label': str(b.get('label') or '%d minutes' % m)[:40], 'mins': m, 'end': t + m * 60}]
@@ -759,12 +778,12 @@ def dinner_talk(t):
     """What to announce this moment. Each thing once for each time it is due; nothing for a plan nobody is following."""
     p, st = DINNER['plan'], DINNER['st']; out = []
     with DINNER_LOCK:
-        by = {s['id']: s for s in p['steps']}; serve = parse_ts(st['serve']).timestamp(); order = [s['id'] for s in p['steps']]
+        by = {s['id']: s for s in p['steps']}; serves = dinner_serves(p, st); order = [s['id'] for s in p['steps']]
         going = any(x in by for x in st['done'])
         for s in p['steps']:
             if s['id'] in st['done'] or not s.get('say') or not going and order.index(s['id']) > 2:
                 continue
-            due = dinner_due(s, st, by, serve); key = '%s@%d' % (s['id'], due // 60)
+            due = dinner_due(s, st, by, serves); key = '%s@%d' % (s['id'], due // 60)
             if 0 <= t - due < 150 and key not in st['said']:
                 st['said'].append(key); out.append(s['say'])
         for x in st['timers']:
