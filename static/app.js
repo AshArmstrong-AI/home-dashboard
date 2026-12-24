@@ -566,14 +566,22 @@
     var line = function (b) { var left = Math.round((Date.parse(b.end) - now) / 60000); return '<span class="fb"><i class="num">' + (left >= 1 ? left : '<1') + '</i><span>min left<br>' + (f.sync ? 'Both baskets' : 'Basket ' + b.n) + (b.set_temp ? ' \u00b7 ' + Math.round(b.set_temp) + '\u00b0' : '') + '</span></span>'; };
     return '<div class="rt set hot' + (B.length ? ' cooking' : '') + '"><span class="rt-i">' + ic('fryer', 24) + '</span>' + (B.length ? '<span class="fbs">' + B.map(line).join('') + '</span>' : '') + '<b>Air fryer</b><span class="ls">' + (B.length ? 'Cooking' : done ? 'Finished' : 'Not cooking') + '</span></div>';
   }
-  function devSec(title, note, body, cls) { return body ? '<section class="dv ' + (cls || '') + '"><div class="floor-h"><h2>' + title + '</h2><span class="small">' + (note || '') + '</span></div><div class="rooms">' + body + '</div></section>' : ''; }
   function pgDevices() {
-    var G = V.gear || [], of = function (k) { return G.filter(function (g) { return k.indexOf(g.kind) >= 0; }).map(gearRow).join(''); }, cooking = V.fryer && V.fryer.baskets.some(function (b) { return b.cooking && b.end; });
-    var P = lightParts(), gear = of(['plug', 'humidifier', 'fan', 'vacuum']), tiles = (cooking ? fryerTile() : '') + gear + (cooking ? '' : fryerTile());
-    // With only a room or two in use, everything sits together in one group.
-    if (P.live && P.live < 3 && !cooking && tiles) return P.top + devSec('Ready to use', '', P.list + tiles, 'li') + devSec('Heating', '', of(['climate'])) + P.gone;
-    var dn = P.live > 2 ? 'dn' : '', app = devSec('Appliances', '', tiles, dn);
-    return P.top + (cooking || !P.live ? app : '') + P.rooms + devSec('Heating', '', of(['climate']), dn) + (cooking || !P.live ? '' : app) + P.gone;
+    // Everything by where it is: each floor has its lights, then its appliances, then the rooms with no power.
+    var P = lightParts(), G = V.gear || [], f = V.fryer, cooking = f && f.baskets.some(function (b) { return b.cooking && b.end; }), F = [], html = '';
+    var add = function (x) { if (F.indexOf(x || '') < 0) F.push(x || ''); };
+    V.rooms.forEach(function (r) { add(r.floor); }); G.forEach(function (g) { add(g.floor); }); if (f) add(f.floor);
+    F.sort(function (a, b) { return (a ? 0 : 1) - (b ? 0 : 1); });
+    var known = F.some(Boolean);
+    F.forEach(function (x) {
+      var here = function (r) { return (r.floor || '') === x; }, live = P.live.filter(here), gone = P.gone.filter(here), gear = G.filter(here).map(gearRow).join(''), fry = f && here(f) ? fryerTile() : '';
+      var on = live.filter(function (r) { return r.any_on; }), body = (cooking ? fry : '') + live.map(P.room).join('') + gear + (cooking ? '' : fry) + gone.map(P.none).join('');
+      if (!body) return;
+      var note = [on.length ? on.length + ' room' + (on.length > 1 ? 's' : '') + ' lit' : '', gone.length ? gone.length + ' offline' : ''].filter(Boolean).join(' \u00b7 ');
+      html += '<section class="dv' + (P.live.length > 2 ? ' dn' : '') + '"><div class="floor-h"><h2>' + esc(x || (known ? 'Elsewhere' : 'Rooms')) + '</h2><span class="small">' + note + '</span>' +
+        (on.length ? '<button class="btn" data-act="room" data-on="0" data-ents="' + esc([].concat.apply([], live.map(function (r) { return r.entities; })).join(',')) + '">Lights off</button>' : '') + '</div><div class="tiles">' + body + '</div></section>';
+    });
+    return P.top + html;
   }
   /* Lights: rooms you can use now as full tiles; rooms with no power as a compact set at the end. */
   function lightParts() {
@@ -584,19 +592,13 @@
     o.right = V.lights_on ? '<button class="btn pri" data-act="all_off">All off</button>' : '';
     var room = function (r) {
       var names = lightNames(r), many = r.lights.length > 1 && r.lights.some(function (l) { return !l.unavailable; });
-      return '<section class="lr' + (many ? ' multi' : '') + (r.any_on ? ' lit' : '') + '">' + roomTile(r) + (many ? '<div class="lts">' + r.lights.map(function (l, li) {
+      return '<section class="lr' + (many ? ' multi' : '') + (r.scenes.length ? ' sc' : '') + (r.any_on ? ' lit' : '') + '">' + roomTile(r) + (many ? '<div class="lts">' + r.lights.map(function (l, li) {
         var st = l.unavailable ? 'Offline' : l.on ? (l.dim ? l.brightness + '%' : 'On') : 'Off';
         return '<button class="lt' + (l.on ? ' on' : '') + '" data-act="toggle" data-e="' + l.entity + '" aria-pressed="' + l.on + '"' + (l.unavailable ? ' disabled' : '') + (l.dim ? ' data-dim="' + (l.on ? l.brightness : 0) + '"' : '') + (l.on && l.dim ? ' style="--b:' + l.brightness + '%"' : '') + '><span class="ln">' + esc(names[li]) + '</span><span class="ls">' + st + '</span></button>'; }).join('') + '</div>' : '') +
         (r.scenes.length ? '<div class="scenes">' + r.scenes.map(function (x) { return '<button class="scene" data-act="scene" data-e="' + x.entity + '">' + esc(x.name) + '</button>'; }).join('') + '</div>' : '') + '</section>';
     };
-    var floors = [], html = ''; live.forEach(function (r) { if (floors.indexOf(r.floor || '') < 0) floors.push(r.floor || ''); });
-    if (live.length < 4 || floors.length < 2) html = devSec('Lights', '', live.map(room).join(''), 'li' + (live.length > 2 ? ' dn' : ''));
-    else floors.forEach(function (f) {
-      var L = live.filter(function (r) { return (r.floor || '') === f; }), n = L.filter(function (r) { return r.any_on; }).length;
-      html += devSec(esc(f || 'Other rooms'), n ? n + ' room' + (n > 1 ? 's' : '') + ' on' : 'All off', L.map(room).join(''), 'li dn').replace('</span></div><div class="rooms">', '</span>' + (n ? '<button class="btn" data-act="room" data-on="0" data-ents="' + esc([].concat.apply([], L.map(function (r) { return r.entities; })).join(',')) + '">Turn ' + esc((f || 'these').toLowerCase()) + ' off</button>' : '') + '</div><div class="rooms">');
-    });
-    return { live: live.length, rooms: html, list: live.map(room).join(''), top: pageTop('lights', V.lights_on ? '<em>' + V.lights_on + ' light' + (V.lights_on > 1 ? 's' : '') + '</em> on in ' + on + ' room' + (on > 1 ? 's' : '') : 'All lights are off', live.length ? 'Tap to switch, slide to dim' : '', o) + (V.rooms.length ? '' : '<div class="empty">No lights found in Home Assistant yet.</div>'),
-      gone: gone.length ? '<section class="dv no"><div class="floor-h"><h2>Offline</h2><span class="small">Switched off at the wall</span></div><div class="nos">' + gone.map(function (r) { return '<div class="no-r"><span class="rt-i">' + ic(roomIcon(r.name), 21) + '</span><b>' + esc(r.name) + '</b></div>'; }).join('') + '</div></section>' : '' };
+    var none = function (r) { return '<div class="no-r"><span class="rt-i">' + ic(roomIcon(r.name), 21) + '</span><span><b>' + esc(r.name) + '</b><i>Offline</i></span></div>'; };
+    return { live: live, gone: gone, room: room, none: none, top: pageTop('lights', V.lights_on ? '<em>' + V.lights_on + ' light' + (V.lights_on > 1 ? 's' : '') + '</em> on in ' + on + ' room' + (on > 1 ? 's' : '') : 'All lights are off', live.length ? 'Tap to switch, slide to dim' : '', o) + (V.rooms.length ? '' : '<div class="empty">No lights found in Home Assistant yet.</div>') };
   }
 
   var mediaSel = null;
@@ -835,17 +837,11 @@
   }
   function pgGaming() {
     var games = V.media.filter(function (x) { return x.cat === 'game'; }), g0 = games[0], on = g0 && isOn(g0), pic0 = g0 && (on && g0.title ? g0.now_picture : g0.last_picture) || '';
-    var dd = V.dart_day || {}, liveD = dd.visit && dd.visit.length;
-    var html = pageTop('gaming', liveD ? '<em>Darts</em> in play' : on ? '<em>' + esc(g0.title || g0.name) + '</em>' : 'Ready to play', on ? 'On ' + esc(g0.name) + ' now' : '',
-      { css: 'background:linear-gradient(150deg,#1B2B4A,#123A2C)', bg: pic0 ? '<img class="cover" src="' + esc(pic0) + '" alt="">' : '' });
-    // Play: the console, with the game now or the last one played
-    var darts = V.darts || [];
-    if (games.length) html += '<section class="card msec"><h2>' + ic('game', 20) + 'Console</h2>' + games.map(function (g) {
-      var gon = isOn(g), now = gon && g.title, pic = now ? (g.now_picture || '') : (g.last_picture || '');
-      return '<div class="mcard game"' + (pic ? ' style="--art:url(\'' + esc(pic) + '\')"' : '') + '><div class="np-bg"></div><div class="art mc-art gart"' + (pic ? ' style="background-image:url(\'' + esc(pic) + '\')"' : '') + '>' + (pic ? '' : ic('game', 40)) + '</div>' +
-        '<div class="mc-main"><div class="np-dev"><span class="small">' + esc(g.name) + ' · ' + (gon ? 'on' : 'off') + '</span><button class="ib' + (gon ? ' on' : '') + '" data-act="m_toggle" data-e="' + g.entity + '" aria-label="Power">' + ic('power') + '</button></div>' +
-        '<div class="mc-title">' + esc(now ? g.title : g.last_title || 'No games yet') + '</div><div class="np-sub">' + (now ? 'Playing now' : g.last_title ? 'Last played ' + agoDay(g.last_when) : 'The last game played will show here') + '</div></div></div>';
-    }).join('') + '</section>';
+    // The console fills the top of the page: its game's artwork, the whole title, and the power button.
+    var darts = V.darts || [], now0 = on && g0.title, power = function (g) { return '<button class="ib gpow' + (isOn(g) ? ' on' : '') + '" data-act="m_toggle" data-e="' + g.entity + '" aria-label="Turn ' + esc(g.name) + (isOn(g) ? ' off' : ' on') + '">' + ic('power', 24) + '</button>'; };
+    var html = g0 ? pageTop('gaming', esc(now0 ? g0.title : g0.last_title || g0.name), (now0 ? '<em>Playing now</em>' : on ? '<em>On</em>' : g0.last_title ? 'Last played ' + agoDay(g0.last_when) : 'No games yet') + ' \u00b7 ' + esc(g0.name) + (on ? '' : ' off'),
+      { css: 'background:linear-gradient(150deg,#1B2B4A,#123A2C)', bg: pic0 ? '<img class="cover" src="' + esc(pic0) + '" alt="">' : '', right: power(g0) }) : pageTop('gaming', 'Darts', '', { css: 'background:linear-gradient(150deg,#1B2B4A,#123A2C)' });
+    if (games.length > 1) html += '<div class="tiles">' + games.slice(1).map(function (g) { return '<div class="rt set"><span class="rt-i">' + ic('game', 24) + '</span><span class="rt-s">' + power(g) + '</span><b>' + esc(isOn(g) && g.title ? g.title : g.name) + '</b><span class="ls">' + (isOn(g) ? 'On' : 'Off') + '</span></div>'; }).join('') + '</div>';
     if (darts.length) html += dartsSection(darts, V.dart_day);
     return html;
   }

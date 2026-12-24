@@ -390,6 +390,11 @@ def timetable_loop():
             TT['now'] = fresh; changed()
         time.sleep(15)
 
+def place(e):
+    """The floor something is on, from its room."""
+    F = STATE.get('floors') or {}
+    return F.get(STATE.get('areas', {}).get(e, ''), '') or F.get(e, '')
+
 def gear(S):
     """Heating, plugs, fans, dehumidifiers and vacuums. Empty until there are some, so Devices shows no empty boxes."""
     out = []
@@ -398,7 +403,7 @@ def gear(S):
         if d not in ('climate', 'humidifier', 'fan', 'vacuum') and not (d == 'switch' and a.get('device_class') == 'outlet'):
             continue
         st = S[e].get('state')
-        out.append({'entity': e, 'kind': 'plug' if d == 'switch' else d, 'name': a.get('friendly_name') or e, 'area': STATE.get('areas', {}).get(e, ''), 'on': st not in ('off', 'unavailable', 'unknown', 'docked', 'idle', None),
+        out.append({'entity': e, 'kind': 'plug' if d == 'switch' else d, 'name': a.get('friendly_name') or e, 'area': STATE.get('areas', {}).get(e, ''), 'floor': place(e), 'on': st not in ('off', 'unavailable', 'unknown', 'docked', 'idle', None),
                     'state': st, 'offline': st in ('unavailable', None), 'target': a.get('temperature') if d == 'climate' else a.get('humidity') if d == 'humidifier' else None,
                     'current': a.get('current_temperature') if d == 'climate' else a.get('current_humidity') if d == 'humidifier' else None})
     return out
@@ -996,7 +1001,7 @@ def build():
             'echo_recent': ECHO_RECENT, 'night_usual': USUAL['watts'],
             'shopping': {'items': SHOP['items']} if SHOP['entity'] else None,
             'cameras': cameras(S), 'gear': gear(S), 'boys': TT['now'],
-            'fryer': {'baskets': sorted(FRYER['baskets'].values(), key=lambda b: b['n']), 'sync': FRYER['sync']} if FRYER['seen'] else None,
+            'fryer': {'baskets': sorted(FRYER['baskets'].values(), key=lambda b: b['n']), 'sync': FRYER['sync'], 'floor': next((f for f in (place(e) for e in S if 'air_fryer' in e or 'airfryer' in e) if f), '')} if FRYER['seen'] else None,
             'echos': [dict(x, **echo_state(S.get(x['media']))) for x in STATE.get('echos', [])],
             'dart_day': {'visit': DARTS.get('visit', []), 'last': DARTS.get('last_visit'), 'visits': len(DARTS.get('visits', [])),
                          'best': max(DARTS.get('visits') or [0]), 'counts': DARTS.get('counts', {}), 'avg': round(sum(DARTS['visits']) / len(DARTS['visits']), 1) if DARTS.get('visits') else None,
