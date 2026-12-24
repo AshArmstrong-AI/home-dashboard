@@ -604,7 +604,15 @@
     document.body.appendChild(el);
   }
   /* ---------------- a big meal: what to do now, what is cooking, and what comes next ---------------- */
-  var dinAll = false, dinKey = '';
+  var dinAll = {}, dinKey = '', dinFold = null;
+  /* Every section folds away from its heading. What starts open depends on the time of day; a choice made by hand lasts for
+     that part of the day, on this screen only. */
+  function dinOpen(key, first) { if (!dinFold) { try { dinFold = JSON.parse(localStorage.getItem('dinfold') || '{}'); } catch (e) { dinFold = {}; } } return key in dinFold ? dinFold[key] : first; }
+  function dinFlip(key, open) { dinOpen(key); dinFold[key] = open; try { localStorage.setItem('dinfold', JSON.stringify(dinFold)); } catch (e) {} }
+  function dinSec(key, cls, title, note, first, body, extra, keep) {
+    var open = dinOpen(key, first);
+    return '<section class="card dn-f ' + cls + (open ? '' : ' shut') + '"><div class="dn-fh"><button class="dn-fb" data-act="din_fold" data-key="' + key + '" data-on="' + (open ? 0 : 1) + '" aria-expanded="' + open + '"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg><h2>' + title + '</h2><span class="small">' + (note || '') + '</span></button>' + ((open || keep) && extra || '') + '</div>' + (open ? body : '') + '</section>';
+  }
   function cT(sec) { var d = new Date(sec * 1000); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }
   function left(sec) { var s = Math.max(0, Math.round(sec)), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = String(s % 60).padStart(2, '0'); return h ? h + ':' + String(m).padStart(2, '0') + ':' + x : m + ':' + x; }
   function inWords(sec) { var m = Math.round(sec / 60), h = Math.floor(m / 60); return m < 1 ? 'now' : h > 47 ? Math.round(h / 24) + ' days' : h ? h + ' h' + (m % 60 ? ' ' + m % 60 + ' min' : '') : m + ' min'; }
@@ -622,21 +630,21 @@
       '<span class="dn-n">' + esc(name) + '</span><i>' + cT(end) + '</i>' + (plain ? '</div>' : '<span class="dn-m">' + dinBtn('more', id, '\u22121', '', ' data-m="-1" aria-label="One minute less"') + dinBtn('more', id, '+5', '', ' data-m="5" aria-label="Five minutes more"') + (stop ? dinBtn('timer_stop', id, '\u2715', '', ' aria-label="Stop this timer"') : '') + '</span></div>');
   }
   /* Timers that have not started: how long each will run, and when. */
-  function dinWait(D) {
-    var w = D.steps.filter(function (s) { return s.mins && !s.done; });
-    return w.length ? '<section class="card dn-i"><div class="sec-h"><h2>Timers ready to go</h2>' + (WALL.matches ? '<button class="sh-add" data-act="din_all">' + (dinAll ? 'Show less' : 'Whole plan') + '</button>' : '') + '</div><div class="dn-ig">' + w.map(function (s) { return '<span><b class="num">' + left(s.mins * 60) + '</b><em>' + esc(s.bar || s.title) + '</em><i>' + cT(s.due) + '</i></span>'; }).join('') + '</div></section>' : '';
+  function dinWait(M) {
+    var w = M.filter(function (s) { return s.mins && !s.done; });
+    return w.length ? '<div class="dn-ig">' + w.map(function (s) { return '<span><b class="num">' + left(s.mins * 60) + '</b><em>' + esc(s.bar || s.title) + '</em><i>' + cT(s.due) + '</i></span>'; }).join('') + '</div>' : '';
   }
   /* Each oven, the hob and the air fryer as a line of time, so it is clear what is where. */
   function dinLanes(D, t) {
     var a = D.serve - D.span[0] * 60, z = D.serve + D.span[1] * 60, all = D.span[0] < 120, X = function (s) { return Math.max(0, Math.min(100, (s - a) / (z - a) * 100)); };
     var hrs = '', h = Math.ceil(a / 1800) * 1800; for (; h < z; h += 1800) hrs += '<i style="left:' + X(h).toFixed(2) + '%"' + (h % 3600 && !all ? ' class="half"' : '') + '>' + (h % 3600 && !all ? '' : cT(h)) + '</i>';
-    return '<section class="card dn-l"><div class="dn-x">' + hrs + '</div>' + D.places.filter(function (p) { return D.steps.some(function (s) { return s.meal === D.meal && s.place === p[0] && s.mins; }); }).map(function (p) {
+    return '<div class="dn-l"><div class="dn-x">' + hrs + '</div>' + D.places.filter(function (p) { return D.steps.some(function (s) { return s.meal === D.meal && s.place === p[0] && s.mins; }); }).map(function (p) {
       var rows = [];
       var bars = D.steps.filter(function (s) { return s.meal === D.meal && s.place === p[0] && s.mins; }).map(function (s) { var on = s.start || s.due; return { s: s, a: on, z: s.end || on + s.mins * 60 }; });
       bars.forEach(function (b) { for (var r = 0; rows[r] > b.a + 30; r++); rows[r] = b.z; b.r = r; b.near = bars.some(function (o) { return o !== b && o.z <= b.a && b.a - o.z < 1800; }); });
       return '<div class="dn-p"><b>' + esc(p[1]) + '</b><div class="dn-g" style="--n:' + Math.max(1, rows.length) + '">' + bars.map(function (b) {
         var l = X(b.a), w = X(b.z) - l; return '<span class="' + (b.s.off ? 'off' : b.s.start ? 'on' : '') + (w < 9 ? ' tiny' + (b.near ? ' after' : '') : '') + '" style="left:' + l.toFixed(2) + '%;width:' + w.toFixed(2) + '%;--r:' + b.r + '"><em>' + esc(b.s.bar) + '</em></span>'; }).join('') + '</div></div>';
-    }).join('') + (t > a && t < z ? '<div class="dn-now"><span style="left:' + X(t).toFixed(2) + '%"></span></div>' : '') + '</section>';
+    }).join('') + (t > a && t < z ? '<div class="dn-now"><span style="left:' + X(t).toFixed(2) + '%"></span></div>' : '') + '</div>';
   }
   function dinRow(s, t, before) {
     return '<li class="' + (s.done ? 'did' : '') + '"><time class="num">' + (before ? '' : cT(s.done && !s.end ? s.done : s.due)) + '</time><span><b>' + esc(s.title) + '</b><i>' + esc(s.how) + '</i></span>' +
@@ -656,23 +664,33 @@
       var first = D.steps.find(function (s) { return s.meal === D.meal; });
       (eve ? D.meals : [D]).forEach(function (m) { tm.push(dinRing('', m.label, m.serve, (D.serve - first.due) / 60, false, true)); });
     }
-    var rings = tm.length ? '<div class="dn-ts' + (tm.length > 5 ? ' many' : '') + '">' + tm.join('') + '</div>' : '';
+    var ph = (eve ? 'eve' : D.meal) + ':', running = D.steps.filter(function (s) { return s.start && s.mins && !s.off; }).concat(D.timers), ready = running.filter(function (s) { return s.end <= t; }).length;
+    var rings = tm.length ? dinSec(ph + 'timers', 'dn-tm' + (ready ? ' rdy' : ''), 'Timers', running.length ? running.length + ' running' + (ready ? ', ' + ready + ' ready' : '') : '', true, '<div class="dn-ts' + (tm.length > 5 ? ' many' : running.length ? '' : ' tri') + '">' + tm.join('') + '</div>', wall ? dinQuick(D) : '', true) : '', quick = wall && tm.length ? '' : dinQuick(D);
     if (eve) {
-      html += rings + dinQuick(D);
+      html += rings + quick;
       var bd = D.before.filter(function (b) { return b.done; }).length;
-      html += '<section class="card dn-s dn-eve"><div class="sec-h"><h2>Tonight</h2><span class="small">' + bd + ' of ' + D.before.length + ' done</span></div><ul>' + D.before.map(function (b) { return dinRow(b, t, true); }).join('') + '</ul></section>' + dinWait(D);
-    } else if (!over || due.length) html += '<div class="dn-now-c' + (Math.min(due.length, 4) > 1 ? ' two' : '') + '">' + (due.length ? due.slice(0, 4).map(function (s) { return dinCard(D, s, t); }).join('') + (due.length > 4 ? '<div class="note">' + (due.length - 4) + ' more waiting in the list below.</div>' : '') : next[0] ? dinCard(D, next[0], t, true) : '') + '</div>';
-    if (!eve) html += rings;
-    // In the last rush the wall has no room for the chart; what to do and what is cooking matter more.
-    if (!(wall && (eve || due.length > 2 && tm.length > 4))) html += dinLanes(D, t);
-    var list = eve ? D.steps : due.length ? next : next.slice(1), did = D.steps.filter(function (s) { return s.done; }), cap = wall ? 10 : 60;
-    if (dinAll) { list = D.steps; cap = 60; }
-    if ((list.length || did.length) && !(wall && eve && !dinAll)) html += '<section class="card dn-s' + (wall && !dinAll ? ' fit' : '') + '"><div class="sec-h"><h2>' + (dinAll ? 'The whole plan' : eve ? 'The day' : 'Coming up') + '</h2><button class="sh-add" data-act="din_all">' + (dinAll ? 'Show less' : 'Whole plan') + '</button></div><ul>' + list.slice(0, cap).map(function (s) { return dinRow(s, t); }).join('') + '</ul></section>';
-    return html + ((eve ? '' : dinQuick(D)) + dinReset(did));
+      html += dinSec(ph + 'before', 'dn-s dn-eve', 'Tonight', bd + ' of ' + D.before.length + ' done', bd < D.before.length, '<ul>' + D.before.map(function (b) { return dinRow(b, t, true); }).join('') + '</ul>');
+    } else {
+      if (!over || due.length) html += '<div class="dn-now-c' + (Math.min(due.length, 4) > 1 ? ' two' : '') + '">' + (due.length ? due.slice(0, 4).map(function (s) { return dinCard(D, s, t); }).join('') + (due.length > 4 ? '<div class="note">' + (due.length - 4) + ' more waiting in the list below.</div>' : '') : next[0] ? dinCard(D, next[0], t, true) : '') + '</div>';
+      html += rings;
+      // In the last rush the wall has no room for the chart; what to do and what is cooking matter more.
+      if (!(wall && due.length > 2 && running.length > 4)) html += dinSec(ph + 'ovens', '', 'Ovens and hob', '', true, dinLanes(D, t));
+    }
+    // One section for each meal, with only the one being made open.
+    var did = D.steps.filter(function (s) { return s.done; });
+    D.meals.slice().sort(function (x, y) { return (y.id === D.meal) - (x.id === D.meal); }).forEach(function (m) {
+      var M = D.steps.filter(function (s) { return s.meal === m.id; }), now = m.id === D.meal, all = dinAll[m.id], togo2 = M.filter(function (s) { return !s.done; });
+      var list = all ? M : (eve || !now ? togo2 : (due.length ? next : next.slice(1)).filter(function (s) { return s.meal === m.id; })), rows = wall && eve && !all ? [] : list.slice(0, wall && !all ? 10 : 60);
+      if (!all && !now && !togo2.length) rows = [];
+      var body = (eve ? dinWait(M) : '') + (rows.length ? '<ul>' + rows.map(function (s) { return dinRow(s, t); }).join('') + '</ul>' : '') + (!eve && !rows.length ? '<p class="dn-none">Nothing left to do.</p>' : '');
+      html += dinSec(ph + m.id, 'dn-s' + (wall && !eve && now && !all ? ' fit' : ''), esc(m.title), togo2.length ? 'Eat at ' + cT(m.serve) + (now && !eve ? '' : ' \u00b7 starts ' + cT(togo2[0].due)) : 'All done', now, body,
+        '<button class="sh-add" data-act="din_all" data-id="' + m.id + '">' + (all ? 'Show less' : 'All steps') + '</button>');
+    });
+    return html + ((eve ? '' : quick) + dinReset(did));
   }
-  function dinReset(did) { return did.length && dinAll ? '<div class="dn-q">' + dinBtn('reset', '', 'Start over', '', ' data-sure="Clear every tick and timer for the day?"') + '</div>' : ''; }
+  function dinReset(did) { return did.length && (dinAll.dinner || dinAll.tea) ? '<div class="dn-q">' + dinBtn('reset', '', 'Start over', '', ' data-sure="Clear every tick and timer for the day?"') + '</div>' : ''; }
   function dinQuick(D) {
-    return '<div class="dn-q"><span class="small">Quick timer</span>' + [3, 5, 10, 20].map(function (m) { return dinBtn('timer', '', m + ' min', '', ' data-m="' + m + '"'); }).join('') + dinBtn('voice', '', D.voice ? 'Echo on' : 'Echo off', D.voice ? 'on' : '', ' data-on="' + (D.voice ? 0 : 1) + '"') + '</div>';
+    return '<div class="dn-q"><span class="small">' + (WALL.matches ? 'Quick' : 'Quick timer') + '</span>' + [3, 5, 10, 20].map(function (m) { return dinBtn('timer', '', m + ' min', '', ' data-m="' + m + '"'); }).join('') + dinBtn('voice', '', D.voice ? 'Echo on' : 'Echo off', D.voice ? 'on' : '', ' data-on="' + (D.voice ? 0 : 1) + '"') + '</div>';
   }
   /* The clocks move every second; the page is redrawn only when something falls due. */
   function dinTick() {
@@ -1553,7 +1571,8 @@
     else if (a === 'echo_ask') echoAsk();
     else if (a === 'airer') airerAsk(b.dataset.e);
     else if (a === 'din') { var dd = b.dataset, dm = dd.m === undefined ? {} : { mins: +dd.m }; if (dd.sure && !confirm(dd.sure)) return; act(Object.assign({ action: 'dinner_' + dd.do, id: dd.id || '', label: dd.label || '', on: dd.on === '1' }, dm)); }
-    else if (a === 'din_all') { dinAll = !dinAll; draw(); }
+    else if (a === 'din_all') { dinAll[b.dataset.id] = !dinAll[b.dataset.id]; draw(); }
+    else if (a === 'din_fold') { dinFlip(b.dataset.key, b.dataset.on === '1'); draw(); }
     else if (a === 'echo_sel') { echoSel = b.dataset.dev; draw(); }
     else if (a === 'alexa') { act({ action: 'alexa', device: b.dataset.dev, command: b.dataset.cmd }); toast(b.classList.contains('appt') ? 'Asking Alexa: ' + b.textContent : 'Sent'); }
     else if (a === 'm_launch') { act({ entity: e, action: 'launch', value: b.dataset.app }); toast('Opening ' + b.textContent.replace('On now', '')); }

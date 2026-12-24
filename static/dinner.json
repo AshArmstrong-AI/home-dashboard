@@ -1,5 +1,5 @@
 {"name": "Christmas dinner", "date": "2026-12-25",
- "meals": [{"id": "dinner", "label": "Dinner", "serve": "14:00", "eat": "eat", "span": [180, 34]}, {"id": "tea", "label": "Tea", "serve": "18:00", "eat": "tea_eat", "span": [75, 10]}],
+ "meals": [{"id": "dinner", "label": "Dinner", "title": "Christmas dinner", "serve": "14:00", "eat": "eat", "span": [180, 34]}, {"id": "tea", "label": "Tea", "title": "Christmas tea", "serve": "18:00", "eat": "tea_eat", "span": [75, 10]}],
  "places": [["big", "Large oven"], ["tall", "Tall oven"], ["hob", "Hob"], ["fryer", "Air fryer"]],
  "before": [
   {"id": "b_wreath", "title": "Camembert wreath: freezer to fridge", "how": "Defrost it fully in the fridge, not the microwave. Leave the Yorkshires, halloumi fries and Wellingtons frozen."},

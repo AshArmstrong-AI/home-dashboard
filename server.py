@@ -730,7 +730,7 @@ def dinner_view(t=None):
                 plan = serve - s['at'] * 60
                 late = max(late, (end - plan - s['mins'] * 60) if end and not off else (t - plan) if not done else 0)
         return {'name': p['name'], 'serve': round(serve), 'meal': meal['id'], 'label': meal['label'], 'eat': meal['eat'], 'span': meal['span'],
-                'meals': [{'id': m['id'], 'label': m['label'], 'serve': round(serves[m['id']])} for m in p['meals']], 'places': p['places'], 'steps': out, 'timers': st['timers'], 'voice': st['voice'],
+                'meals': [{'id': m['id'], 'label': m['label'], 'title': m.get('title', m['label']), 'serve': round(serves[m['id']])} for m in p['meals']], 'places': p['places'], 'steps': out, 'timers': st['timers'], 'voice': st['voice'],
                 'before': [{**b, 'done': st['done'].get(b['id'])} for b in p.get('before', [])],
                 'late': int(-(-late // 300) * 5) if late > 480 else 0, 'near': min(serves.values()) - 36 * 3600 < t < max(serves.values()) + 3 * 3600}
 
