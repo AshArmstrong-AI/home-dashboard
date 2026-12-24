@@ -500,7 +500,7 @@ header.pg .btn { margin-left: 14px; min-height: 40px; }
 .cl { display: flex; align-items: center; gap: 14px; width: 100%; padding: 7px 4px; border: 0; border-top: 1px solid var(--line); background: none; color: inherit; font: inherit; font-size: 15px; text-align: left; } .cl:first-child { border-top: 0; } button.cl { cursor: pointer; }
 .cl img, .cl i { width: 71px; height: 40px; flex: none; border-radius: 8px; object-fit: cover; background: #0B0E12; } .cl i { display: grid; place-items: center; background: var(--card2); }
 .cl em { width: 71px; margin-left: -85px; flex: none; display: grid; place-items: center; } .cl em svg { color: #fff; filter: drop-shadow(0 1px 4px #000); }
-.cl > i svg { color: var(--dim); } .cl.ding svg { color: var(--solar); } .cl.ding span:first-of-type { font-weight: 600; } .cl .small { margin-left: auto; font-size: 13px; }
+.cl > i svg { color: var(--dim); } .cl.ding > i svg { color: var(--solar); } .cl.ding span:first-of-type { font-weight: 600; } .cl .small { margin-left: auto; font-size: 13px; }
 .cam-lh { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 4px; } .cam-lh h2 { margin: 0; }
 .live { position: fixed; inset: 0; z-index: 70; background: rgba(4,6,8,.88); display: grid; place-items: center; }
 .live-in { width: min(1000px, 94vw); background: var(--card); border: 1px solid var(--line2); border-radius: 20px; overflow: hidden; }

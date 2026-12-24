@@ -1102,10 +1102,26 @@ def cameras(S):
         bat = next((S[k]['state'] for k in ['sensor.%s_battery' % x for x in [b] + [cam_base(e) for e in ents]] if k in S), None)
         c['battery'] = num(bat, None)
         pics = PICS.get(b, [])
-        c['log'] = [[t, kind, pic_for(pics, t)] for t, kind in CAM_LOG.get(b, [])[:10]]
+        c['log'] = visits(CAM_LOG.get(b, []), pics)[:10]
         c['pics'] = len(pics); c['clips'] = [x['id'] for x in pics[:40] if x['clip']]
         cams.append(c)
     return sorted(cams, key=lambda c: (not c['bell'], c['name']))
+
+def visits(log, pics):
+    """One line for each visit, newest first. A doorbell can report movement, the bell and movement again for the same person."""
+    out = []
+    for t, kind in sorted(log):
+        at = parse_ts(t)
+        if out and (at - out[-1]['last']).total_seconds() <= PIC_WAIT:
+            v = out[-1]; v['last'] = at; v['all'].append(t)
+            if kind == 'ding': v['kind'] = kind
+        else:
+            out.append({'t': t, 'last': at, 'kind': kind, 'all': [t]})
+    clips = {x['id'] for x in pics if x['clip']}
+    for v in out:
+        found = [i for i in (pic_for(pics, t) for t in v['all']) if i]
+        v['pic'] = next((i for i in found if i in clips), found[0] if found else '')
+    return [[v['t'], v['kind'], v['pic']] for v in reversed(out)]
 
 def refresh_cam_log(S):
     start = now() - datetime.timedelta(days=2)
@@ -1151,7 +1167,7 @@ def pics_load():
             for m in filter(None, map(PIC_FILE.match, os.listdir(d))):
                 t = datetime.datetime.strptime(m.group(1)[:16], '%Y%m%dT%H%M%SZ').replace(tzinfo=datetime.timezone.utc)
                 rows.append({'id': m.group(1), 't': t.isoformat(timespec='seconds'), 'kind': m.group(2), 'keep': bool(m.group(3)),
-                             'clip': os.path.isfile(os.path.join(d, m.group(0)[:-4] + '.mp4'))})
+                             'clip': os.path.isfile(os.path.join(d, m.group(0)[:-4] + '.mp4')), 'rang': os.path.isfile(os.path.join(d, m.group(1) + '.rang'))})
             out[b] = sorted(rows, key=lambda x: x['id'], reverse=True)
     PICS.clear(); PICS.update(out)
 
@@ -1179,7 +1195,7 @@ def pics_tidy():
                     except OSError: pass
                     if total > CLIPS_MAX and not x['keep']: gone.add(x['id'])
             for i in gone:
-                for ext in ('.jpg', '.mp4'):
+                for ext in ('.jpg', '.mp4', '.rang'):
                     try: os.remove(os.path.join(PICS_DIR, b, i + ext))
                     except FileNotFoundError: pass
             if gone:
@@ -1211,7 +1227,7 @@ def pic_store(b, t, kind, data):
             with open(os.path.join(d, i + '.tmp'), 'wb') as f:
                 f.write(data)
             os.replace(os.path.join(d, i + '.tmp'), os.path.join(d, i + '.jpg'))
-            x = {'id': i, 't': t.isoformat(timespec='seconds'), 'kind': kind, 'keep': False, 'clip': False}
+            x = {'id': i, 't': t.isoformat(timespec='seconds'), 'kind': kind, 'keep': False, 'clip': False, 'rang': kind == 'ding'}
             PICS[b] = sorted(PICS.get(b, []) + [x], key=lambda x: x['id'], reverse=True)
     changed()
 
@@ -1274,6 +1290,15 @@ def pic_save(c, t, kind, last):
     pic_store(c['id'], t, kind, data)
     return h
 
+def pic_rang(b, t):
+    """Remember that the bell was pressed during this recording, for after the history has gone."""
+    for x in PICS.get(b, []):
+        if not x['rang'] and -5 <= (t - parse_ts(x['t'])).total_seconds() <= PIC_WAIT:
+            with PIC_LOCK:
+                open(os.path.join(PICS_DIR, b, x['id'] + '.rang'), 'w').close()
+                PICS[b] = [dict(y, rang=True) if y['id'] == x['id'] else y for y in PICS[b]]
+            changed()
+
 def pic_look(c, mem):
     """Save this camera's still if it was taken for movement or the bell; ask for one if none has come."""
     ev = sorted((parse_ts(c[k]), k) for k in ('motion', 'ding') if c[k])
@@ -1287,6 +1312,8 @@ def pic_look(c, mem):
         for t, m in sorted(recent.items()):
             got = clip_look(c, t, (now() - t).total_seconds(), m)
             if t == at: clip = got
+    if c['ding']:
+        pic_rang(c['id'], parse_ts(c['ding']))
     since = lambda t: (snap - t).total_seconds() if snap else -1e9
     if snap and c['key'] != mem.get('key'):
         mine = [k for t, k in ev if -3 <= since(t) <= PIC_WAIT and not (clip and k == 'motion')]

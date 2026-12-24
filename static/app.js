@@ -1130,7 +1130,7 @@
     var el = document.createElement('div'), me = pics = { el: el }, list = [], days = 7, at = id || '', kept = false; el.className = 'live pics';
     el.innerHTML = '<div class="live-in" role="dialog" aria-label="Saved pictures"></div>'; document.body.appendChild(el);
     var box = el.firstChild, btn = function (k, i, t, x) { return '<button class="' + (t ? 'btn' : 'ib') + (x || '') + '" data-p="' + k + '"' + (t ? '' : ' aria-label="' + (k === 'x' ? 'Close' : k === 'older' ? 'Older' : k === 'newer' ? 'Newer' : k) + '"') + '>' + ic(i, 20) + (t || '') + '</button>'; };
-    function what(p) { return p.kind === 'ding' ? 'Doorbell rang' : 'Movement'; }
+    function what(p) { return p.kind === 'ding' || p.rang ? 'Doorbell rang' : 'Movement'; }
     function show() {
       var n = list.findIndex(function (p) { return p.id === at; }), p = list[n];
       if (at && !p) at = '';
@@ -1145,7 +1145,7 @@
       box.innerHTML = '<div class="live-h"><b>' + esc(c.name) + '</b><span class="live-s">' + list.length + (list.length === 1 ? ' picture' : ' pictures') + '</span>' + (any || kept ? btn('kept', 'keep', 'Kept', kept ? ' pri' : '') : '') + btn('x', 'close') + '</div><div class="pic-g">' +
         (rows.length ? rows.map(function (p) {
           var d = new Date(p.t).toDateString(), h = d === day ? '' : '<h3>' + new Date(p.t).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }) + '</h3>'; day = d;
-          return h + '<button data-p="open" data-id="' + esc(p.id) + '" aria-label="' + what(p) + ' ' + tHM(p.t) + '"><img src="' + picSrc(cam, p.id) + '" alt="" loading="lazy"><span>' + (p.kind === 'ding' ? ic('bell', 15) : p.clip ? ic('play', 15) : '') + tHM(p.t) + (p.keep ? ic('keep', 15) : '') + '</span></button>'; }).join('')
+          return h + '<button data-p="open" data-id="' + esc(p.id) + '" aria-label="' + what(p) + ' ' + tHM(p.t) + '"><img src="' + picSrc(cam, p.id) + '" alt="" loading="lazy"><span>' + (p.clip ? ic('play', 15) : '') + (p.kind === 'ding' || p.rang ? ic('bell', 15) : '') + tHM(p.t) + (p.keep ? ic('keep', 15) : '') + '</span></button>'; }).join('')
           : '<p class="small">' + (kept ? 'Nothing kept yet.' : 'No pictures yet.') + '</p>') + '</div>';
     }
     el.onclick = function (e) {
