@@ -1102,7 +1102,7 @@ def cameras(S):
         bat = next((S[k]['state'] for k in ['sensor.%s_battery' % x for x in [b] + [cam_base(e) for e in ents]] if k in S), None)
         c['battery'] = num(bat, None)
         pics = PICS.get(b, [])
-        c['log'] = visits(CAM_LOG.get(b, []), pics)[:10]
+        c['log'] = visits(CAM_LOG.get(b, []), pics)[:30]
         c['pics'] = len(pics); c['clips'] = [x['id'] for x in pics[:40] if x['clip']]
         cams.append(c)
     return sorted(cams, key=lambda c: (not c['bell'], c['name']))

@@ -22,7 +22,7 @@
     weather: 'M7 18h10a4 4 0 0 0 .5-7.97A6 6 0 0 0 6.1 11.5 3.5 3.5 0 0 0 7 18z',
     system: 'M3 12h4l3-8 4 16 3-8h4',
     power: 'M12 3v9M6.3 6.3a8 8 0 1 0 11.4 0',
-    again: 'M20 11a8 8 0 1 0-2.3 6.3M20 5v6h-6', keep: 'M6 4h12v17l-6-4.5L6 21z', save: 'M12 4v11M7 11l5 5 5-5M5 20h14', cameras: 'M4 8h11a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1zM16 11.5l5-2.5v7l-5-2.5', bell: 'M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5h4', search: 'M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5 20 20', close: 'M6 6l12 12M18 6 6 18', flame: 'M12 3c1 3 5 5 5 10a5 5 0 0 1-10 0c0-2 1-3.5 2-4.5 0 2 1 3 2 3 0-3-1-5 1-8.5z', check: 'M5 12.5l4.5 4.5L19 7.5', play: 'M7 5l12 7-12 7z', prev: 'M6 5v14M18 5L8 12l10 7z', next: 'M18 5v14M6 5l10 7-10 7z',
+    sofa: 'M5 11V8a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v3M3 13a2 2 0 0 1 4 0v2h10v-2a2 2 0 0 1 4 0v5H3zM6 18v2M18 18v2', pan: 'M12 3v5M6 14a6 6 0 0 1 12 0zM10 14a2 2 0 0 0 4 0', door: 'M6 21V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17M3 21h18M14.5 12h.01', stairs: 'M3 20h5v-4h4v-4h4V8h5', bed: 'M3 19V6M3 16h18v3M21 16v-3a3 3 0 0 0-3-3h-8v6M6.5 12.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3z', desk: 'M3 9h18M5 9v11M19 9v11M14 9v5h5M8 5h6v4H8z', shower: 'M4 12h16v2a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM6 12V6a2 2 0 0 1 4 0M7 19l-1 2M17 19l1 2', bulb: 'M9 18h6M10 21h4M12 3a6 6 0 0 0-3.8 10.6c.7.6 1.1 1.4 1.3 2.4h5c.2-1 .6-1.8 1.3-2.4A6 6 0 0 0 12 3z', plug: 'M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4', drop: 'M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.500 6-11 6-11z', heat: 'M10 13.500V5a2 2 0 0 1 4 0v8.500a4 4 0 1 1-4 0zM12 10v6', fan: 'M12 12a2 2 0 1 0 0-.01M12 10c-2-5 1-7 3-6s2 4-1.500 6.500M14 12.500c5-1.500 6.500 1.500 5.300 3.300s-4 1.200-6-2.300M10.500 13.500c-3.500 4-6.500 2.500-6.800.300s2-3.800 6.300-2.800', robot: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8.500a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM6 15h12', fryer: 'M7 3h10a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM5 10h14M10 14h4v3h-4zM9 6.500h6', again: 'M20 11a8 8 0 1 0-2.3 6.3M20 5v6h-6', keep: 'M6 4h12v17l-6-4.5L6 21z', save: 'M12 4v11M7 11l5 5 5-5M5 20h14', cameras: 'M4 8h11a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1zM16 11.5l5-2.5v7l-5-2.5', bell: 'M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5h4', search: 'M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5 20 20', close: 'M6 6l12 12M18 6 6 18', flame: 'M12 3c1 3 5 5 5 10a5 5 0 0 1-10 0c0-2 1-3.5 2-4.5 0 2 1 3 2 3 0-3-1-5 1-8.5z', check: 'M5 12.5l4.5 4.5L19 7.5', play: 'M7 5l12 7-12 7z', prev: 'M6 5v14M18 5L8 12l10 7z', next: 'M18 5v14M6 5l10 7-10 7z',
     volup: 'M4 9h4l5-4v14l-5-4H4zM17 9v6M14 12h6', voldn: 'M4 9h4l5-4v14l-5-4H4zM15 12h5', mute: 'M4 9h4l5-4v14l-5-4H4zM16 9l5 6M21 9l-5 6',
     more: 'M5 12h.01M12 12h.01M19 12h.01', pause: 'M8 5v14M16 5v14', timetable: 'M4 5h16v15H4zM4 9h16M9 13h2M9 16h2M13 13h4M13 16h4M8 3v4M16 3v4', darts: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10zM12 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2zM14 10l7-7M18 3h3v3', game: 'M6 9h12a4 4 0 0 1 3.9 4.9l-.8 3.4a2.3 2.3 0 0 1-4 1L15 16H9l-2.1 2.3a2.3 2.3 0 0 1-4-1l-.8-3.4A4 4 0 0 1 6 9zM8 11v4M6 13h4M15.5 12.5h.01M17.5 14.5h.01', music: 'M9 18V5l12-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM21 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z',
     off: 'M3 3l18 18M9 18h6M10 21h4M8.2 8.2A6 6 0 0 0 8.5 13.9c.6.5 1 1.2 1 2.1h5c0-.4.1-.8.2-1.1M17.6 13.5A6 6 0 0 0 9.4 3.6'
@@ -454,11 +454,14 @@
     var a = b.now && !b.done ? ['Now', b.now, b.next ? 'then ' + b.next : 'last one'] : t ? ['Next', t.name, when] : null; if (!a) return '';
     return '<button class="hb" data-go="timetable">' + ic('timetable', 24) + '<span class="hb-l">' + a[0] + '</span><b>' + esc(a[1]) + '</b><span class="hb-n">' + esc(a[2]) + '</span></button>';
   }
+  function roomIcon(n) {
+    return /living|lounge|snug|sitting/i.test(n) ? 'sofa' : /kitchen|dining/i.test(n) ? 'pan' : /stair|landing/i.test(n) ? 'stairs' : /hall|porch|\bdoor/i.test(n) ? 'door' : /office|study/i.test(n) ? 'desk' : /bath|shower|toilet|ensuite/i.test(n) ? 'shower' : /room|bed|nursery/i.test(n) ? 'bed' : 'bulb';
+  }
   function roomTile(r) {
       var L = r.lights.filter(function (l) { return !l.unavailable; }), dm = L.filter(function (l) { return l.dim; }), lit = dm.filter(function (l) { return l.on; });
       var b = lit.length ? Math.round(lit.reduce(function (t, l) { return t + l.brightness; }, 0) / lit.length) : 0, off = r.lights.length && !L.length;
       return '<button class="rt' + (r.any_on ? ' on' : '') + '" data-act="room" data-on="' + (r.any_on ? 0 : 1) + '" data-ents="' + esc(r.entities.join(',')) + '" aria-pressed="' + !!r.any_on + '"' + (off ? ' disabled' : '') +
-        (dm.length ? ' data-dim="' + b + '" data-dents="' + esc((lit.length ? lit : dm).map(function (l) { return l.entity; }).join(',')) + '" style="--b:' + (r.any_on ? b || 100 : 0) + '%"' : ' style="--b:' + (r.any_on ? 100 : 0) + '%"') + '><b>' + esc(r.name) + '</b><span class="ls">' + (off ? 'Offline' : r.any_on ? (b ? b + '%' : 'On') : 'Off') + '</span></button>';
+        (dm.length ? ' data-dim="' + b + '" data-dents="' + esc((lit.length ? lit : dm).map(function (l) { return l.entity; }).join(',')) + '" style="--b:' + (r.any_on ? b || 100 : 0) + '%"' : ' style="--b:' + (r.any_on ? 100 : 0) + '%"') + '><span class="rt-i">' + ic(roomIcon(r.name), 24) + '</span><b>' + esc(r.name) + '</b><span class="ls">' + (off ? 'Offline' : r.any_on ? (b ? b + '%' : 'On') : 'Off') + '</span></button>';
   }
   function homeDoor() {
     var c = (V.cameras || []).find(function (x) { return x.bell; }) || (V.cameras || [])[0]; if (!c) return '';
@@ -547,49 +550,53 @@
     return n.every(function (x, i) { return x.indexOf(' ') > 0 && last[i] === last[0] && !/^\d+$/.test(last[0]); }) ? n.map(function (x) { return x.slice(0, x.lastIndexOf(' ')); }) : n;
   }
   /* Devices: what is running first, then lights, then heating and plugs once there are any. */
+  var GEAR = { climate: 'heat', plug: 'plug', humidifier: 'drop', fan: 'fan', vacuum: 'robot' };
   function gearRow(g) {
-    var now = g.current != null ? Math.round(g.current * 10) / 10 + (g.kind === 'climate' ? '\u00b0' : '%') : '', st = g.offline ? 'Offline' : g.kind === 'climate' ? (now ? now + ' now' : esc(g.state)) : g.on ? 'On' + (now ? ' \u00b7 ' + now : '') : g.kind === 'vacuum' ? esc(g.state) : 'Off' + (now ? ' \u00b7 ' + now : '');
-    if (g.kind === 'climate' && g.target != null) return '<div class="gr"><span class="gr-t"><b>' + esc(g.name) + '</b><span class="ls">' + st + '</span></span><button class="ib" data-act="target" data-e="' + g.entity + '" data-v="' + (g.target - .5) + '" aria-label="Cooler">\u2212</button><b class="num gr-n">' + g.target + '\u00b0</b><button class="ib" data-act="target" data-e="' + g.entity + '" data-v="' + (g.target + .5) + '" aria-label="Warmer">+</button></div>';
-    if (g.kind === 'vacuum') return '<div class="gr"><span class="gr-t"><b>' + esc(g.name) + '</b><span class="ls">' + st + '</span></span></div>';
-    return '<button class="rt' + (g.on ? ' on' : '') + '" style="--b:' + (g.on ? 100 : 0) + '%" data-act="toggle" data-e="' + g.entity + '" aria-pressed="' + g.on + '"' + (g.offline ? ' disabled' : '') + '><b>' + esc(g.name) + '</b><span class="ls">' + st + '</span></button>';
+    var cur = g.current != null ? Math.round(g.current * 10) / 10 + (g.kind === 'climate' ? '\u00b0' : '%') : '', icon = '<span class="rt-i">' + ic(GEAR[g.kind] || 'plug', 24) + '</span>';
+    var st = g.offline ? 'Offline' : g.kind === 'climate' ? (cur ? cur + ' now' : esc(g.state)) : g.on ? (g.kind === 'vacuum' ? esc(g.state) : 'On') : g.kind === 'vacuum' ? esc(g.state) : 'Off';
+    var read = cur && g.kind !== 'climate' && !g.offline ? '<i class="rt-n num">' + cur + '</i>' : '';
+    if (g.kind === 'climate' && g.target != null) return '<div class="rt set">' + icon + '<b>' + esc(g.name) + '</b><span class="ls">' + st + '</span><span class="rt-s"><button class="ib" data-act="target" data-e="' + g.entity + '" data-v="' + (g.target - .5) + '" aria-label="Cooler">\u2212</button><i class="num">' + g.target + '\u00b0</i><button class="ib" data-act="target" data-e="' + g.entity + '" data-v="' + (g.target + .5) + '" aria-label="Warmer">+</button></span></div>';
+    if (g.kind === 'vacuum') return '<div class="rt set">' + icon + read + '<b>' + esc(g.name) + '</b><span class="ls">' + st + '</span></div>';
+    return '<button class="rt cool' + (g.on ? ' on' : '') + (g.offline ? ' gone' : '') + '" style="--b:' + (g.on ? 100 : 0) + '%" data-act="toggle" data-e="' + g.entity + '" aria-pressed="' + g.on + '"' + (g.offline ? ' disabled' : '') + '>' + icon + read + '<b>' + esc(g.name) + '</b><span class="ls">' + st + '</span></button>';
   }
+  function fryerTile() {
+    var f = V.fryer; if (!f) return '';
+    var now = Date.now(), B = f.baskets.filter(function (b) { return b.cooking && b.end; }), done = f.baskets.some(function (b) { return b.done_at && now - Date.parse(b.done_at) < 600000; });
+    if (f.sync) B = B.slice(0, 1);
+    var line = function (b) { var left = Math.round((Date.parse(b.end) - now) / 60000); return '<span class="fb"><i class="num">' + (left >= 1 ? left : '<1') + '</i><span>min left<br>' + (f.sync ? 'Both baskets' : 'Basket ' + b.n) + (b.set_temp ? ' \u00b7 ' + Math.round(b.set_temp) + '\u00b0' : '') + '</span></span>'; };
+    return '<div class="rt set hot' + (B.length ? ' cooking' : '') + '"><span class="rt-i">' + ic('fryer', 24) + '</span>' + (B.length ? '<span class="fbs">' + B.map(line).join('') + '</span>' : '') + '<b>Air fryer</b><span class="ls">' + (B.length ? 'Cooking' : done ? 'Finished' : 'Not cooking') + '</span></div>';
+  }
+  function devSec(title, note, body, cls) { return body ? '<section class="dv ' + (cls || '') + '"><div class="floor-h"><h2>' + title + '</h2><span class="small">' + (note || '') + '</span></div><div class="rooms">' + body + '</div></section>' : ''; }
   function pgDevices() {
-    var html = pgLights(), G = V.gear || [], f = V.fryer, fr = '';
-    if (f) {
-      var line = fryerLine();
-      fr = '<section class="dv"><div class="floor-h"><h2>Air fryer</h2><span class="small">' + (line ? '' : 'Not cooking') + '</span></div>' + line + '</section>';
-    }
-    var sec = function (t, k) { var x = G.filter(function (g) { return k.indexOf(g.kind) >= 0; }); return x.length ? '<section class="dv"><div class="floor-h"><h2>' + t + '</h2></div><div class="gr-g">' + x.map(gearRow).join('') + '</div></section>' : ''; };
-    return html.replace('<!--dv-->', f && fryerLine() ? fr : '') + sec('Heating', ['climate']) + sec('Plugs', ['plug']) + sec('Air and cleaning', ['humidifier', 'fan', 'vacuum']) + (f && !fryerLine() ? fr : '');
+    var G = V.gear || [], of = function (k) { return G.filter(function (g) { return k.indexOf(g.kind) >= 0; }).map(gearRow).join(''); }, cooking = V.fryer && V.fryer.baskets.some(function (b) { return b.cooking && b.end; });
+    var P = lightParts(), gear = of(['plug', 'humidifier', 'fan', 'vacuum']), tiles = (cooking ? fryerTile() : '') + gear + (cooking ? '' : fryerTile());
+    // With only a room or two in use, everything sits together in one group.
+    if (P.live && P.live < 3 && !cooking && tiles) return P.top + devSec('Ready to use', '', P.list + tiles, 'li') + devSec('Heating', '', of(['climate'])) + P.gone;
+    var dn = P.live > 2 ? 'dn' : '', app = devSec('Appliances', '', tiles, dn);
+    return P.top + (cooking || !P.live ? app : '') + P.rooms + devSec('Heating', '', of(['climate']), dn) + (cooking || !P.live ? '' : app) + P.gone;
   }
-  function pgLights() {
-    var on = V.rooms.filter(function (r) { return r.any_on; }).length;
-    var sc = scene(), art = sc ? houseArt(sc) : '', o = skyBg(); if (sc) findWindows();
-    o.body = art ? '<div class="lh"><img class="hf-art" src="' + art + '" alt="The house">' + winImgs(winLevel) + '</div>' : '';
-    o.right = V.lights_on ? '<button class="btn pri" data-act="all_off">All off</button>' : '';
+  /* Lights: rooms you can use now as full tiles; rooms with no power as a compact set at the end. */
+  function lightParts() {
+    var on = V.rooms.filter(function (r) { return r.any_on; }).length, sc = scene(), art = sc ? houseArt(sc) : '', o = skyBg(); if (sc) findWindows();
     var dead = function (r) { return r.lights.length && !r.any_on && r.lights.every(function (l) { return l.unavailable; }); };
     var live = V.rooms.filter(function (r) { return !dead(r); }), gone = V.rooms.filter(dead);
-    var html = pageTop('lights', V.lights_on ? '<em>' + V.lights_on + ' light' + (V.lights_on > 1 ? 's' : '') + '</em> on in ' + on + ' room' + (on > 1 ? 's' : '') : 'All lights are off', live.length ? 'Tap to switch, slide to dim' : '', o) + '<!--dv-->';
-    var curFloor = null, floors = live.some(function (r) { return r.floor; });
-    if (!floors && live.length) html += '<div class="rooms">';
-    live.forEach(function (r) {
-      if (floors && r.floor !== curFloor) {
-        var fr = live.filter(function (x) { return x.floor === r.floor; }), fon = fr.filter(function (x) { return x.any_on; });
-        var fents = [].concat.apply([], fr.map(function (x) { return x.entities; }));
-        html += (curFloor !== null ? '</div>' : '') + '<div class="floor-h"><h2>' + esc(r.floor || 'Other') + '</h2><span class="small">' + (fon.length ? fon.length + ' room' + (fon.length > 1 ? 's' : '') + ' on' : 'All off') + '</span>' +
-          (fon.length ? '<button class="btn" data-act="room" data-on="0" data-ents="' + esc(fents.join(',')) + '">Turn ' + esc((r.floor || 'these').toLowerCase()) + ' off</button>' : '') + '</div><div class="rooms">';
-        curFloor = r.floor;
-      }
-      var list = r.lights, names = lightNames(r);
-      html += '<section class="lr' + (list.length >= 3 ? ' wide' : '') + (list.length > 1 ? ' multi' : '') + '">' + roomTile(r) +
-        (list.length > 1 ? '<div class="lts">' + list.map(function (l, li) {
-          var st = l.unavailable ? 'Offline' : l.on ? (l.dim ? l.brightness + '%' : 'On') : 'Off';
-          return '<button class="lt' + (l.on ? ' on' : '') + '" data-act="toggle" data-e="' + l.entity + '" aria-pressed="' + l.on + '"' + (l.unavailable ? ' disabled' : '') + (l.dim ? ' data-dim="' + (l.on ? l.brightness : 0) + '"' : '') + (l.on && l.dim ? ' style="--b:' + l.brightness + '%"' : '') + '>' +
-            '<span class="ln">' + esc(names[li]) + '</span><span class="ls">' + st + '</span></button>';
-        }).join('') + '</div>' : '') +
-        (r.scenes.length ? '<div class="scenes">' + r.scenes.map(function (sc) { return '<button class="scene" data-act="scene" data-e="' + sc.entity + '">' + esc(sc.name) + '</button>'; }).join('') + '</div>' : '') + '</section>';
+    o.body = art ? '<div class="lh"><img class="hf-art" src="' + art + '" alt="The house">' + winImgs(winLevel) + '</div>' : '';
+    o.right = V.lights_on ? '<button class="btn pri" data-act="all_off">All off</button>' : '';
+    var room = function (r) {
+      var names = lightNames(r), many = r.lights.length > 1 && r.lights.some(function (l) { return !l.unavailable; });
+      return '<section class="lr' + (many ? ' multi' : '') + (r.any_on ? ' lit' : '') + '">' + roomTile(r) + (many ? '<div class="lts">' + r.lights.map(function (l, li) {
+        var st = l.unavailable ? 'Offline' : l.on ? (l.dim ? l.brightness + '%' : 'On') : 'Off';
+        return '<button class="lt' + (l.on ? ' on' : '') + '" data-act="toggle" data-e="' + l.entity + '" aria-pressed="' + l.on + '"' + (l.unavailable ? ' disabled' : '') + (l.dim ? ' data-dim="' + (l.on ? l.brightness : 0) + '"' : '') + (l.on && l.dim ? ' style="--b:' + l.brightness + '%"' : '') + '><span class="ln">' + esc(names[li]) + '</span><span class="ls">' + st + '</span></button>'; }).join('') + '</div>' : '') +
+        (r.scenes.length ? '<div class="scenes">' + r.scenes.map(function (x) { return '<button class="scene" data-act="scene" data-e="' + x.entity + '">' + esc(x.name) + '</button>'; }).join('') + '</div>' : '') + '</section>';
+    };
+    var floors = [], html = ''; live.forEach(function (r) { if (floors.indexOf(r.floor || '') < 0) floors.push(r.floor || ''); });
+    if (live.length < 4 || floors.length < 2) html = devSec('Lights', '', live.map(room).join(''), 'li' + (live.length > 2 ? ' dn' : ''));
+    else floors.forEach(function (f) {
+      var L = live.filter(function (r) { return (r.floor || '') === f; }), n = L.filter(function (r) { return r.any_on; }).length;
+      html += devSec(esc(f || 'Other rooms'), n ? n + ' room' + (n > 1 ? 's' : '') + ' on' : 'All off', L.map(room).join(''), 'li dn').replace('</span></div><div class="rooms">', '</span>' + (n ? '<button class="btn" data-act="room" data-on="0" data-ents="' + esc([].concat.apply([], L.map(function (r) { return r.entities; })).join(',')) + '">Turn ' + esc((f || 'these').toLowerCase()) + ' off</button>' : '') + '</div><div class="rooms">');
     });
-    return html + (live.length ? '</div>' : '') + (gone.length ? '<section class="gone"><b>Offline</b><span>' + gone.map(function (r) { return esc(r.name); }).join(' \u00b7 ') + '</span><i>Usually switched off at the wall</i></section>' : '') + (V.rooms.length ? '' : '<div class="empty">No lights found in Home Assistant yet.</div>');
+    return { live: live.length, rooms: html, list: live.map(room).join(''), top: pageTop('lights', V.lights_on ? '<em>' + V.lights_on + ' light' + (V.lights_on > 1 ? 's' : '') + '</em> on in ' + on + ' room' + (on > 1 ? 's' : '') : 'All lights are off', live.length ? 'Tap to switch, slide to dim' : '', o) + (V.rooms.length ? '' : '<div class="empty">No lights found in Home Assistant yet.</div>'),
+      gone: gone.length ? '<section class="dv no"><div class="floor-h"><h2>Offline</h2><span class="small">Switched off at the wall</span></div><div class="nos">' + gone.map(function (r) { return '<div class="no-r"><span class="rt-i">' + ic(roomIcon(r.name), 21) + '</span><b>' + esc(r.name) + '</b></div>'; }).join('') + '</div></section>' : '' };
   }
 
   var mediaSel = null;
@@ -1095,26 +1102,39 @@
     camAsk[id] = Date.now(); draw(); setTimeout(function () { if (page === 'cameras') draw(); }, 20500);
     act({ action: 'cam_shot', id: id });
   }
-  function camVisits(c) {
-    var L = c.log.filter(function (l) { return l[2]; }), rest = c.log.filter(function (l) { return !l[2]; }), when = function (l) { return (dayName(l[0]) === 'Today' ? '' : new Date(l[0]).toLocaleDateString('en-GB', { weekday: 'short' }) + ' ') + tHM(l[0]); };
-    if (!c.log.length && !c.pics) return '';
-    return '<div class="cam-lh"><h2>Visits</h2>' + (c.pics ? '<button class="btn" data-act="pics" data-cam="' + esc(c.id) + '">All pictures</button>' : '') + '</div>' +
-      (L.length ? '<div class="vg">' + L.map(function (l) {
-        var bell = l[1] === 'ding', clip = (c.clips || []).indexOf(l[2]) >= 0;
-        return '<button class="vt' + (bell ? ' ding' : '') + '" data-act="pics" data-cam="' + esc(c.id) + '" data-pic="' + esc(l[2]) + '"><img src="' + picSrc(c.id, l[2]) + '" alt="" loading="lazy">' + (clip ? '<em>' + ic('play', 20) + '</em>' : '') +
-          '<span><b>' + (bell ? ic('bell', 17) + 'Rang' : 'Movement') + '</b><i>' + when(l) + '</i></span></button>'; }).join('') + '</div>' : '') +
-      (rest.length ? '<div class="vr"><b>No picture</b>' + rest.map(function (l) { return (l[1] === 'ding' ? 'Rang ' : 'Movement ') + when(l); }).join(' \u00b7 ') + '</div>' : '');
+  function vWhat(l) { return l[1] === 'ding' ? 'Someone rang' : 'Movement'; }
+  /* The visit shown large at the top, unless a newer picture has been taken by hand. */
+  function camTop(c) {
+    var l = c.log.find(function (x) { return x[2]; }); return l && !(c.snap && Date.parse(c.snap) - Date.parse(l[0]) > 90000) ? l : null;
+  }
+  function camVisits(c, top) {
+    var days = [], cap = WALL.matches ? 5 : 12, n = 0; if (!c.log.length && !c.pics) return '';
+    c.log.forEach(function (l) {
+      if (top && l[0] === top[0]) return;
+      var d = dayName(l[0], true), D = days[days.length - 1]; if (!D || D.d !== d) days.push(D = { d: d, rows: [] });
+      var R = D.rows[D.rows.length - 1];
+      // Movements without a picture, one after another, are a single quiet line.
+      if (!l[2] && l[1] !== 'ding' && R && R.none) { R.from = l[0]; R.none++; return; }
+      if (n++ < cap) D.rows.push(l[2] || l[1] === 'ding' ? { l: l } : { none: 1, from: l[0], to: l[0] });
+    });
+    return '<div class="vs">' + (c.pics ? '<div class="floor-h"><h2>' + (top ? 'Earlier' : 'Visits') + '</h2><span class="small"></span><button class="btn" data-act="pics" data-cam="' + esc(c.id) + '">All pictures</button></div>' : '') + days.filter(function (D) { return D.rows.length; }).map(function (D) {
+      return '<section class="vd"><h3>' + D.d + '</h3>' + D.rows.map(function (R) {
+        if (R.none) return '<div class="vw none"><time>' + tHM(R.to) + '</time><span class="v-d"></span><span class="v-x"><b>' + (R.none > 1 ? R.none + ' movements' : 'Movement') + '</b><i>' + (R.none > 1 ? 'Since ' + tHM(R.from) + ', no pictures' : 'No picture') + '</i></span></div>';
+        var l = R.l, clip = (c.clips || []).indexOf(l[2]) >= 0, t = l[2] ? 'button' : 'div';
+        return '<' + t + ' class="vw' + (l[1] === 'ding' ? ' rang' : '') + '"' + (l[2] ? ' data-act="pics" data-cam="' + esc(c.id) + '" data-pic="' + esc(l[2]) + '"' : '') + '><time>' + tHM(l[0]) + '</time><span class="v-d"></span>' + (l[2] ? '<span class="v-p"><img src="' + picSrc(c.id, l[2]) + '" alt="" loading="lazy">' + (clip ? '<em>' + ic('play', 18) + '</em>' : '') + '</span>' : '') + '<span class="v-x"><b>' + vWhat(l) + '</b><i>' + (clip ? 'Video' : l[2] ? 'Picture' : 'No picture') + '</i></span></' + t + '>';
+      }).join('') + '</section>'; }).join('') + '</div>';
   }
   function pgCameras() {
     var cs = V.cameras || [], one = cs.length === 1, html = one ? '<div class="cam-top">' + topBar() + '</div>' + notConnected() : pageTop('cams', cs.length + ' cameras', 'Live view stops by itself after 3 minutes', skyBg(true));
     html += '<div class="cams' + (cs.length > 2 ? ' many' : one ? ' solo' : '') + '">' + cs.map(function (c) {
-      var pic = camPic(c), bad = !pic || camBad[c.id] === pic, latest = [c.ding, c.motion].filter(Boolean).sort().pop();
+      var top = camTop(c), pic = top ? picSrc(c.id, top[2]) : camPic(c), bad = !pic || camBad[c.id] === pic, tclip = top && (c.clips || []).indexOf(top[2]) >= 0, asking = camAsk[c.id] > Date.parse(c.snap || 0) && Date.now() - camAsk[c.id] < 20000, latest = [c.ding, c.motion].filter(Boolean).sort().pop();
       return '<section class="card cam"><div class="cam-v" data-cam="' + esc(c.id) + '">' +
         (bad ? '<div class="cam-none">' + ic('cameras', 44) + '<b>' + (c.online ? 'No picture yet' : 'Offline') + '</b><span class="small">' + (!c.online ? 'Home Assistant cannot reach it at the moment.' : c.recorded ? 'Still pictures come from recordings, which need a Ring plan. Live view works without one.' : 'It will appear here when the camera sends one.') + '</span></div>'
           : '<img class="cam-pic" src="' + esc(pic) + '" alt="' + esc(c.name) + '">') +
-        '<div class="cam-bar"><div><b>' + esc(c.name) + '</b><span>' + (bad ? '' : c.recorded ? 'Last recording' + (latest ? ' \u00b7 ' + ago(latest) : '') : camAsk[c.id] > Date.parse(c.snap || 0) && Date.now() - camAsk[c.id] < 20000 ? 'Getting a new picture\u2026' : c.snap ? 'Picture from ' + ago(c.snap) : 'Now') + (c.battery != null ? (bad ? '' : ' \u00b7 ') + '<em' + (c.battery < 20 ? ' class="low"' : '') + '>battery ' + Math.round(c.battery) + '%</em>' : '') + '</span></div>' +
+        (tclip && !bad ? '<button class="cam-play" data-act="pics" data-cam="' + esc(c.id) + '" data-pic="' + esc(top[2]) + '" aria-label="Play the video">' + ic('play', 34) + '</button>' : '') +
+        '<div class="cam-bar"><div><b>' + (top && !bad ? vWhat(top) : esc(c.name)) + '</b><span>' + (bad ? '' : asking ? 'Getting a new picture\u2026' : top ? ago(top[0]) : c.recorded ? 'Last recording' + (latest ? ' \u00b7 ' + ago(latest) : '') : c.snap ? 'Picture from ' + ago(c.snap) : 'Now') + (c.battery != null ? (bad ? '' : ' \u00b7 ') + '<em' + (c.battery < 20 ? ' class="low"' : '') + '>battery ' + Math.round(c.battery) + '%</em>' : '') + '</span></div>' +
         (c.shot ? '<button class="ib cam-new" data-act="shot" data-cam="' + esc(c.id) + '" aria-label="Take a new picture">' + ic('again', 20) + '</button>' : '') + (c.live ? '<button class="btn pri" data-act="live" data-cam="' + esc(c.id) + '">' + ic('play', 18) + 'Watch live</button>' : '') + '</div></div>' +
-        (cs.length < 3 ? camVisits(c) : '') + '</section>';
+        (cs.length < 3 ? camVisits(c, bad ? null : top) : '') + '</section>';
     }).join('') + '</div>';
     return html;
   }
