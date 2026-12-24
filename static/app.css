@@ -799,3 +799,4 @@ button.hf-tip { width: 100%; text-align: left; cursor: pointer; font: inherit; f
 
 /* A folded phone: the title gives way before the buttons do. */
 .cam-bar > div:first-child { min-width: 0; } @media (max-width: 600px) { .cam-bar > div:last-child { flex: none; } .cams.solo .cam-bar b { font-size: 23px; } .cam-bar .btn.pri { padding: 0 14px; } }
+.ask-p { margin: 0 0 14px; color: var(--ink2); font-size: 16px; } .ask-2 { display: grid; grid-template-columns: 1fr 1.4fr; gap: 10px; } .ask-2 .btn { min-height: 54px; justify-content: center; }

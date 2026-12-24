@@ -554,17 +554,33 @@
   function gearRow(g) {
     var cur = g.current != null ? Math.round(g.current * 10) / 10 + (g.kind === 'climate' ? '\u00b0' : '%') : '', icon = '<span class="rt-i">' + ic(GEAR[g.kind] || 'plug', 24) + '</span>';
     var st = g.offline ? 'Offline' : g.kind === 'climate' ? (cur ? cur + ' now' : esc(g.state)) : g.on ? (g.kind === 'vacuum' ? esc(g.state) : 'On') : g.kind === 'vacuum' ? esc(g.state) : 'Off';
+    // Something that heats washing asks first, so a stray tap does not start it. Turning it off is one tap.
+    var airer = g.kind === 'plug' && /airer|clothes|dryer/i.test(g.name); if (airer && !g.offline) st = g.on ? 'Drying' : 'Off \u00b7 tap to start';
     var read = cur && g.kind !== 'climate' && !g.offline ? '<i class="rt-n num">' + cur + '</i>' : '';
     if (g.kind === 'climate' && g.target != null) return '<div class="rt set">' + icon + '<b>' + esc(g.name) + '</b><span class="ls">' + st + '</span><span class="rt-s"><button class="ib" data-act="target" data-e="' + g.entity + '" data-v="' + (g.target - .5) + '" aria-label="Cooler">\u2212</button><i class="num">' + g.target + '\u00b0</i><button class="ib" data-act="target" data-e="' + g.entity + '" data-v="' + (g.target + .5) + '" aria-label="Warmer">+</button></span></div>';
     if (g.kind === 'vacuum') return '<div class="rt set">' + icon + read + '<b>' + esc(g.name) + '</b><span class="ls">' + st + '</span></div>';
-    return '<button class="rt cool' + (g.on ? ' on' : '') + (g.offline ? ' gone' : '') + '" style="--b:' + (g.on ? 100 : 0) + '%" data-act="toggle" data-e="' + g.entity + '" aria-pressed="' + g.on + '"' + (g.offline ? ' disabled' : '') + '>' + icon + read + '<b>' + esc(g.name) + '</b><span class="ls">' + st + '</span></button>';
+    return '<button class="rt cool' + (g.on ? ' on' : '') + (g.offline ? ' gone' : '') + '" style="--b:' + (g.on ? 100 : 0) + '%" data-act="' + (airer && !g.on ? 'airer' : 'toggle') + '" data-e="' + g.entity + '" aria-pressed="' + g.on + '"' + (g.offline ? ' disabled' : '') + '>' + icon + read + '<b>' + esc(g.name) + '</b><span class="ls">' + st + '</span></button>';
+  }
+  function airerAsk(e) {
+    var o = $('ask'); if (o) o.remove(); var g = (V.gear || []).find(function (x) { return x.entity === e; }); if (!g) return;
+    var el = document.createElement('div'), t = setTimeout(function () { el.remove(); }, 30000); el.className = 'ask-wrap'; el.id = 'ask';
+    var dh = (V.gear || []).some(function (x) { return x.kind === 'humidifier' && x.area === g.area && !x.offline; });
+    el.innerHTML = '<div class="card ask" role="dialog" aria-label="Start drying"><div class="ask-h"><b>Is there washing on the airer?</b><button class="ib" data-x aria-label="Close">' + ic('close', 20) + '</button></div>' +
+      '<p class="ask-p">' + (dh ? 'The dehumidifier starts with it.' : 'It will start heating.') + '</p><div class="ask-2"><button class="btn" data-x>Not now</button><button class="btn pri" data-ok>Yes, start drying</button></div></div>';
+    el.onclick = function (ev) {
+      var cur = (V.gear || []).find(function (x) { return x.entity === e; });
+      if (ev.target.closest('[data-ok]') && cur && cur.on) toast('It is already on');      // someone else started it meanwhile
+      else if (ev.target.closest('[data-ok]')) act({ action: 'toggle', entity: e }).then(function (ok) { if (ok) toast('Drying started'); }); else if (ev.target !== el && !ev.target.closest('[data-x]')) return;
+      clearTimeout(t); el.remove();
+    };
+    document.body.appendChild(el);
   }
   function fryerTile() {
     var f = V.fryer; if (!f) return '';
     var now = Date.now(), B = f.baskets.filter(function (b) { return b.cooking && b.end; }), done = f.baskets.some(function (b) { return b.done_at && now - Date.parse(b.done_at) < 600000; });
     if (f.sync) B = B.slice(0, 1);
     var line = function (b) { var left = Math.round((Date.parse(b.end) - now) / 60000); return '<span class="fb"><i class="num">' + (left >= 1 ? left : '<1') + '</i><span>min left<br>' + (f.sync ? 'Both baskets' : 'Basket ' + b.n) + (b.set_temp ? ' \u00b7 ' + Math.round(b.set_temp) + '\u00b0' : '') + '</span></span>'; };
-    return '<div class="rt set hot' + (B.length ? ' cooking' : '') + '"><span class="rt-i">' + ic('fryer', 24) + '</span>' + (B.length ? '<span class="fbs">' + B.map(line).join('') + '</span>' : '') + '<b>Air fryer</b><span class="ls">' + (V.fryer.area ? esc(V.fryer.area) + ' \u00b7 ' + (B.length ? 'cooking' : done ? 'finished' : 'not cooking') : B.length ? 'Cooking' : done ? 'Finished' : 'Not cooking') + '</span></div>';
+    return '<div class="rt set hot' + (B.length ? ' cooking' : '') + '"><span class="rt-i">' + ic('fryer', 24) + '</span>' + (B.length ? '<span class="fbs">' + B.map(line).join('') + '</span>' : '') + '<b>Air fryer</b><span class="ls">' + (V.fryer.area ? esc(V.fryer.area) + ' \u00b7 ' + (B.length ? 'cooking' : done ? 'done' : 'off') : B.length ? 'Cooking' : done ? 'Finished' : 'Not cooking') + '</span></div>';
   }
   function pgDevices() {
     // Everything by where it is: each floor has its lights, then its appliances, then the rooms with no power.
@@ -1426,6 +1442,7 @@
     else if (a === 'night_on') nightSave({ on: !NIGHT.on });
     else if (a === 'night_show') { nightShow = true; nightTick(); }
     else if (a === 'echo_ask') echoAsk();
+    else if (a === 'airer') airerAsk(b.dataset.e);
     else if (a === 'echo_sel') { echoSel = b.dataset.dev; draw(); }
     else if (a === 'alexa') { act({ action: 'alexa', device: b.dataset.dev, command: b.dataset.cmd }); toast(b.classList.contains('appt') ? 'Asking Alexa: ' + b.textContent : 'Sent'); }
     else if (a === 'm_launch') { act({ entity: e, action: 'launch', value: b.dataset.app }); toast('Opening ' + b.textContent.replace('On now', '')); }
