@@ -22,7 +22,7 @@
     weather: 'M7 18h10a4 4 0 0 0 .5-7.97A6 6 0 0 0 6.1 11.5 3.5 3.5 0 0 0 7 18z',
     system: 'M3 12h4l3-8 4 16 3-8h4',
     power: 'M12 3v9M6.3 6.3a8 8 0 1 0 11.4 0',
-    keep: 'M6 4h12v17l-6-4.5L6 21z', save: 'M12 4v11M7 11l5 5 5-5M5 20h14', cameras: 'M4 8h11a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1zM16 11.5l5-2.5v7l-5-2.5', bell: 'M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5h4', search: 'M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5 20 20', close: 'M6 6l12 12M18 6 6 18', flame: 'M12 3c1 3 5 5 5 10a5 5 0 0 1-10 0c0-2 1-3.5 2-4.5 0 2 1 3 2 3 0-3-1-5 1-8.5z', check: 'M5 12.5l4.5 4.5L19 7.5', play: 'M7 5l12 7-12 7z', prev: 'M6 5v14M18 5L8 12l10 7z', next: 'M18 5v14M6 5l10 7-10 7z',
+    again: 'M20 11a8 8 0 1 0-2.3 6.3M20 5v6h-6', keep: 'M6 4h12v17l-6-4.5L6 21z', save: 'M12 4v11M7 11l5 5 5-5M5 20h14', cameras: 'M4 8h11a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1zM16 11.5l5-2.5v7l-5-2.5', bell: 'M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5h4', search: 'M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5 20 20', close: 'M6 6l12 12M18 6 6 18', flame: 'M12 3c1 3 5 5 5 10a5 5 0 0 1-10 0c0-2 1-3.5 2-4.5 0 2 1 3 2 3 0-3-1-5 1-8.5z', check: 'M5 12.5l4.5 4.5L19 7.5', play: 'M7 5l12 7-12 7z', prev: 'M6 5v14M18 5L8 12l10 7z', next: 'M18 5v14M6 5l10 7-10 7z',
     volup: 'M4 9h4l5-4v14l-5-4H4zM17 9v6M14 12h6', voldn: 'M4 9h4l5-4v14l-5-4H4zM15 12h5', mute: 'M4 9h4l5-4v14l-5-4H4zM16 9l5 6M21 9l-5 6',
     more: 'M5 12h.01M12 12h.01M19 12h.01', pause: 'M8 5v14M16 5v14', timetable: 'M4 5h16v15H4zM4 9h16M9 13h2M9 16h2M13 13h4M13 16h4M8 3v4M16 3v4', darts: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10zM12 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2zM14 10l7-7M18 3h3v3', game: 'M6 9h12a4 4 0 0 1 3.9 4.9l-.8 3.4a2.3 2.3 0 0 1-4 1L15 16H9l-2.1 2.3a2.3 2.3 0 0 1-4-1l-.8-3.4A4 4 0 0 1 6 9zM8 11v4M6 13h4M15.5 12.5h.01M17.5 14.5h.01', music: 'M9 18V5l12-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM21 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z',
     off: 'M3 3l18 18M9 18h6M10 21h4M8.2 8.2A6 6 0 0 0 8.5 13.9c.6.5 1 1.2 1 2.1h5c0-.4.1-.8.2-1.1M17.6 13.5A6 6 0 0 0 9.4 3.6'
@@ -1088,14 +1088,12 @@
     if (!iso) return ''; var m = Math.round((Date.now() - Date.parse(iso)) / 60000);
     return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : new Date(iso).toDateString() === new Date().toDateString() ? tHM(iso) : new Date(iso).toLocaleDateString('en-GB', { weekday: 'short' }) + ' ' + tHM(iso);
   }
-  /* Some doorbells only send a still when asked, so ask when the page is opened. */
+  /* Some doorbells only send a still when asked. That wakes them and uses battery, so it is only ever done with the button. */
   var camAsk = {};
-  function camFresh() {
-    (V.cameras || []).forEach(function (c) {
-      if (!c.shot || Date.now() - Date.parse(c.snap || 0) < 120000 || Date.now() - (camAsk[c.id] || 0) < 60000) return;
-      camAsk[c.id] = Date.now(); setTimeout(function () { if (page === 'cameras') draw(); }, 20500);
-      fetch('/api/do', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'cam_shot', id: c.id }) }).catch(function () {});
-    });
+  function camFresh(id) {
+    if (Date.now() - (camAsk[id] || 0) < 20000) return;
+    camAsk[id] = Date.now(); draw(); setTimeout(function () { if (page === 'cameras') draw(); }, 20500);
+    act({ action: 'cam_shot', id: id });
   }
   function camVisits(c) {
     var L = c.log.filter(function (l) { return l[2]; }), rest = c.log.filter(function (l) { return !l[2]; }), when = function (l) { return (dayName(l[0]) === 'Today' ? '' : new Date(l[0]).toLocaleDateString('en-GB', { weekday: 'short' }) + ' ') + tHM(l[0]); };
@@ -1115,7 +1113,7 @@
         (bad ? '<div class="cam-none">' + ic('cameras', 44) + '<b>' + (c.online ? 'No picture yet' : 'Offline') + '</b><span class="small">' + (!c.online ? 'Home Assistant cannot reach it at the moment.' : c.recorded ? 'Still pictures come from recordings, which need a Ring plan. Live view works without one.' : 'It will appear here when the camera sends one.') + '</span></div>'
           : '<img class="cam-pic" src="' + esc(pic) + '" alt="' + esc(c.name) + '">') +
         '<div class="cam-bar"><div><b>' + esc(c.name) + '</b><span>' + (bad ? '' : c.recorded ? 'Last recording' + (latest ? ' \u00b7 ' + ago(latest) : '') : camAsk[c.id] > Date.parse(c.snap || 0) && Date.now() - camAsk[c.id] < 20000 ? 'Getting a new picture\u2026' : c.snap ? 'Picture from ' + ago(c.snap) : 'Now') + (c.battery != null ? (bad ? '' : ' \u00b7 ') + '<em' + (c.battery < 20 ? ' class="low"' : '') + '>battery ' + Math.round(c.battery) + '%</em>' : '') + '</span></div>' +
-        (c.live ? '<button class="btn pri" data-act="live" data-cam="' + esc(c.id) + '">' + ic('play', 18) + 'Watch live</button>' : '') + '</div></div>' +
+        (c.shot ? '<button class="ib cam-new" data-act="shot" data-cam="' + esc(c.id) + '" aria-label="Take a new picture">' + ic('again', 20) + '</button>' : '') + (c.live ? '<button class="btn pri" data-act="live" data-cam="' + esc(c.id) + '">' + ic('play', 18) + 'Watch live</button>' : '') + '</div></div>' +
         (cs.length < 3 ? camVisits(c) : '') + '</section>';
     }).join('') + '</div>';
     return html;
@@ -1293,7 +1291,7 @@
     if (OLD_PAGES[page]) page = OLD_PAGES[page];
     if (!PAGES[page] || (page === 'weather' && !V.weather) || (page === 'cameras' && !(V.cameras || []).length)) page = 'home';
     if (document.body.classList.contains('asleep')) { bellBanner(); return; }
-    drawNav(); bellBanner(); if (page === 'cameras' && $('main').dataset.page !== page) camFresh();
+    drawNav(); bellBanner();
     var tmp = document.createElement('div');
     try { tmp.innerHTML = PAGES[page](); }
     catch (err) {
@@ -1376,6 +1374,7 @@
     else if (a === 'target') { act({ entity: e, action: 'target', value: +b.dataset.v }); toast('Set to ' + b.dataset.v + '\u00b0'); }
     else if (a === 'day') { var dd = $('d-' + b.dataset.d); if (dd) { dd.scrollIntoView({ behavior: 'smooth', block: 'start' }); dd.classList.add('hit'); setTimeout(function () { dd.classList.remove('hit'); }, 1400); } }
     else if (a === 'live') liveOpen(b.dataset.cam);
+    else if (a === 'shot') camFresh(b.dataset.cam);
     else if (a === 'pics') picsOpen(b.dataset.cam, b.dataset.pic);
     else if (a === 'shop_open') shopOpen();
     else if (a === 'shop_tick') { var dn = b.classList.toggle('done'); b.setAttribute('aria-checked', dn); act({ action: 'shop_tick', uid: b.dataset.u, done: dn }); }
