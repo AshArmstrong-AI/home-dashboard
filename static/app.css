@@ -786,3 +786,12 @@ button.hf-tip { width: 100%; text-align: left; cursor: pointer; font: inherit; f
 
 @media (min-width: 1000px) { .lh { left: auto !important; right: 0; top: 26px !important; width: min(780px, 74%) !important; } }
 @media (orientation: landscape) and (min-width: 1000px) { .tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+
+/* ---- Now playing ---- */
+.wave { display: flex; align-items: center; gap: 3px; height: 46px; margin: 10px 0 4px; } .wave i { flex: 1 1 0; max-width: 7px; height: 100%; border-radius: 4px; background: var(--wv, #1DB954); transform: scaleY(calc(var(--h) * .3)); transform-origin: center; opacity: .55; transition: transform .5s, opacity .5s; } .wave.on i { opacity: 1; animation: wv var(--t) ease-in-out var(--d) infinite alternate; }
+@keyframes wv { from { transform: scaleY(calc(var(--h) * .38)); } to { transform: scaleY(var(--h)); } }
+@media (prefers-reduced-motion: reduce) { .wave.on i { animation: none; transform: scaleY(var(--h)); } }
+.mcard.echo.music { grid-template-columns: 210px minmax(0, 1fr); gap: 22px; align-items: center; overflow: visible; } .mcard.echo.music .mc-art { width: 210px; height: 210px; border-radius: 20px; box-shadow: 0 18px 50px rgba(0,0,0,.5); } .mcard.echo.music .np-bg { inset: -90px; opacity: .55; filter: blur(60px) saturate(1.5); } .msec { position: relative; overflow: hidden; } .msec > * { position: relative; } .mcard.echo.music .mc-title { white-space: normal; font-size: 25px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.hmedia .wave { height: 26px; margin: 4px 0 2px; position: relative; } .ask-sp { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; margin-top: 6px; }
+@media (max-width: 600px) { .mcard.echo.music { grid-template-columns: 116px minmax(0, 1fr); gap: 14px; align-items: start; } .mcard.echo.music .mc-art { width: 116px; height: 116px; border-radius: 16px; } .mcard.echo.music .mc-title { font-size: 20px; } .mcard.echo.music .wave { height: 34px; } }
+@media (orientation: portrait) and (min-width: 900px) and (max-aspect-ratio: 7/10) { .mcard.echo.music { grid-template-columns: 190px minmax(0, 1fr); } .mcard.echo.music .mc-art { width: 190px; height: 190px; } }

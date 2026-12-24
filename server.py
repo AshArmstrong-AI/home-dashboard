@@ -853,6 +853,9 @@ def build():
 
     # Consoles: remember the last game, so the card has something to show when it's off.
     for m in media:
+        if m['cat'] == 'game':
+            # Many consoles can only be looked at, so the power button shows only when something can really switch them.
+            m['power'] = next((e for e in S if GAME_POWER.search(e)), '') or (m['entity'] if int(m.get('features') or 0) & 384 else '')
         if m['cat'] != 'game':
             continue
         last = LAST_GAMES.get(m['entity'])
@@ -1468,6 +1471,8 @@ def live_sweeper():
 
 # ---------------------------------------------------------------- actions
 
+GAME_POWER = re.compile(r'^switch\.(\w*(ps5|ps4|playstation|xbox)\w*)_power$')     # from an add-on such as PS5-MQTT
+
 def do_action(b):
     e = str(b.get('entity', '')); act = b.get('action'); S = STATE['states']
     def call(domain, service, data):
@@ -1543,6 +1548,8 @@ def do_action(b):
         return call(d, 'toggle', {'entity_id': e})
     if d == 'climate' and act == 'target' and e in S:
         return call('climate', 'set_temperature', {'entity_id': e, 'temperature': max(5.0, min(25.0, float(b.get('value', 18))))})
+    if act == 'toggle' and e in S and GAME_POWER.search(e):
+        return call('switch', 'toggle', {'entity_id': e})
     if d == 'switch' and 'adguard' in e and 'dhcp' not in e and act == 'toggle':
         return call('switch', 'toggle', {'entity_id': e})
     raise ValueError('not allowed')

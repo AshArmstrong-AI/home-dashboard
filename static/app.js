@@ -461,7 +461,7 @@
       var L = r.lights.filter(function (l) { return !l.unavailable; }), dm = L.filter(function (l) { return l.dim; }), lit = dm.filter(function (l) { return l.on; });
       var b = lit.length ? Math.round(lit.reduce(function (t, l) { return t + l.brightness; }, 0) / lit.length) : 0, off = r.lights.length && !L.length;
       return '<button class="rt' + (r.any_on ? ' on' : '') + '" data-act="room" data-on="' + (r.any_on ? 0 : 1) + '" data-ents="' + esc(r.entities.join(',')) + '" aria-pressed="' + !!r.any_on + '"' + (off ? ' disabled' : '') +
-        (dm.length ? ' data-dim="' + b + '" data-dents="' + esc((lit.length ? lit : dm).map(function (l) { return l.entity; }).join(',')) + '" style="--b:' + (r.any_on ? b || 100 : 0) + '%"' : ' style="--b:' + (r.any_on ? 100 : 0) + '%"') + '><span class="rt-i">' + ic(roomIcon(r.name), 24) + '</span><b>' + esc(r.name) + '</b><span class="ls">' + (off ? 'Offline' : r.any_on ? (b ? b + '%' : 'On') : 'Off') + '</span></button>';
+        (dm.length ? ' data-dim="' + b + '" data-dents="' + esc((lit.length ? lit : dm).map(function (l) { return l.entity; }).join(',')) + '" style="--b:' + (r.any_on ? b || 100 : 0) + '%"' : ' style="--b:' + (r.any_on ? 100 : 0) + '%"') + '><span class="rt-i">' + ic(roomIcon(r.name), 24) + '</span><b>' + esc(r.name) + '</b><span class="ls">' + (off ? 'Offline' : (r.any_on ? (b ? b + '%' : 'On') : 'Off') + (asOne(r) && L.length < r.lights.length ? ' \u00b7 ' + (r.lights.length - L.length) + ' offline' : '')) + '</span></button>';
   }
   function homeDoor() {
     var c = (V.cameras || []).find(function (x) { return x.bell; }) || (V.cameras || [])[0]; if (!c) return '';
@@ -518,6 +518,7 @@
       '<div class="hm-top"><span class="art hm-art' + (!pic && m.app ? ' app' : '') + '"' + (pic ? ' style="background-image:url(\'' + esc(pic) + '\')"' : colour ? ' style="background:linear-gradient(150deg,rgba(0,0,0,.28),rgba(0,0,0,.6)),' + colour + '"' : '') + '>' +
       (pic ? '' : m.app && m.app !== 'Home screen' ? '<span class="app-name">' + esc(m.app) + '</span>' : ic(m.cat === 'music' ? 'music' : m.cat === 'game' ? 'game' : 'media', 34)) + '</span>' +
       '<span class="mt"><span class="small">' + esc(m.name) + '</span><b>' + esc(on ? (m.title || m.app || 'On') : 'Off') + '</b><span class="small">' + esc(on ? [m.artist, m.title && m.app !== m.title ? m.app : ''].filter(Boolean).join(' · ') : 'Tap to open Media') + '</span></span></div>' +
+      (m.cat === 'music' && on && m.title ? wave(m.state === 'playing', 28) : '') +
       (on ? '<div class="hm-ctrls"><button class="ib" data-act="m_previous" data-e="' + m.entity + '" aria-label="Previous">' + ic('prev') + '</button><button class="ib xl" data-act="m_play_pause" data-e="' + m.entity + '" aria-label="Play or pause">' + ic(m.state === 'playing' ? 'pause' : 'play', 24) + '</button><button class="ib" data-act="m_next" data-e="' + m.entity + '" aria-label="Next">' + ic('next') + '</button><button class="ib" data-act="m_toggle" data-e="' + m.entity + '" aria-label="Power">' + ic('power') + '</button></div>'
         : '<div class="hm-ctrls"><button class="btn pri" data-act="m_toggle" data-e="' + m.entity + '">Turn on</button></div>') + '</div>';
   }
@@ -543,6 +544,11 @@
     return out || n;
   }
   /* On a phone, a word every light in the room shares is left out: Left, Middle, Right rather than Left Pendant, Middle Pendant... */
+  function asOne(r) {
+    // Three or more of the same fitting (Left Pendant, Middle Pendant, Right Pendant) are used as one light.
+    var w = r.lights.map(function (l) { return shortName(l.name, r.name).split(' '); });
+    return w.length > 2 && w.every(function (x) { return x.length > 1 && x[x.length - 1] === w[0][w[0].length - 1] && !/^\d+$/.test(x[x.length - 1]); });
+  }
   function lightNames(r) {
     var n = r.lights.map(function (l) { return shortName(l.name, r.name); });
     if (!SMALL.matches || n.length < 3) return n;
@@ -591,7 +597,7 @@
     o.body = art ? '<div class="lh"><img class="hf-art" src="' + art + '" alt="The house">' + winImgs(winLevel) + '</div>' : '';
     o.right = V.lights_on ? '<button class="btn pri" data-act="all_off">All off</button>' : '';
     var room = function (r) {
-      var names = lightNames(r), many = r.lights.length > 1 && r.lights.some(function (l) { return !l.unavailable; });
+      var names = lightNames(r), many = r.lights.length > 1 && !asOne(r) && r.lights.some(function (l) { return !l.unavailable; });
       return '<section class="lr' + (many ? ' multi' : '') + (r.scenes.length ? ' sc' : '') + (r.any_on ? ' lit' : '') + '">' + roomTile(r) + (many ? '<div class="lts">' + r.lights.map(function (l, li) {
         var st = l.unavailable ? 'Offline' : l.on ? (l.dim ? l.brightness + '%' : 'On') : 'Off';
         return '<button class="lt' + (l.on ? ' on' : '') + '" data-act="toggle" data-e="' + l.entity + '" aria-pressed="' + l.on + '"' + (l.unavailable ? ' disabled' : '') + (l.dim ? ' data-dim="' + (l.on ? l.brightness : 0) + '"' : '') + (l.on && l.dim ? ' style="--b:' + l.brightness + '%"' : '') + '><span class="ln">' + esc(names[li]) + '</span><span class="ls">' + st + '</span></button>'; }).join('') + '</div>' : '') +
@@ -710,6 +716,7 @@
       '<div class="ask-row"><input id="askq" type="text" autocomplete="off" enterkeyhint="go" placeholder="Name of the playlist, artist, album or station">' +
       '<button class="btn pri" type="submit">' + ic('play', 18) + 'Play</button></div>' +
       '<div class="ask-tip" id="askwill">' + ASK_HINT[askKind] + '</div>' +
+      (SMALL.matches ? '<button type="button" class="btn ask-sp" data-sp>' + ic('search', 18) + 'Find it in Spotify instead</button><div class="ask-tip">Plays the exact song: press play in Spotify, then choose the Echo there.</div>' : '') +
       (rec.length ? '<div class="ask-rec">' + rec.map(function (r) {
         return '<span class="chip"><button type="button" data-r="' + esc(r) + '">' + esc(r.replace(/^play (the (song|album|playlist) |songs by )?/i, '').replace(/ on spotify$/i, '')) + '</button><button type="button" class="rx" data-f="' + esc(r) + '" aria-label="Forget">\u00d7</button></span>'; }).join('') + '</div>' : '') + '</form>';
     document.body.appendChild(el);
@@ -727,11 +734,31 @@
     el.onclick = function (e) {
       var t = e.target.closest('button');
       if (e.target === el || (t && t.hasAttribute('data-x'))) return el.remove();
+      if (t && t.hasAttribute('data-sp')) { var sq = $('askq').value.trim(); if (!sq) return $('askq').focus(); window.open('https://open.spotify.com/search/' + encodeURIComponent(sq), '_blank', 'noopener'); return el.remove(); }
       if (t && t.dataset.r) return go(echoCmd(t.dataset.r));
       if (t && t.dataset.k) { askKind = t.dataset.k; el.querySelectorAll('[data-k]').forEach(function (c) { c.classList.toggle('on', c === t); }); preview(); return $('askq').focus(); }
       if (t && t.dataset.f) { act({ action: 'echo_forget', text: t.dataset.f }); t.parentNode.remove(); }
     };
     setTimeout(function () { $('askq').focus(); }, 50);
+  }
+  /* Moving bars for music that is playing. Decoration: they do not follow the sound, as nothing reports it. */
+  function wave(on, n) {
+    var h = '', i; for (i = 0; i < n; i++) { var a = Math.abs(Math.sin(i * 1.7) * .55 + Math.sin(i * .63 + 1) * .45), m = .35 + .65 * Math.sin(Math.PI * (i + .5) / n); h += '<i style="--h:' + Math.max(.14, a * m).toFixed(2) + ';--t:' + (.7 + (i * 37 % 60) / 100).toFixed(2) + 's;--d:-' + (i * 53 % 90 / 100).toFixed(2) + 's"></i>'; }
+    return '<div class="wave' + (on ? ' on' : '') + '" aria-hidden="true">' + h + '</div>';
+  }
+  /* The strongest colour in the artwork, for the bars. Some web addresses do not let their pixels be read; those keep the usual green. */
+  var TINT = {};
+  function tint(src) {
+    if (!src) return ''; if (TINT[src] !== undefined) return TINT[src];
+    TINT[src] = ''; var im = new Image(); im.crossOrigin = 'anonymous';
+    im.onload = function () {
+      try {
+        var c = document.createElement('canvas'), x, d, i, best = 0, k; c.width = c.height = 24; x = c.getContext('2d'); x.drawImage(im, 0, 0, 24, 24); d = x.getImageData(0, 0, 24, 24).data;
+        for (i = 0; i < d.length; i += 4) { var hi = Math.max(d[i], d[i + 1], d[i + 2]), lo = Math.min(d[i], d[i + 1], d[i + 2]), v = (hi - lo) * (hi / 255); if (v > best) { best = v; k = [d[i], d[i + 1], d[i + 2]]; } }
+        if (!k || best < 26) k = [226, 232, 240]; var up = Math.max(1, 215 / Math.max.apply(null, k)); TINT[src] = 'rgb(' + k.map(function (q) { return Math.min(255, Math.round(q * up)); }).join(',') + ')'; paint();
+      } catch (e) {}
+    };
+    im.src = src; return '';
   }
   function echoCard(list) {
     var x = list.find(function (y) { return y.id === echoSel; }) || list.find(function (y) { return y.state === 'playing'; }) || list.find(function (y) { return !y.group; }) || list[0];
@@ -742,11 +769,12 @@
     var say = function (cmd, icn, label, cls) { return '<button class="ib' + (cls || '') + '" data-act="alexa"' + d + ' data-cmd="' + esc(cmd) + '" aria-label="' + label + '">' + ic(icn, cls ? 26 : 22) + '</button>'; };
     var pick = list.length > 1 ? '<div class="echo-pick">' + list.map(function (y) {
       return '<button class="chip' + (y.id === x.id ? ' on' : '') + '" data-act="echo_sel" data-dev="' + y.id + '">' + esc(y.group ? y.name : (y.area || y.name)) + '</button>'; }).join('') + '</div>' : '';
-    return '<div class="mcard echo"' + (art ? ' style="--art:url(\'' + esc(art) + '\')"' : '') + '><div class="np-bg"></div>' +
+    var music = !!x.title && (playing || x.state === 'paused'), tc = music ? tint(art) : '';
+    return '<div class="mcard echo' + (music ? ' music' : '') + '"' + (art ? ' style="--art:url(\'' + esc(art) + '\')' + (tc ? ';--wv:' + tc : '') + '"' : '') + '><div class="np-bg"></div>' +
       '<div class="art mc-art"' + (art ? ' style="background-image:url(\'' + esc(art) + '\')"' : ' style="background:linear-gradient(150deg,rgba(0,0,0,.28),rgba(0,0,0,.6)),#1DB954"') + '>' + (x.picture ? '' : ic('music', 44)) + '</div>' +
       '<div class="mc-main">' + (pick || '<div class="np-dev"><span class="small">' + esc(x.name) + (x.area && !x.group ? ' \u00b7 ' + esc(x.area) : '') + '</span></div>') +
       '<div class="mc-title">' + esc(x.title || (playing ? 'Playing' : 'Pick something to play')) + '</div>' +
-      (x.artist ? '<div class="np-sub">' + esc(x.artist) + '</div>' : '') +
+      (x.artist ? '<div class="np-sub">' + esc(x.artist) + '</div>' : '') + (music ? wave(playing, 36) : '') +
       (x.amp ? ctrlRow({ entity: x.amp, state: x.state, volume: x.volume, muted: x.muted, cat: 'music' }) :
       '<div class="mc-ctrls">' + (playing ? say('pause', 'pause', 'Pause') : say('resume', 'play', 'Play')) + say('next', 'next', 'Next') +
       say('volume down', 'voldn', 'Volume down') + say('volume up', 'volup', 'Volume up') + '</div>') + '</div></div>' +
@@ -838,7 +866,7 @@
   function pgGaming() {
     var games = V.media.filter(function (x) { return x.cat === 'game'; }), g0 = games[0], on = g0 && isOn(g0), pic0 = g0 && (on && g0.title ? g0.now_picture : g0.last_picture) || '';
     // The console fills the top of the page: its game's artwork, the whole title, and the power button.
-    var darts = V.darts || [], now0 = on && g0.title, power = function (g) { return '<button class="ib gpow' + (isOn(g) ? ' on' : '') + '" data-act="m_toggle" data-e="' + g.entity + '" aria-label="Turn ' + esc(g.name) + (isOn(g) ? ' off' : ' on') + '">' + ic('power', 24) + '</button>'; };
+    var darts = V.darts || [], now0 = on && g0.title, power = function (g) { return !g.power ? '' : '<button class="ib gpow' + (isOn(g) ? ' on' : '') + '" data-act="' + (g.power === g.entity ? 'm_toggle' : 'toggle') + '" data-e="' + g.power + '" aria-label="Turn ' + esc(g.name) + (isOn(g) ? ' off' : ' on') + '">' + ic('power', 24) + '</button>'; };
     var html = g0 ? pageTop('gaming', esc(now0 ? g0.title : g0.last_title || g0.name), (now0 ? '<em>Playing now</em>' : on ? '<em>On</em>' : g0.last_title ? 'Last played ' + agoDay(g0.last_when) : 'No games yet') + ' \u00b7 ' + esc(g0.name) + (on ? '' : ' off'),
       { css: 'background:linear-gradient(150deg,#1B2B4A,#123A2C)', bg: pic0 ? '<img class="cover" src="' + esc(pic0) + '" alt="">' : '', right: power(g0) }) : pageTop('gaming', 'Darts', '', { css: 'background:linear-gradient(150deg,#1B2B4A,#123A2C)' });
     if (games.length > 1) html += '<div class="tiles">' + games.slice(1).map(function (g) { return '<div class="rt set"><span class="rt-i">' + ic('game', 24) + '</span><span class="rt-s">' + power(g) + '</span><b>' + esc(isOn(g) && g.title ? g.title : g.name) + '</b><span class="ls">' + (isOn(g) ? 'On' : 'Off') + '</span></div>'; }).join('') + '</div>';
