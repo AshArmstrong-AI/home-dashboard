@@ -405,6 +405,8 @@ def gear(S):
         d = e.split('.')[0]; a = S[e].get('attributes') or {}
         if d not in ('climate', 'humidifier', 'fan', 'vacuum') and not (d == 'switch' and a.get('device_class') == 'outlet'):
             continue
+        if d == 'fan' and 'humidifier.' + e.split('.')[1] in S:
+            continue        # one dehumidifier that Home Assistant also lists as a fan
         st = S[e].get('state')
         out.append({'entity': e, 'kind': 'plug' if d == 'switch' else d, 'name': a.get('friendly_name') or e, 'area': STATE.get('areas', {}).get(e, ''), 'floor': place(e), 'on': st not in ('off', 'unavailable', 'unknown', 'docked', 'idle', None),
                     'state': st, 'offline': st in ('unavailable', None), 'target': a.get('temperature') if d == 'climate' else a.get('humidity') if d == 'humidifier' else None,
