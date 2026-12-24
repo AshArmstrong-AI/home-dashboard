@@ -567,12 +567,14 @@
     var sc = scene(), art = sc ? houseArt(sc) : '', o = skyBg(); if (sc) findWindows();
     o.body = art ? '<div class="lh"><img class="hf-art" src="' + art + '" alt="The house">' + winImgs(winLevel) + '</div>' : '';
     o.right = V.lights_on ? '<button class="btn pri" data-act="all_off">All off</button>' : '';
-    var html = pageTop('lights', V.lights_on ? '<em>' + V.lights_on + ' light' + (V.lights_on > 1 ? 's' : '') + '</em> on in ' + on + ' room' + (on > 1 ? 's' : '') : 'All lights are off', 'Tap to switch, slide to dim', o) + '<!--dv-->';
-    var curFloor = null, floors = V.rooms.some(function (r) { return r.floor; });
-    if (!floors) html += '<div class="rooms">';
-    V.rooms.forEach(function (r) {
+    var dead = function (r) { return r.lights.length && !r.any_on && r.lights.every(function (l) { return l.unavailable; }); };
+    var live = V.rooms.filter(function (r) { return !dead(r); }), gone = V.rooms.filter(dead);
+    var html = pageTop('lights', V.lights_on ? '<em>' + V.lights_on + ' light' + (V.lights_on > 1 ? 's' : '') + '</em> on in ' + on + ' room' + (on > 1 ? 's' : '') : 'All lights are off', live.length ? 'Tap to switch, slide to dim' : '', o) + '<!--dv-->';
+    var curFloor = null, floors = live.some(function (r) { return r.floor; });
+    if (!floors && live.length) html += '<div class="rooms">';
+    live.forEach(function (r) {
       if (floors && r.floor !== curFloor) {
-        var fr = V.rooms.filter(function (x) { return x.floor === r.floor; }), fon = fr.filter(function (x) { return x.any_on; });
+        var fr = live.filter(function (x) { return x.floor === r.floor; }), fon = fr.filter(function (x) { return x.any_on; });
         var fents = [].concat.apply([], fr.map(function (x) { return x.entities; }));
         html += (curFloor !== null ? '</div>' : '') + '<div class="floor-h"><h2>' + esc(r.floor || 'Other') + '</h2><span class="small">' + (fon.length ? fon.length + ' room' + (fon.length > 1 ? 's' : '') + ' on' : 'All off') + '</span>' +
           (fon.length ? '<button class="btn" data-act="room" data-on="0" data-ents="' + esc(fents.join(',')) + '">Turn ' + esc((r.floor || 'these').toLowerCase()) + ' off</button>' : '') + '</div><div class="rooms">';
@@ -587,7 +589,7 @@
         }).join('') + '</div>' : '') +
         (r.scenes.length ? '<div class="scenes">' + r.scenes.map(function (sc) { return '<button class="scene" data-act="scene" data-e="' + sc.entity + '">' + esc(sc.name) + '</button>'; }).join('') + '</div>' : '') + '</section>';
     });
-    return html + '</div>' + (V.rooms.length ? '' : '<div class="empty">No lights found in Home Assistant yet.</div>');
+    return html + (live.length ? '</div>' : '') + (gone.length ? '<section class="gone"><b>Offline</b><span>' + gone.map(function (r) { return esc(r.name); }).join(' \u00b7 ') + '</span><i>Usually switched off at the wall</i></section>' : '') + (V.rooms.length ? '' : '<div class="empty">No lights found in Home Assistant yet.</div>');
   }
 
   var mediaSel = null;
@@ -827,7 +829,7 @@
   function pgGaming() {
     var games = V.media.filter(function (x) { return x.cat === 'game'; }), g0 = games[0], on = g0 && isOn(g0), pic0 = g0 && (on && g0.title ? g0.now_picture : g0.last_picture) || '';
     var dd = V.dart_day || {}, liveD = dd.visit && dd.visit.length;
-    var html = pageTop('gaming', liveD ? '<em>Darts</em> in play' : on ? '<em>' + esc(g0.title || g0.name) + '</em>' : 'Ready to play', on ? 'On ' + esc(g0.name) + ' now' : g0 && g0.last_title ? 'Last played: ' + esc(g0.last_title) + ', ' + agoDay(g0.last_when) : '',
+    var html = pageTop('gaming', liveD ? '<em>Darts</em> in play' : on ? '<em>' + esc(g0.title || g0.name) + '</em>' : 'Ready to play', on ? 'On ' + esc(g0.name) + ' now' : '',
       { css: 'background:linear-gradient(150deg,#1B2B4A,#123A2C)', bg: pic0 ? '<img class="cover" src="' + esc(pic0) + '" alt="">' : '' });
     // Play: the console, with the game now or the last one played
     var darts = V.darts || [];
@@ -899,12 +901,11 @@
     var tip = spare > 1.5 ? ['Good time for big loads', 'There is spare solar, so run the dishwasher or washing.']
       : cheap ? ['Cheap electricity now', 'Good time for the dishwasher or washing.']
       : best ? ['Cheapest time later', 'From ' + hhmm(best.start) + ' at ' + (best.value * 100).toFixed(1) + 'p/kWh.'] : null;
-    var sub = [P && P.home != null ? 'Using ' + k1(P.home) + ' kW' : '', rate && rate.value != null ? pence(rate) + '/kWh' : ''].filter(Boolean).join(' \u00b7 ');
     var vals = V.rates.map(function (r) { return r.value || 0; }), max = Math.max.apply(null, vals.concat(0)) || 1, min = Math.min.apply(null, vals.concat(max)), flat = V.rates.length && max - min < 0.005;
     var eo = skyBg(), bat = V.battery && V.battery.soc.value, fig = function (v, unit, label, col) { return '<div><b class="num"' + (col ? ' style="color:' + col + '"' : '') + '>' + v + (unit ? '<i>' + unit + '</i>' : '') + '</b><span>' + label + '</span></div>'; };
     eo.body = sc ? houseScene(sc) : '';
     var left = sc ? WINS.filter(function (w) { return !winRoom(w); }).length : 0;
-    var html = pageTop('energy', main ? 'Running on <em>' + main + '</em>' : 'Energy', sub, eo) +
+    var html = pageTop('energy', main ? 'Running on <em>' + main + '</em>' : 'Energy', '', eo) +
       '<section class="hs">' + fig(pence(rate), '', flat ? 'Electricity, all day' : e.next_rate ? 'Next ' + pence(e.next_rate) : 'Electricity', 'var(--grid)') + fig(pence(g.current_rate), '', 'Gas', 'var(--warm)') +
       (V.battery ? fig(bat != null ? Math.round(bat) + '%' : '\u2013', '', 'Battery', 'var(--batt)') : fig(f1(so.today), 'kWh', 'Sun today', 'var(--solar)')) + fig(f1(V.battery ? so.remaining : so.tomorrow), 'kWh', V.battery ? 'Sun still to come' : 'Sun tomorrow', 'var(--solar)') + '</section>' +
       (tip ? '<div class="hf-tip">' + ic('energy', 18) + '<b>' + tip[0] + '</b><span>' + tip[1] + '</span></div>' : '') +
@@ -935,7 +936,6 @@
     if (so.roofs.length) {
       var mx = Math.max.apply(null, so.roofs.map(function (r) { return Math.max(r.today || 0, r.tomorrow || 0); })) || 1;
       html += '<section class="card"><div class="sec-h"><h2 class="lbl">Solar forecast</h2><span class="small"><i class="key" style="background:var(--solar)"></i>today <i class="key" style="background:var(--solar);opacity:.45"></i>tomorrow</span></div>' +
-        '<div class="sol-tot"><div><span class="num">' + f1(so.today) + '</span><span class="small"> kWh today</span></div><div><span class="num">' + f1(so.tomorrow) + '</span><span class="small"> kWh tomorrow</span></div></div>' +
         so.roofs.map(function (r) {
           return '<div class="roof"><span>' + esc(r.name.replace(/^Solar\s*/, '')) + '</span><div><div class="track"><i style="width:' + ((r.today || 0) / mx * 100) + '%"></i></div><div class="track" style="margin-top:5px"><i style="width:' + ((r.tomorrow || 0) / mx * 100) + '%;opacity:.45"></i></div></div><span class="num" style="text-align:right">' + f1(r.today) + '<br><span class="small">' + f1(r.tomorrow) + '</span></span></div>';
         }).join('') + (so.roofs[0].peak ? '<div class="small" style="margin-top:6px">Sunniest around ' + new Date(so.roofs[0].peak).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) + ' today</div>' : '') + '</section>';
@@ -1097,22 +1097,26 @@
       fetch('/api/do', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'cam_shot', id: c.id }) }).catch(function () {});
     });
   }
+  function camVisits(c) {
+    var L = c.log.filter(function (l) { return l[2]; }), rest = c.log.filter(function (l) { return !l[2]; }), when = function (l) { return (dayName(l[0]) === 'Today' ? '' : new Date(l[0]).toLocaleDateString('en-GB', { weekday: 'short' }) + ' ') + tHM(l[0]); };
+    if (!c.log.length && !c.pics) return '';
+    return '<div class="cam-lh"><h2>Visits</h2>' + (c.pics ? '<button class="btn" data-act="pics" data-cam="' + esc(c.id) + '">All pictures</button>' : '') + '</div>' +
+      (L.length ? '<div class="vg">' + L.map(function (l) {
+        var bell = l[1] === 'ding', clip = (c.clips || []).indexOf(l[2]) >= 0;
+        return '<button class="vt' + (bell ? ' ding' : '') + '" data-act="pics" data-cam="' + esc(c.id) + '" data-pic="' + esc(l[2]) + '"><img src="' + picSrc(c.id, l[2]) + '" alt="" loading="lazy">' + (clip ? '<em>' + ic('play', 20) + '</em>' : '') +
+          '<span><b>' + (bell ? ic('bell', 17) + 'Rang' : 'Movement') + '</b><i>' + when(l) + '</i></span></button>'; }).join('') + '</div>' : '') +
+      (rest.length ? '<div class="vr"><b>No picture</b>' + rest.map(function (l) { return (l[1] === 'ding' ? 'Rang ' : 'Movement ') + when(l); }).join(' \u00b7 ') + '</div>' : '');
+  }
   function pgCameras() {
     var cs = V.cameras || [], one = cs.length === 1, html = one ? '<div class="cam-top">' + topBar() + '</div>' + notConnected() : pageTop('cams', cs.length + ' cameras', 'Live view stops by itself after 3 minutes', skyBg(true));
     html += '<div class="cams' + (cs.length > 2 ? ' many' : one ? ' solo' : '') + '">' + cs.map(function (c) {
       var pic = camPic(c), bad = !pic || camBad[c.id] === pic, latest = [c.ding, c.motion].filter(Boolean).sort().pop();
-      var facts = [c.bell ? ['bell', 'Last rung', ago(c.ding) || '\u2013'] : null, ['cameras', 'Last movement', ago(c.motion) || '\u2013'],
-        c.battery != null ? ['battery', 'Battery', '<span style="color:' + (c.battery < 20 ? 'var(--bad)' : 'inherit') + '">' + Math.round(c.battery) + '%</span>'] : null].filter(Boolean);
       return '<section class="card cam"><div class="cam-v" data-cam="' + esc(c.id) + '">' +
         (bad ? '<div class="cam-none">' + ic('cameras', 44) + '<b>' + (c.online ? 'No picture yet' : 'Offline') + '</b><span class="small">' + (!c.online ? 'Home Assistant cannot reach it at the moment.' : c.recorded ? 'Still pictures come from recordings, which need a Ring plan. Live view works without one.' : 'It will appear here when the camera sends one.') + '</span></div>'
           : '<img class="cam-pic" src="' + esc(pic) + '" alt="' + esc(c.name) + '">') +
-        '<div class="cam-bar"><div><b>' + esc(c.name) + '</b><span>' + (bad ? '' : c.recorded ? 'Last recording' + (latest ? ' \u00b7 ' + ago(latest) : '') : camAsk[c.id] > Date.parse(c.snap || 0) && Date.now() - camAsk[c.id] < 20000 ? 'Getting a new picture\u2026' : c.snap ? 'Picture from ' + ago(c.snap) : 'Now') + '</span></div>' +
+        '<div class="cam-bar"><div><b>' + esc(c.name) + '</b><span>' + (bad ? '' : c.recorded ? 'Last recording' + (latest ? ' \u00b7 ' + ago(latest) : '') : camAsk[c.id] > Date.parse(c.snap || 0) && Date.now() - camAsk[c.id] < 20000 ? 'Getting a new picture\u2026' : c.snap ? 'Picture from ' + ago(c.snap) : 'Now') + (c.battery != null ? (bad ? '' : ' \u00b7 ') + '<em' + (c.battery < 20 ? ' class="low"' : '') + '>battery ' + Math.round(c.battery) + '%</em>' : '') + '</span></div>' +
         (c.live ? '<button class="btn pri" data-act="live" data-cam="' + esc(c.id) + '">' + ic('play', 18) + 'Watch live</button>' : '') + '</div></div>' +
-        '<div class="cam-f">' + facts.map(function (f) { return '<div>' + ic(f[0], 20) + '<span class="small">' + f[1] + '</span><b>' + f[2] + '</b></div>'; }).join('') + '</div>' +
-        (cs.length < 3 && (c.log.length || c.pics) ? '<div class="cam-lh"><h2 class="lbl">Recently</h2>' + (c.pics ? '<button class="btn" data-act="pics" data-cam="' + esc(c.id) + '">All pictures (' + c.pics + ')</button>' : '') + '</div><div class="cam-log">' + c.log.map(function (l) {
-          var t = l[2] ? 'button' : 'div';
-          return '<' + t + ' class="cl ' + l[1] + '"' + (l[2] ? ' data-act="pics" data-cam="' + esc(c.id) + '" data-pic="' + esc(l[2]) + '"' : '') + '>' + (l[2] ? '<img src="' + picSrc(c.id, l[2]) + '" alt="" loading="lazy">' + ((c.clips || []).indexOf(l[2]) >= 0 ? '<em>' + ic('play', 16) + '</em>' : '') : '<i>' + ic(l[1] === 'ding' ? 'bell' : 'cameras', 18) + '</i>') +
-            '<span>' + (l[1] === 'ding' ? 'Doorbell rang' : 'Movement') + '</span><span class="small">' + dayName(l[0]) + ' ' + tHM(l[0]) + '</span></' + t + '>'; }).join('') + '</div>' : c.pics ? '<button class="btn" data-act="pics" data-cam="' + esc(c.id) + '">All pictures (' + c.pics + ')</button>' : '') + '</section>';
+        (cs.length < 3 ? camVisits(c) : '') + '</section>';
     }).join('') + '</div>';
     return html;
   }
