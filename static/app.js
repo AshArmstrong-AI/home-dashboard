@@ -284,17 +284,44 @@
           }
         });
         found.forEach(function (b, id) {
-          var G = 26, x0 = Math.max(0, b.x0 - G), y0 = Math.max(0, b.y0 - G), w = Math.min(W, b.x1 + G) - x0, h = Math.min(H, b.y1 + G) - y0, a = new Float32Array(w * h), g, k, t, u;
+          // The pictures are small and the wall screen is not, so each window is redrawn at four times the size: the edge of the
+          // glass comes from how lit each pixel is next to its neighbours, which leaves the picture's compression specks behind.
+          var G = 26, S = 4, x0 = Math.max(0, b.x0 - G), y0 = Math.max(0, b.y0 - G), w = Math.min(W, b.x1 + G) - x0, h = Math.min(H, b.y1 + G) - y0, n1 = w * h, a = new Float32Array(n1), g, k, t, u, v, z;
+          var at = function (x, y) { var q = (y + y0) * W + x + x0; return own[q] === id + 1 ? Math.max(0, warm[q]) : 0; };
           for (y = 0; y < h; y++) for (x = 0; x < w; x++) {
-            var X = x + x0, Y = y + y0; if (own[Y * W + X] !== id + 1) continue;
-            t = Math.max(0, Math.min(1, (warm[Y * W + X] - 16) / 22)); a[y * w + x] = t * t * (3 - 2 * t);
+            t = at(x, y); if (!t) continue; var top = 40;
+            for (v = -5; v <= 5; v++) for (u = -5; u <= 5; u++) if (x + u >= 0 && x + u < w && y + v >= 0 && y + v < h) top = Math.max(top, at(x + u, y + v));
+            a[y * w + x] = Math.min(1, t / top * 1.12);
           }
-          g = a; [1, w].forEach(function (step) { for (var rep = 0; rep < 2; rep++) { var o = new Float32Array(w * h); for (k = 0; k < w * h; k++) { t = 0; for (u = -8; u <= 8; u++) { var z = k + u * step; if (z >= 0 && z < w * h && (step > 1 || Math.floor(z / w) === Math.floor(k / w))) t += g[z]; } o[k] = t / 17; } g = o; } });
-          var c = document.createElement('canvas'); c.width = w; c.height = h; var cx = c.getContext('2d'), im = cx.createImageData(w, h), d = im.data;
-          for (k = 0; k < w * h; k++) {
-            var al = a[k], ha = Math.min(.5, g[k] * .75) * (1 - al), s = al + ha, src = ((Math.floor(k / w) + y0) * W + k % w + x0) * 4; if (!s) continue;
-            for (u = 0; u < 3; u++) d[k * 4 + u] = (P[src + u] * [1.06, 1.05, 1.02][u] * al + [255, 186, 104][u] * ha) / s;
-            d[k * 4 + 3] = Math.round(s * 255);
+          // Glass comes in pieces of some size; anything smaller is a speck beside the frame.
+          var seen = new Uint8Array(n1);
+          for (k = 0; k < n1; k++) {
+            if (seen[k] || a[k] < .3) continue; var part = [k], n2 = 0; seen[k] = 1;
+            while (n2 < part.length) { z = part[n2++]; [z % w ? z - 1 : -1, z % w < w - 1 ? z + 1 : -1, z - w, z + w].forEach(function (q) { if (q >= 0 && q < n1 && !seen[q] && a[q] >= .3) { seen[q] = 1; part.push(q); } }); }
+            if (part.length < 14) part.forEach(function (q) { a[q] = 0; });
+          }
+          var blur = function (src, r, reps) {
+            [1, w].forEach(function (step) { for (var rep = 0; rep < reps; rep++) { var o = new Float32Array(n1); for (k = 0; k < n1; k++) { t = 0; for (u = -r; u <= r; u++) { z = k + u * step; if (z >= 0 && z < n1 && (step > 1 || Math.floor(z / w) === Math.floor(k / w))) t += src[z]; } o[k] = t / (2 * r + 1); } src = o; } }); return src;
+          };
+          g = blur(a, 8, 2);
+          // The glass has one soft colour across it, averaged from the lit pixels only.
+          var solid = a.map(function (m) { return m > .75 ? 1 : 0; }), sum = blur(solid, 2, 2), col = [0, 1, 2].map(function (ch) {
+            var c0 = new Float32Array(n1); for (k = 0; k < n1; k++) if (solid[k]) c0[k] = P[((Math.floor(k / w) + y0) * W + k % w + x0) * 4 + ch]; c0 = blur(c0, 2, 2);
+            for (k = 0; k < n1; k++) c0[k] = sum[k] > .004 ? c0[k] / sum[k] : [250, 200, 130][ch]; return c0;
+          });
+          var cub = function (p, q, r2, s2, f) { return q + .5 * f * (r2 - p + f * (2 * p - 5 * q + 4 * r2 - s2 + f * (3 * (q - r2) + s2 - p))); };
+          var pick = function (src, X, Y) { X = X < 0 ? 0 : X > w - 1 ? w - 1 : X; Y = Y < 0 ? 0 : Y > h - 1 ? h - 1 : Y; return src[Y * w + X]; };
+          var big = function (src, X, Y, smooth) {
+            var fx = Math.floor(X), fy = Math.floor(Y), dx1 = X - fx, dy1 = Y - fy;
+            if (!smooth) return (pick(src, fx, fy) * (1 - dx1) + pick(src, fx + 1, fy) * dx1) * (1 - dy1) + (pick(src, fx, fy + 1) * (1 - dx1) + pick(src, fx + 1, fy + 1) * dx1) * dy1;
+            var R = [-1, 0, 1, 2].map(function (m) { return cub(pick(src, fx - 1, fy + m), pick(src, fx, fy + m), pick(src, fx + 1, fy + m), pick(src, fx + 2, fy + m), dx1); }); return cub(R[0], R[1], R[2], R[3], dy1);
+          };
+          var c = document.createElement('canvas'); c.width = w * S; c.height = h * S; var cx = c.getContext('2d'), im = cx.createImageData(w * S, h * S), d = im.data;
+          for (y = 0, k = 0; y < h * S; y++) for (x = 0; x < w * S; x++, k += 4) {
+            var X1 = (x + .5) / S - .5, Y1 = (y + .5) / S - .5, gl = big(g, X1, Y1); if (gl < .002) continue;
+            t = Math.max(0, Math.min(1, (big(a, X1, Y1, true) - .36) / .28)); var al = t * t * (3 - 2 * t), ha = Math.min(.45, gl * .7) * (1 - al), sm = al + ha;
+            for (u = 0; u < 3; u++) d[k + u] = (al ? big(col[u], X1, Y1) * [1.06, 1.05, 1.02][u] * al : 0) / sm + [255, 186, 104][u] * ha / sm;
+            d[k + 3] = Math.round(sm * 255);
           }
           cx.putImageData(im, 0, 0);
           var win = { x: (b.x0 + b.x1) / 2 / W * 100, y: (b.y0 + b.y1) / 2 / H * 100, l: x0 / W * 100, t: y0 / H * 100, w: w / W * 100, h: h / H * 100, bw: (b.x1 - b.x0) / W * 100, bh: (b.y1 - b.y0) / H * 100 };
