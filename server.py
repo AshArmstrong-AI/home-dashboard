@@ -1221,8 +1221,8 @@ def pic_look(c, mem):
         mem['key'] = c['key']
     if ev and c['shot'] and c['online']:
         t = ev[-1][0]; age = (now() - t).total_seconds()
-        # Home Assistant may be asking already, so give it a head start.
-        if 12 <= age <= 45 and since(t) < -3 and mem.get('asked') != t:
+        # Home Assistant may be asking already, and a battery doorbell answers only once it stops filming (about 17 seconds).
+        if 30 <= age <= 60 and since(t) < -3 and mem.get('asked') != t:
             mem['asked'] = t; CAM_SHOT[c['id']] = time.time()
             ha('POST', '/api/services/button/press', {'entity_id': c['shot']})
 
