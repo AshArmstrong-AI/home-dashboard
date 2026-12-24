@@ -589,10 +589,15 @@
     return '<section class="dn-c' + (early ? ' early' : '') + (s.check ? ' chk' : '') + '"><div class="dn-w"><b>' + (early ? 'Next, in <span data-in="' + s.due + '">' + inWords(s.due - t) + '</span>' : late > 240 ? 'Due ' + cT(s.due) : 'Now') + '</b><span>' + [s.check ? 'Check' : '', dinPlace(D, s), s.who || ''].filter(Boolean).map(esc).join(' \u00b7 ') + '</span></div>' +
       '<h2>' + esc(s.title) + '</h2><p>' + esc(s.how) + '</p><div class="dn-b">' + go + (from ? dinBtn('more', from.id, 'Not yet: 10 more min', '', ' data-m="10"') : '') + '</div></section>';
   }
-  function dinRing(id, name, end, mins, stop) {
+  function dinRing(id, name, end, mins, stop, plain) {
     var t = Date.now() / 1000, C = 2 * Math.PI * 44, f = Math.max(0, Math.min(1, (end - t) / (mins * 60)));
-    return '<div class="dn-t' + (end <= t ? ' up' : '') + '"><div class="dn-r"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="44"/><circle class="a" cx="50" cy="50" r="44" data-ring="' + end + '" data-len="' + mins * 60 + '" stroke-dasharray="' + (C * f).toFixed(1) + ' ' + C.toFixed(1) + '"/></svg><b class="num" data-end="' + end + '">' + (end <= t ? 'Ready' : left(end - t)) + '</b></div>' +
-      '<span class="dn-n">' + esc(name) + '</span><i>' + cT(end) + '</i><span class="dn-m">' + dinBtn('more', id, '\u22121', '', ' data-m="-1" aria-label="One minute less"') + dinBtn('more', id, '+5', '', ' data-m="5" aria-label="Five minutes more"') + (stop ? dinBtn('timer_stop', id, '\u2715', '', ' aria-label="Stop this timer"') : '') + '</span></div>';
+    return '<div class="dn-t' + (end <= t ? ' up' : '') + (plain ? ' plain' : '') + '"><div class="dn-r"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="44"/><circle class="a" cx="50" cy="50" r="44" data-ring="' + end + '" data-len="' + mins * 60 + '" stroke-dasharray="' + (C * f).toFixed(1) + ' ' + C.toFixed(1) + '"/></svg><b class="num" data-end="' + end + '">' + (end <= t ? 'Ready' : left(end - t)) + '</b></div>' +
+      '<span class="dn-n">' + esc(name) + '</span><i>' + cT(end) + '</i>' + (plain ? '</div>' : '<span class="dn-m">' + dinBtn('more', id, '\u22121', '', ' data-m="-1" aria-label="One minute less"') + dinBtn('more', id, '+5', '', ' data-m="5" aria-label="Five minutes more"') + (stop ? dinBtn('timer_stop', id, '\u2715', '', ' aria-label="Stop this timer"') : '') + '</span></div>');
+  }
+  /* Timers that have not started: how long each will run, and when. */
+  function dinWait(D) {
+    var w = D.steps.filter(function (s) { return s.mins && !s.done; });
+    return w.length ? '<section class="card dn-i"><div class="sec-h"><h2>Timers ready to go</h2>' + (WALL.matches ? '<button class="sh-add" data-act="din_all">' + (dinAll ? 'Show less' : 'Whole plan') + '</button>' : '') + '</div><div class="dn-ig">' + w.map(function (s) { return '<span><b class="num">' + left(s.mins * 60) + '</b><em>' + esc(s.bar || s.title) + '</em><i>' + cT(s.due) + '</i></span>'; }).join('') + '</div></section>' : '';
   }
   /* Each oven, the hob and the air fryer as a line of time, so it is clear what is where. */
   function dinLanes(D, t) {
@@ -618,18 +623,28 @@
     var html = pageTop('dinner', 'Dinner at <em>' + cT(D.serve) + '</em>', status, o);
     if (D.late && !eve && !over) html += '<div class="note dn-late"><span><b>Running about ' + D.late + ' minutes late.</b> Moving dinner moves everything that has not started.</span>' + dinBtn('move', '', 'Eat at ' + cT(D.serve + D.late * 60), 'pri', ' data-m="' + D.late + '"') + '</div>';
     var tm = D.steps.filter(function (s) { return s.start && s.mins && !s.off; }).sort(function (a, b) { return a.end - b.end; }).map(function (s) { return dinRing(s.id, s.bar || s.title, s.end, (s.end - s.start) / 60); }).concat(D.timers.map(function (x) { return dinRing(x.id, x.label, x.end, x.mins, true); }));
+    // There is always a clock running: the next job and dinner itself fill in when little is cooking.
+    if (!over && togo > 0 && tm.length < 4) {
+      if (!due.length && next[0] && next[0].id !== 'eat') tm.push(dinRing('', eve ? 'First job' : 'Next job', next[0].due, eve ? 960 : 60, false, true));
+      tm.push(dinRing('', 'Dinner', D.serve, (D.serve - D.steps[0].due) / 60, false, true));
+    }
+    var rings = tm.length ? '<div class="dn-ts' + (tm.length > 5 ? ' many' : '') + '">' + tm.join('') + '</div>' : '';
     if (eve) {
+      html += rings + dinQuick(D);
       var bd = D.before.filter(function (b) { return b.done; }).length;
-      html += '<section class="card dn-s"><div class="sec-h"><h2>Tonight</h2><span class="small">' + bd + ' of ' + D.before.length + ' done</span></div><ul>' + D.before.map(function (b) { return dinRow(b, t, true); }).join('') + '</ul></section>';
+      html += '<section class="card dn-s dn-eve"><div class="sec-h"><h2>Tonight</h2><span class="small">' + bd + ' of ' + D.before.length + ' done</span></div><ul>' + D.before.map(function (b) { return dinRow(b, t, true); }).join('') + '</ul></section>' + dinWait(D);
     } else if (!over || due.length) html += '<div class="dn-now-c' + (Math.min(due.length, 4) > 1 ? ' two' : '') + '">' + (due.length ? due.slice(0, 4).map(function (s) { return dinCard(D, s, t); }).join('') + (due.length > 4 ? '<div class="note">' + (due.length - 4) + ' more waiting in the list below.</div>' : '') : next[0] ? dinCard(D, next[0], t, true) : '') + '</div>';
-    if (tm.length) html += '<div class="dn-ts' + (tm.length > 5 ? ' many' : '') + '">' + tm.join('') + '</div>';
+    if (!eve) html += rings;
     // In the last rush the wall has no room for the chart; what to do and what is cooking matter more.
-    if (!(wall && due.length > 2 && tm.length > 4)) html += dinLanes(D, t);
+    if (!(wall && (eve || due.length > 2 && tm.length > 4))) html += dinLanes(D, t);
     var list = eve ? D.steps : due.length ? next : next.slice(1), did = D.steps.filter(function (s) { return s.done; }), cap = wall ? 10 : 60;
     if (dinAll) { list = D.steps; cap = 60; }
-    if (list.length || did.length) html += '<section class="card dn-s' + (wall && !dinAll ? ' fit' : '') + '"><div class="sec-h"><h2>' + (dinAll ? 'The whole plan' : eve ? 'The day' : 'Coming up') + '</h2><button class="sh-add" data-act="din_all">' + (dinAll ? 'Show less' : 'Whole plan') + '</button></div><ul>' + list.slice(0, cap).map(function (s) { return dinRow(s, t); }).join('') + '</ul></section>';
-    return html + '<div class="dn-q"><span class="small">Quick timer</span>' + [3, 5, 10, 20].map(function (m) { return dinBtn('timer', '', m + ' min', '', ' data-m="' + m + '"'); }).join('') + dinBtn('voice', '', D.voice ? 'Echo on' : 'Echo off', D.voice ? 'on' : '', ' data-on="' + (D.voice ? 0 : 1) + '"') +
-      (did.length && dinAll ? dinBtn('reset', '', 'Start over', '', ' data-sure="Clear every tick and timer for the day?"') : '') + '</div>';
+    if ((list.length || did.length) && !(wall && eve && !dinAll)) html += '<section class="card dn-s' + (wall && !dinAll ? ' fit' : '') + '"><div class="sec-h"><h2>' + (dinAll ? 'The whole plan' : eve ? 'The day' : 'Coming up') + '</h2><button class="sh-add" data-act="din_all">' + (dinAll ? 'Show less' : 'Whole plan') + '</button></div><ul>' + list.slice(0, cap).map(function (s) { return dinRow(s, t); }).join('') + '</ul></section>';
+    return html + ((eve ? '' : dinQuick(D)) + dinReset(did));
+  }
+  function dinReset(did) { return did.length && dinAll ? '<div class="dn-q">' + dinBtn('reset', '', 'Start over', '', ' data-sure="Clear every tick and timer for the day?"') + '</div>' : ''; }
+  function dinQuick(D) {
+    return '<div class="dn-q"><span class="small">Quick timer</span>' + [3, 5, 10, 20].map(function (m) { return dinBtn('timer', '', m + ' min', '', ' data-m="' + m + '"'); }).join('') + dinBtn('voice', '', D.voice ? 'Echo on' : 'Echo off', D.voice ? 'on' : '', ' data-on="' + (D.voice ? 0 : 1) + '"') + '</div>';
   }
   /* The clocks move every second; the page is redrawn only when something falls due. */
   function dinTick() {

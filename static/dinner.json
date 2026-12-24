@@ -1,7 +1,7 @@
 {"name": "Christmas dinner", "date": "2026-12-25", "serve": "14:00",
  "places": [["big", "Large oven"], ["tall", "Tall oven"], ["hob", "Hob"], ["fryer", "Air fryer"]],
  "before": [
-  {"id": "b_wreath", "title": "Camembert wreath: freezer to fridge", "how": "Do this first. It has to defrost fully in the fridge overnight, not in the microwave. Leave the Yorkshires, halloumi fries and Wellingtons frozen."},
+  {"id": "b_wreath", "title": "Camembert wreath: freezer to fridge", "how": "Defrost it fully in the fridge, not the microwave. Leave the Yorkshires, halloumi fries and Wellingtons frozen."},
   {"id": "b_potatoes", "title": "Peel and cut the potatoes", "how": "All 2 kg, in big egg-sized pieces. Cover with cold water in the pan and keep somewhere cold."},
   {"id": "b_veg", "title": "Peel the carrots and parsnips", "how": "Carrots in batons, in cold water in the fridge. Parsnips quartered lengthways, also in water so they stay pale."},
   {"id": "b_kit", "title": "Get the kit out", "how": "Turkey tin, two roasting trays for potatoes, one for parsnips, four baking trays, a crumble dish, baking paper, foil, colander, thermometer, serving dishes."},
