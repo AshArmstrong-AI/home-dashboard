@@ -117,7 +117,7 @@ def apply_event(ev):
     if e == SHOP['entity']:
         SHOP['stale'] = True; POKE.set()
     if e.startswith('event.') and re.search(r'_(ding|doorbell|motion)$', e):
-        CAM_LOG['_stale'] = True; POKE.set()
+        CAM_LOG['_stale'] = time.time()
     changed()
 
 def stream_loop():
@@ -247,7 +247,8 @@ def poll_loop():
                         except Exception: ev[e] = []
                 with LOCK: STATE['events'] = ev
                 last_cal = t; changed()
-            if t - last_cam > 600 or CAM_LOG.get('_stale'):
+            # Home Assistant writes its history a few seconds behind, so give it time. The visit itself is on screen already.
+            if t - last_cam > 600 or CAM_LOG.get('_stale') and t - CAM_LOG['_stale'] > 12:
                 CAM_LOG.pop('_stale', None); last_cam = t
                 try:
                     refresh_cam_log(states); changed()
@@ -1110,10 +1111,24 @@ def cameras(S):
         bat = next((S[k]['state'] for k in ['sensor.%s_battery' % x for x in [b] + [cam_base(e) for e in ents]] if k in S), None)
         c['battery'] = num(bat, None)
         pics = PICS.get(b, [])
-        c['log'] = visits(CAM_LOG.get(b, []), pics)[:30]
+        c['log'] = visits(cam_seen(b, c, pics), pics)[:30]
         c['pics'] = len(pics); c['clips'] = [x['id'] for x in pics[:40] if x['clip']]
         cams.append(c)
     return sorted(cams, key=lambda c: (not c['bell'], c['name']))
+
+def cam_seen(b, c, pics):
+    """Everything to list for a camera: its history, what it reports this moment, and any recent picture that neither accounts for."""
+    log = {tuple(x) for x in CAM_LOG.get(b, [])}
+    log |= {(c[k], k) for k in ('motion', 'ding') if c[k]}
+    since = now() - datetime.timedelta(days=2)
+    log = {x for x in log if parse_ts(x[0]) >= since}
+    used = {pic_for(pics, t) for t, _ in log}
+    at = [parse_ts(t) for t, _ in log]
+    for x in pics:
+        t = parse_ts(x['t'])
+        if t >= since and x['id'] not in used and not any(-3 <= (t - a).total_seconds() <= PIC_WAIT for a in at):
+            log.add((x['t'], x['kind']))
+    return log
 
 def visits(log, pics):
     """One line for each visit, newest first. A doorbell can report movement, the bell and movement again for the same person."""
