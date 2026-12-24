@@ -22,7 +22,7 @@
     weather: 'M7 18h10a4 4 0 0 0 .5-7.97A6 6 0 0 0 6.1 11.5 3.5 3.5 0 0 0 7 18z',
     system: 'M3 12h4l3-8 4 16 3-8h4',
     power: 'M12 3v9M6.3 6.3a8 8 0 1 0 11.4 0',
-    cameras: 'M4 8h11a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1zM16 11.5l5-2.5v7l-5-2.5', bell: 'M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5h4', search: 'M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5 20 20', close: 'M6 6l12 12M18 6 6 18', flame: 'M12 3c1 3 5 5 5 10a5 5 0 0 1-10 0c0-2 1-3.5 2-4.5 0 2 1 3 2 3 0-3-1-5 1-8.5z', check: 'M5 12.5l4.5 4.5L19 7.5', play: 'M7 5l12 7-12 7z', prev: 'M6 5v14M18 5L8 12l10 7z', next: 'M18 5v14M6 5l10 7-10 7z',
+    keep: 'M6 4h12v17l-6-4.5L6 21z', save: 'M12 4v11M7 11l5 5 5-5M5 20h14', cameras: 'M4 8h11a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1zM16 11.5l5-2.5v7l-5-2.5', bell: 'M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5h4', search: 'M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5 20 20', close: 'M6 6l12 12M18 6 6 18', flame: 'M12 3c1 3 5 5 5 10a5 5 0 0 1-10 0c0-2 1-3.5 2-4.5 0 2 1 3 2 3 0-3-1-5 1-8.5z', check: 'M5 12.5l4.5 4.5L19 7.5', play: 'M7 5l12 7-12 7z', prev: 'M6 5v14M18 5L8 12l10 7z', next: 'M18 5v14M6 5l10 7-10 7z',
     volup: 'M4 9h4l5-4v14l-5-4H4zM17 9v6M14 12h6', voldn: 'M4 9h4l5-4v14l-5-4H4zM15 12h5', mute: 'M4 9h4l5-4v14l-5-4H4zM16 9l5 6M21 9l-5 6',
     more: 'M5 12h.01M12 12h.01M19 12h.01', pause: 'M8 5v14M16 5v14', timetable: 'M4 5h16v15H4zM4 9h16M9 13h2M9 16h2M13 13h4M13 16h4M8 3v4M16 3v4', darts: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10zM12 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2zM14 10l7-7M18 3h3v3', game: 'M6 9h12a4 4 0 0 1 3.9 4.9l-.8 3.4a2.3 2.3 0 0 1-4 1L15 16H9l-2.1 2.3a2.3 2.3 0 0 1-4-1l-.8-3.4A4 4 0 0 1 6 9zM8 11v4M6 13h4M15.5 12.5h.01M17.5 14.5h.01', music: 'M9 18V5l12-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM21 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z',
     off: 'M3 3l18 18M9 18h6M10 21h4M8.2 8.2A6 6 0 0 0 8.5 13.9c.6.5 1 1.2 1 2.1h5c0-.4.1-.8.2-1.1M17.6 13.5A6 6 0 0 0 9.4 3.6'
@@ -99,7 +99,7 @@
     else history.pushState({ sub: 1 }, '', '#' + to);
   }
   function landed() {
-    moreClose();
+    moreClose(); picsClose();
     if (Date.now() < homeUntil) { page = 'home'; if (location.hash !== '#home') history.replaceState(null, '', '#home'); }
     else page = (location.hash || '#home').slice(1);
     draw();
@@ -1109,8 +1109,10 @@
         '<div class="cam-bar"><div><b>' + esc(c.name) + '</b><span>' + (bad ? '' : c.recorded ? 'Last recording' + (latest ? ' \u00b7 ' + ago(latest) : '') : camAsk[c.id] > Date.parse(c.snap || 0) && Date.now() - camAsk[c.id] < 20000 ? 'Getting a new picture\u2026' : c.snap ? 'Picture from ' + ago(c.snap) : 'Now') + '</span></div>' +
         (c.live ? '<button class="btn pri" data-act="live" data-cam="' + esc(c.id) + '">' + ic('play', 18) + 'Watch live</button>' : '') + '</div></div>' +
         '<div class="cam-f">' + facts.map(function (f) { return '<div>' + ic(f[0], 20) + '<span class="small">' + f[1] + '</span><b>' + f[2] + '</b></div>'; }).join('') + '</div>' +
-        (c.log.length && cs.length < 3 ? '<h2 class="lbl" style="margin-top:4px">Recently</h2><div class="cam-log">' + c.log.map(function (l) {
-          return '<div class="' + l[1] + '">' + ic(l[1] === 'ding' ? 'bell' : 'cameras', 18) + '<span>' + (l[1] === 'ding' ? 'Doorbell rang' : 'Movement') + '</span><span class="small">' + dayName(l[0]) + ' ' + tHM(l[0]) + '</span></div>'; }).join('') + '</div>' : '') + '</section>';
+        (cs.length < 3 && (c.log.length || c.pics) ? '<div class="cam-lh"><h2 class="lbl">Recently</h2>' + (c.pics ? '<button class="btn" data-act="pics" data-cam="' + esc(c.id) + '">All pictures (' + c.pics + ')</button>' : '') + '</div><div class="cam-log">' + c.log.map(function (l) {
+          var t = l[2] ? 'button' : 'div';
+          return '<' + t + ' class="cl ' + l[1] + '"' + (l[2] ? ' data-act="pics" data-cam="' + esc(c.id) + '" data-pic="' + esc(l[2]) + '"' : '') + '>' + (l[2] ? '<img src="' + picSrc(c.id, l[2]) + '" alt="" loading="lazy">' : '<i>' + ic(l[1] === 'ding' ? 'bell' : 'cameras', 18) + '</i>') +
+            '<span>' + (l[1] === 'ding' ? 'Doorbell rang' : 'Movement') + '</span><span class="small">' + dayName(l[0]) + ' ' + tHM(l[0]) + '</span></' + t + '>'; }).join('') + '</div>' : c.pics ? '<button class="btn" data-act="pics" data-cam="' + esc(c.id) + '">All pictures (' + c.pics + ')</button>' : '') + '</section>';
     }).join('') + '</div>';
     return html;
   }
@@ -1118,6 +1120,48 @@
     var i = ev.target; if (!i.classList || !i.classList.contains('cam-pic')) return;
     camBad[i.closest('[data-cam]').dataset.cam] = i.getAttribute('src'); draw();
   }, true);
+  /* Saved pictures: every one by day, and one at a time with Keep and Save. */
+  var pics = null;
+  function picSrc(cam, id) { return '/pics/' + encodeURIComponent(cam) + '/' + encodeURIComponent(id) + '.jpg'; }
+  function picsClose() { var p = pics; pics = null; if (p) p.el.remove(); }
+  function picsOpen(cam, id) {
+    var c = (V.cameras || []).find(function (x) { return x.id === cam; }); if (!c) return;
+    picsClose();
+    var el = document.createElement('div'), me = pics = { el: el }, list = [], days = 7, at = id || '', kept = false; el.className = 'live pics';
+    el.innerHTML = '<div class="live-in" role="dialog" aria-label="Saved pictures"></div>'; document.body.appendChild(el);
+    var box = el.firstChild, btn = function (k, i, t, x) { return '<button class="' + (t ? 'btn' : 'ib') + (x || '') + '" data-p="' + k + '"' + (t ? '' : ' aria-label="' + (k === 'x' ? 'Close' : k === 'older' ? 'Older' : k === 'newer' ? 'Newer' : k) + '"') + '>' + ic(i, 20) + (t || '') + '</button>'; };
+    function what(p) { return p.kind === 'ding' ? 'Doorbell rang' : 'Movement'; }
+    function show() {
+      var n = list.findIndex(function (p) { return p.id === at; }), p = list[n];
+      if (at && !p) at = '';
+      if (p) {
+        box.innerHTML = '<div class="live-h"><b>' + what(p) + '</b><span class="live-s">' + dayName(p.t) + ' ' + tHM(p.t) + '</span>' + btn('x', 'close') + '</div><img class="pic-big" src="' + picSrc(cam, p.id) + '" alt="' + what(p) + '">' +
+          '<div class="pic-b">' + btn('all', 'cameras', 'All') + '<span class="pic-n"><button class="ib" data-p="older" aria-label="Older"' + (n >= list.length - 1 ? ' disabled' : '') + '>' + ic('prev', 18) + '</button><button class="ib" data-p="newer" aria-label="Newer"' + (n < 1 ? ' disabled' : '') + '>' + ic('next', 18) + '</button></span>' +
+          btn('keep', 'keep', p.keep ? 'Kept' : 'Keep', p.keep ? ' pri' : '') + '<a class="btn" href="' + picSrc(cam, p.id) + '?save" download>' + ic('save', 20) + 'Save</a></div>' +
+          '<div class="pic-t">' + (p.keep ? 'Kept until you press Kept again.' : 'Deleted ' + days + ' days after it was taken, unless you keep it.') + '</div>';
+        return;
+      }
+      var day = '', rows = list.filter(function (p) { return !kept || p.keep; }), any = list.some(function (p) { return p.keep; });
+      box.innerHTML = '<div class="live-h"><b>' + esc(c.name) + '</b><span class="live-s">' + list.length + (list.length === 1 ? ' picture' : ' pictures') + '</span>' + (any || kept ? btn('kept', 'keep', 'Kept', kept ? ' pri' : '') : '') + btn('x', 'close') + '</div><div class="pic-g">' +
+        (rows.length ? rows.map(function (p) {
+          var d = new Date(p.t).toDateString(), h = d === day ? '' : '<h3>' + new Date(p.t).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }) + '</h3>'; day = d;
+          return h + '<button data-p="open" data-id="' + esc(p.id) + '" aria-label="' + what(p) + ' ' + tHM(p.t) + '"><img src="' + picSrc(cam, p.id) + '" alt="" loading="lazy"><span>' + (p.kind === 'ding' ? ic('bell', 15) : '') + tHM(p.t) + (p.keep ? ic('keep', 15) : '') + '</span></button>'; }).join('')
+          : '<p class="small">' + (kept ? 'Nothing kept yet.' : 'No pictures yet.') + '</p>') + '</div>';
+    }
+    el.onclick = function (e) {
+      if (e.target === el) return picsClose();
+      var b = e.target.closest('[data-p]'); if (!b) return;
+      var k = b.dataset.p, n = list.findIndex(function (p) { return p.id === at; }), p = list[n];
+      if (k === 'x') return picsClose();
+      if (k === 'open') at = b.dataset.id; else if (k === 'all') at = ''; else if (k === 'kept') kept = !kept;
+      else if (k === 'older' && list[n + 1]) at = list[n + 1].id; else if (k === 'newer' && n > 0) at = list[n - 1].id;
+      else if (k === 'keep' && p) { b.disabled = true; act({ action: 'pic_keep', id: cam, pic: p.id, keep: !p.keep }).then(function (ok) { if (ok) p.keep = !p.keep; if (pics === me) show(); }); return; }
+      show();
+    };
+    box.innerHTML = '<div class="live-h"><b>' + esc(c.name) + '</b><span class="live-s">Loading\u2026</span>' + btn('x', 'close') + '</div>';
+    fetch('/api/pics/' + encodeURIComponent(cam)).then(function (r) { if (!r.ok) throw new Error(); return r.json(); }).then(function (j) { if (pics !== me) return; list = j.pics; days = j.days; show(); })
+      .catch(function () { if (pics === me) box.querySelector('.live-s').textContent = 'Could not load the pictures'; });
+  }
   /* Live view: the browser and the camera talk directly; this server only passes the set-up messages. */
   function liveOpen(id) {
     var c = (V.cameras || []).find(function (x) { return x.id === id; }); if (!c || !c.live) return;
@@ -1328,6 +1372,7 @@
     else if (a === 'target') { act({ entity: e, action: 'target', value: +b.dataset.v }); toast('Set to ' + b.dataset.v + '\u00b0'); }
     else if (a === 'day') { var dd = $('d-' + b.dataset.d); if (dd) { dd.scrollIntoView({ behavior: 'smooth', block: 'start' }); dd.classList.add('hit'); setTimeout(function () { dd.classList.remove('hit'); }, 1400); } }
     else if (a === 'live') liveOpen(b.dataset.cam);
+    else if (a === 'pics') picsOpen(b.dataset.cam, b.dataset.pic);
     else if (a === 'shop_open') shopOpen();
     else if (a === 'shop_tick') { var dn = b.classList.toggle('done'); b.setAttribute('aria-checked', dn); act({ action: 'shop_tick', uid: b.dataset.u, done: dn }); }
     else if (a === 'windows') winSetup();

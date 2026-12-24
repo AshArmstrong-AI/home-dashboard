@@ -5,7 +5,7 @@ only talk to this server. Devices are found automatically (lights by area, media
 players, bins, Octopus, solar forecast, calendars, AdGuard), so nothing personal is
 kept in the code.
 """
-import base64, datetime, hashlib, json, os, re, secrets, socket, ssl, struct, subprocess, threading, time, urllib.error, urllib.parse, urllib.request
+import base64, datetime, hashlib, json, os, re, secrets, shutil, socket, ssl, struct, subprocess, threading, time, urllib.error, urllib.parse, urllib.request
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse
 
@@ -15,6 +15,8 @@ DATA_DIR = os.environ.get('HOMEDASH_DATA', os.path.join(APP_DIR, 'data'))
 # Pictures of the house live with the settings, never in the public repo.
 HOUSE_DIR = os.path.join(DATA_DIR, 'house')
 HOUSE_NAMES = ('night', 'midday', 'peak')
+# So do the pictures a camera takes when it sees movement.
+PICS_DIR = os.path.join(DATA_DIR, 'camera_pics')
 CONF = os.path.join(DATA_DIR, 'config.json')
 PORT = int(os.environ.get('HOMEDASH_PORT', '8090'))
 try:
@@ -1099,7 +1101,9 @@ def cameras(S):
         c['bell'] = bool(ev['ding'])
         bat = next((S[k]['state'] for k in ['sensor.%s_battery' % x for x in [b] + [cam_base(e) for e in ents]] if k in S), None)
         c['battery'] = num(bat, None)
-        c['log'] = CAM_LOG.get(b, [])[:12]
+        pics = PICS.get(b, [])
+        c['log'] = [[t, kind, pic_for(pics, t)] for t, kind in CAM_LOG.get(b, [])[:10]]
+        c['pics'] = len(pics); c['kept'] = sum(x['keep'] for x in pics)
         cams.append(c)
     return sorted(cams, key=lambda c: (not c['bell'], c['name']))
 
@@ -1118,6 +1122,124 @@ def refresh_cam_log(S):
                 if t and t >= start:
                     got.add((t.isoformat(timespec='seconds'), kind))
         CAM_LOG[b] = [list(x) for x in sorted(got, reverse=True)[:40]]
+
+# ---------------------------------------------------------------- saved camera pictures
+# Home Assistant keeps only a camera's newest still. The ones taken for movement or the bell are saved here for a week,
+# and for good once someone marks them to keep.
+
+PICS = {}           # camera -> [{'id', 't', 'kind', 'keep'}] newest first
+PIC_DAYS = 7
+PIC_MAX = 1500      # for each camera, in case something sets it off all day
+PIC_FREE = 500 * 1024 * 1024    # leave at least this much of the disk alone
+PIC_WAIT = 90       # a still taken up to this many seconds after the movement belongs to it
+PIC_FILE = re.compile(r'^(\d{8}T\d{6}Z-(motion|ding))(\.keep)?\.jpg$')
+PIC_LOCK = threading.Lock()
+
+def pics_load():
+    out = {}
+    for b in (os.listdir(PICS_DIR) if os.path.isdir(PICS_DIR) else []):
+        d = os.path.join(PICS_DIR, b)
+        if re.fullmatch(r'[a-z0-9_]+', b) and os.path.isdir(d):
+            rows = []
+            for m in filter(None, map(PIC_FILE.match, os.listdir(d))):
+                t = datetime.datetime.strptime(m.group(1)[:16], '%Y%m%dT%H%M%SZ').replace(tzinfo=datetime.timezone.utc)
+                rows.append({'id': m.group(1), 't': t.isoformat(timespec='seconds'), 'kind': m.group(2), 'keep': bool(m.group(3))})
+            out[b] = sorted(rows, key=lambda x: x['id'], reverse=True)
+    PICS.clear(); PICS.update(out)
+
+def pic_path(b, i):
+    """The file for one saved picture, or None. Only names this program made are ever looked up."""
+    x = next((x for x in PICS.get(b, []) if x['id'] == i), None)
+    return os.path.join(PICS_DIR, b, i + ('.keep' if x['keep'] else '') + '.jpg') if x else None
+
+def pic_for(pics, t):
+    """The picture that goes with one line of the camera's history."""
+    t = parse_ts(t)
+    near = [(abs((parse_ts(x['t']) - t).total_seconds()), x['id']) for x in pics if -3 <= (parse_ts(x['t']) - t).total_seconds() <= PIC_WAIT]
+    return min(near)[1] if near else ''
+
+def pics_tidy():
+    old = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=PIC_DAYS)).isoformat(timespec='seconds')
+    with PIC_LOCK:
+        for b in list(PICS):
+            loose = [x for x in PICS[b] if not x['keep']]
+            gone = {x['id'] for x in loose if x['t'] < old} | {x['id'] for x in loose[PIC_MAX:]}
+            for i in gone:
+                try: os.remove(os.path.join(PICS_DIR, b, i + '.jpg'))
+                except FileNotFoundError: pass
+            if gone:
+                PICS[b] = [x for x in PICS[b] if x['id'] not in gone]; changed()
+
+def pic_keep(b, i, keep):
+    with PIC_LOCK:
+        path = pic_path(b, i)
+        if not path:
+            raise ValueError('That picture has gone')
+        os.replace(path, os.path.join(PICS_DIR, b, i + ('.keep' if keep else '') + '.jpg'))
+        PICS[b] = [dict(x, keep=keep) if x['id'] == i else x for x in PICS[b]]
+
+def pic_fetch(c):
+    req = urllib.request.Request(CFG['ha_url'].rstrip('/') + '/api/camera_proxy/' + c['pic'], headers={'Authorization': 'Bearer ' + CFG['token']})
+    with urllib.request.urlopen(req, timeout=10) as r:
+        data = r.read()
+    return data, hashlib.sha256(data).hexdigest()
+
+def pic_save(c, t, kind, last):
+    """Fetch the still and save it. The picture can reach Home Assistant a moment after its time does, so an unchanged one is asked for again."""
+    for wait in (1, 2, 3):
+        time.sleep(wait)
+        data, h = pic_fetch(c)
+        if data.startswith(b'\xff\xd8') and h != last:
+            break
+    else:
+        return last
+    d = os.path.join(PICS_DIR, c['id']); os.makedirs(d, exist_ok=True)
+    if shutil.disk_usage(d).free < PIC_FREE:
+        print('camera pictures: the disk is nearly full, so this one was not saved', flush=True); return h
+    i = t.astimezone(datetime.timezone.utc).strftime('%Y%m%dT%H%M%SZ-') + kind
+    with PIC_LOCK:
+        if not any(x['id'] == i for x in PICS.get(c['id'], [])):
+            with open(os.path.join(d, i + '.tmp'), 'wb') as f:
+                f.write(data)
+            os.replace(os.path.join(d, i + '.tmp'), os.path.join(d, i + '.jpg'))
+            x = {'id': i, 't': t.isoformat(timespec='seconds'), 'kind': kind, 'keep': False}
+            PICS[c['id']] = sorted(PICS.get(c['id'], []) + [x], key=lambda x: x['id'], reverse=True)
+    changed()
+    return h
+
+def pic_look(c, mem):
+    """Save this camera's still if it was taken for movement or the bell; ask for one if none has come."""
+    ev = sorted((parse_ts(c[k]), k) for k in ('motion', 'ding') if c[k])
+    snap = parse_ts(c['snap']) if c['snap'] and not c['recorded'] else None
+    since = lambda t: (snap - t).total_seconds() if snap else -1e9
+    if snap and c['key'] != mem.get('key'):
+        mine = [k for t, k in ev if -3 <= since(t) <= PIC_WAIT]
+        if mine:
+            mem['hash'] = pic_save(c, snap, 'ding' if 'ding' in mine else 'motion', mem.get('hash'))
+        else:
+            time.sleep(1); mem['hash'] = pic_fetch(c)[1]     # not one to save, but the next one must differ from it
+        mem['key'] = c['key']
+    if ev and c['shot'] and c['online']:
+        t = ev[-1][0]; age = (now() - t).total_seconds()
+        # Home Assistant may be asking already, so give it a head start.
+        if 12 <= age <= 45 and since(t) < -3 and mem.get('asked') != t:
+            mem['asked'] = t; CAM_SHOT[c['id']] = time.time()
+            ha('POST', '/api/services/button/press', {'entity_id': c['shot']})
+
+def pics_loop():
+    mem = {}; tidied = 0
+    while True:
+        try:
+            if time.time() - tidied > 3600:
+                tidied = time.time(); pics_tidy()
+            for c in cameras(STATE['states']) if STATE['ok'] else []:
+                try:
+                    pic_look(c, mem.setdefault(c['id'], {}))
+                except Exception as ex:
+                    print('camera picture: %r' % ex, flush=True)
+        except Exception as ex:
+            print('camera pictures: %r' % ex, flush=True)
+        time.sleep(2)
 
 class HAWS:
     """A small WebSocket client for Home Assistant (live camera video can only be set up that way)."""
@@ -1261,6 +1383,8 @@ def do_action(b):
             return {'ok': True}
         CAM_SHOT[c['id']] = time.time()
         return call('button', 'press', {'entity_id': c['shot']})
+    if act == 'pic_keep':
+        return pic_keep(str(b.get('id', '')), str(b.get('pic', '')), bool(b.get('keep')))
     if act == 'shop_tick':
         return shop_tick(str(b.get('uid', '')), bool(b.get('done')))
     if act == 'shop_add':
@@ -1435,6 +1559,22 @@ class H(BaseHTTPRequestHandler):
                 return self.send(404, {'error': 'no picture'})
             with open(path, 'rb') as f:
                 return self.send(200, f.read(), 'image/jpeg', {'Cache-Control': 'max-age=86400'})
+        m = re.match(r'^/api/pics/([a-z0-9_]+)$', p)
+        if m:
+            return self.send(200, {'pics': PICS.get(m.group(1), []), 'days': PIC_DAYS})
+        m = re.match(r'^/pics/([a-z0-9_]+)/([0-9TZ]+-[a-z]+)\.jpg$', p)
+        if m:
+            path = pic_path(m.group(1), m.group(2))
+            try:
+                with open(path or '', 'rb') as f:
+                    data = f.read()
+            except OSError:
+                return self.send(404, {'error': 'no picture'})
+            extra = {'Cache-Control': 'private, max-age=86400'}
+            if urlparse(self.path).query == 'save':
+                t = datetime.datetime.strptime(m.group(2)[:16], '%Y%m%dT%H%M%SZ').replace(tzinfo=datetime.timezone.utc).astimezone(TZ)
+                extra['Content-Disposition'] = 'attachment; filename="%s %s.jpg"' % (m.group(1).replace('_', ' ').title(), t.strftime('%Y-%m-%d %H-%M-%S'))
+            return self.send(200, data, 'image/jpeg', extra)
         if p == '/api/view':
             q = urllib.parse.parse_qs(urlparse(self.path).query)
             have = (q.get('v') or [''])[0]
@@ -1563,6 +1703,8 @@ class H(BaseHTTPRequestHandler):
         self.send(404, {'error': 'not found'})
 
 if __name__ == '__main__':
+    pics_load()
+    threading.Thread(target=pics_loop, daemon=True).start()
     threading.Thread(target=poll_loop, daemon=True).start()
     threading.Thread(target=darts_loop, daemon=True).start()
     threading.Thread(target=timetable_loop, daemon=True).start()
