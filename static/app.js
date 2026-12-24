@@ -447,13 +447,6 @@
       var d = new Date(f.datetime), hh = d.getHours(), r = f.precipitation_probability || 0;
       return '<span><i>' + (i ? hTime(f.datetime) : 'Now') + '</i>' + wxIcon(f.condition, 36, hh < 7 || hh >= 17) + '<b class="num">' + Math.round(f.temperature) + '\u00b0</b><i class="r">' + (r >= 20 ? r + '%' : '') + '</i></span>'; }).join('') + '</span></button>';
   }
-  /* What the boys are doing now and next, from their timetable. No countdowns: it is there to reassure. */
-  function homeBoys() {
-    var b = V.boys; if (!V.timetable || !b) return '';
-    var t = b.then, when = t ? (t.date === localISO() ? 'at ' + t.start : dayName(t.date).toLowerCase() === 'tomorrow' ? 'tomorrow at ' + t.start : dayName(t.date) + ' at ' + t.start) : '';
-    var a = b.now && !b.done ? ['Now', b.now, b.next ? 'then ' + b.next : 'last one'] : t ? ['Next', t.name, when] : null; if (!a) return '';
-    return '<button class="hb" data-go="timetable">' + ic('timetable', 24) + '<span class="hb-l">' + a[0] + '</span><b>' + esc(a[1]) + '</b><span class="hb-n">' + esc(a[2]) + '</span></button>';
-  }
   function roomIcon(n) {
     return /living|lounge|snug|sitting/i.test(n) ? 'sofa' : /kitchen|dining/i.test(n) ? 'pan' : /stair|landing/i.test(n) ? 'stairs' : /hall|porch|\bdoor/i.test(n) ? 'door' : /office|study/i.test(n) ? 'desk' : /bath|shower|toilet|ensuite/i.test(n) ? 'shower' : /room|bed|nursery/i.test(n) ? 'bed' : 'bulb';
   }
@@ -463,12 +456,13 @@
       return '<button class="rt' + (r.any_on ? ' on' : '') + '" data-act="room" data-on="' + (r.any_on ? 0 : 1) + '" data-ents="' + esc(r.entities.join(',')) + '" aria-pressed="' + !!r.any_on + '"' + (off ? ' disabled' : '') +
         (dm.length ? ' data-dim="' + b + '" data-dents="' + esc((lit.length ? lit : dm).map(function (l) { return l.entity; }).join(',')) + '" style="--b:' + (r.any_on ? b || 100 : 0) + '%"' : ' style="--b:' + (r.any_on ? 100 : 0) + '%"') + '><span class="rt-i">' + ic(roomIcon(r.name), 24) + '</span><b>' + esc(r.name) + '</b><span class="ls">' + (off ? 'Offline' : (r.any_on ? (b ? b + '%' : 'On') : 'Off') + (asOne(r) && L.length < r.lights.length ? ' \u00b7 ' + (r.lights.length - L.length) + ' offline' : '')) + '</span></button>';
   }
+  /* The same picture, words and video as the top of the Cameras page. */
   function homeDoor() {
     var c = (V.cameras || []).find(function (x) { return x.bell; }) || (V.cameras || [])[0]; if (!c) return '';
-    var pic = camPic(c), bad = !pic || camBad[c.id] === pic, last = [c.ding ? 'Rang ' + ago(c.ding) : '', c.motion ? 'Movement ' + ago(c.motion) : ''].filter(Boolean);
-    return '<div class="card hdoor" data-go="cameras" role="button" tabindex="0" data-cam="' + esc(c.id) + '">' + (bad ? '<span class="hd-i">' + ic('cameras', 44) + '</span>' : '<img class="cam-pic" src="' + esc(pic) + '" alt="' + esc(c.name) + '">') +
-      '<div class="hd-b"><span class="mt"><b>' + esc(c.name) + '</b><span class="small">' + esc(!c.online ? 'Offline' : last[c.motion && (!c.ding || c.motion > c.ding) ? last.length - 1 : 0] || 'Nothing yet') + '</span></span>' +
-      (c.live ? '<button class="ib" data-act="live" data-cam="' + esc(c.id) + '" aria-label="Watch live">' + ic('play', 20) + '</button>' : '') + '</div></div>';
+    var H = camHead(c);
+    return '<div class="card hdoor" data-go="cameras" role="button" tabindex="0" data-cam="' + esc(c.id) + '">' + (H.bad ? '<span class="hd-i">' + ic('cameras', 44) + '</span>' : '<img class="cam-pic" src="' + esc(H.pic) + '" alt="' + esc(c.name) + '">') +
+      '<div class="hd-b"><span class="mt"><b>' + H.title + '</b><span class="small">' + esc(!c.online && H.bad ? 'Offline' : [H.top ? c.name : '', H.sub].filter(Boolean).join(' \u00b7 ') || 'Nothing yet') + '</span></span>' +
+      (H.clip ? '<button class="ib" data-act="pics" data-cam="' + esc(c.id) + '" data-pic="' + esc(H.top[2]) + '" aria-label="Play the video">' + ic('play', 20) + '</button>' : c.live ? '<button class="ib" data-act="live" data-cam="' + esc(c.id) + '" aria-label="Watch live">' + ic('cameras', 20) + '</button>' : '') + '</div></div>';
   }
   function pgHome() {
     var next = V.agenda.filter(function (e) { return e.cal !== 'Bins' && (e.end || e.start) >= localISO(); }).slice(0, 3), P = livePower(), b = V.bins[0], door = homeDoor();
@@ -477,7 +471,7 @@
     return homeHero() + notConnected() +
       '<section class="hs' + (b ? '' : ' three') + '">' + fig('energy', P && P.home != null ? k1(P.home) : '\u2013', 'kW', 'Using now') + fig('energy', cost ? '\u00a3' + cost.toFixed(2) : '\u2013', '', 'Spent today') + fig('energy', f1(V.solar.tomorrow), 'kWh', 'Sun tomorrow', 'var(--solar)') +
       (b ? '<button class="hs-b" data-go="calendar">' + same.map(function (x) { return binSvg(x.colour, 40); }).join('') + '<span><b>' + (b.days != null && b.days > 1 ? dayName(b.date) : binWhen(b)) + '</b><span>' + esc(same.map(function (x) { return x.name; }).join(' + ')) + '</span></span></button>' : '') + '</section>' +
-      homeWx() + homeBoys() + '<div class="hm2' + (door ? '' : ' solo') + '">' + homeMedia(nowPlaying()) + door + '</div>' +
+      homeWx() + '<div class="hm2' + (door ? '' : ' solo') + '">' + homeMedia(nowPlaying()) + door + '</div>' +
       '<div class="h2c' + (V.shopping ? '' : ' solo') + '"><section class="card cu"><div class="sec-h"><h2>Coming up</h2><button class="sh-add" data-go="calendar">Calendar</button></div>' + (next.length ? next.map(evRow).join('') : '<div class="empty">Nothing in the calendar.</div>') + '</section>' + (V.shopping ? shopCard() : '') + '</div>';
   }
   /* ---------------- shopping list ---------------- */
@@ -570,7 +564,7 @@
     var now = Date.now(), B = f.baskets.filter(function (b) { return b.cooking && b.end; }), done = f.baskets.some(function (b) { return b.done_at && now - Date.parse(b.done_at) < 600000; });
     if (f.sync) B = B.slice(0, 1);
     var line = function (b) { var left = Math.round((Date.parse(b.end) - now) / 60000); return '<span class="fb"><i class="num">' + (left >= 1 ? left : '<1') + '</i><span>min left<br>' + (f.sync ? 'Both baskets' : 'Basket ' + b.n) + (b.set_temp ? ' \u00b7 ' + Math.round(b.set_temp) + '\u00b0' : '') + '</span></span>'; };
-    return '<div class="rt set hot' + (B.length ? ' cooking' : '') + '"><span class="rt-i">' + ic('fryer', 24) + '</span>' + (B.length ? '<span class="fbs">' + B.map(line).join('') + '</span>' : '') + '<b>Air fryer</b><span class="ls">' + (B.length ? 'Cooking' : done ? 'Finished' : 'Not cooking') + '</span></div>';
+    return '<div class="rt set hot' + (B.length ? ' cooking' : '') + '"><span class="rt-i">' + ic('fryer', 24) + '</span>' + (B.length ? '<span class="fbs">' + B.map(line).join('') + '</span>' : '') + '<b>Air fryer</b><span class="ls">' + (V.fryer.area ? esc(V.fryer.area) + ' \u00b7 ' + (B.length ? 'cooking' : done ? 'finished' : 'not cooking') : B.length ? 'Cooking' : done ? 'Finished' : 'Not cooking') + '</span></div>';
   }
   function pgDevices() {
     // Everything by where it is: each floor has its lights, then its appliances, then the rooms with no power.
@@ -594,7 +588,7 @@
     var on = V.rooms.filter(function (r) { return r.any_on; }).length, sc = scene(), art = sc ? houseArt(sc) : '', o = skyBg(); if (sc) findWindows();
     var dead = function (r) { return r.lights.length && !r.any_on && r.lights.every(function (l) { return l.unavailable; }); };
     var live = V.rooms.filter(function (r) { return !dead(r); }), gone = V.rooms.filter(dead);
-    o.body = art ? '<div class="lh"><img class="hf-art" src="' + art + '" alt="The house">' + winImgs(winLevel) + '</div>' : '';
+    o.body = art ? '<div class="hh-house"><span><img class="hf-art" src="' + art + '" alt="The house">' + winImgs(winLevel) + '</span></div>' : '';
     o.right = V.lights_on ? '<button class="btn pri" data-act="all_off">All off</button>' : '';
     var room = function (r) {
       var names = lightNames(r), many = r.lights.length > 1 && !asOne(r) && r.lights.some(function (l) { return !l.unavailable; });
@@ -1131,6 +1125,12 @@
   function camTop(c) {
     var l = c.log.find(function (x) { return x[2]; }); return l && !(c.snap && Date.parse(c.snap) - Date.parse(l[0]) > 90000) ? l : null;
   }
+  /* What stands for a camera right now, wherever it is shown. */
+  function camHead(c) {
+    var top = camTop(c), pic = top ? picSrc(c.id, top[2]) : camPic(c), bad = !pic || camBad[c.id] === pic, latest = [c.ding, c.motion].filter(Boolean).sort().pop(), asking = camAsk[c.id] > Date.parse(c.snap || 0) && Date.now() - camAsk[c.id] < 20000;
+    return { top: top, pic: pic, bad: bad, clip: !!top && !bad && (c.clips || []).indexOf(top[2]) >= 0, title: top && !bad ? vWhat(top) : esc(c.name),
+      sub: bad ? '' : asking ? 'Getting a new picture\u2026' : top ? ago(top[0]) : c.recorded ? 'Last recording' + (latest ? ' \u00b7 ' + ago(latest) : '') : c.snap ? 'Picture from ' + ago(c.snap) : 'Now' };
+  }
   function camVisits(c, top) {
     var days = [], cap = WALL.matches ? 5 : 12, n = 0; if (!c.log.length && !c.pics) return '';
     c.log.forEach(function (l) {
@@ -1151,12 +1151,12 @@
   function pgCameras() {
     var cs = V.cameras || [], one = cs.length === 1, html = one ? '<div class="cam-top">' + topBar() + '</div>' + notConnected() : pageTop('cams', cs.length + ' cameras', 'Live view stops by itself after 3 minutes', skyBg(true));
     html += '<div class="cams' + (cs.length > 2 ? ' many' : one ? ' solo' : '') + '">' + cs.map(function (c) {
-      var top = camTop(c), pic = top ? picSrc(c.id, top[2]) : camPic(c), bad = !pic || camBad[c.id] === pic, tclip = top && (c.clips || []).indexOf(top[2]) >= 0, asking = camAsk[c.id] > Date.parse(c.snap || 0) && Date.now() - camAsk[c.id] < 20000, latest = [c.ding, c.motion].filter(Boolean).sort().pop();
+      var H = camHead(c), top = H.top, pic = H.pic, bad = H.bad;
       return '<section class="card cam"><div class="cam-v" data-cam="' + esc(c.id) + '">' +
         (bad ? '<div class="cam-none">' + ic('cameras', 44) + '<b>' + (c.online ? 'No picture yet' : 'Offline') + '</b><span class="small">' + (!c.online ? 'Home Assistant cannot reach it at the moment.' : c.recorded ? 'Still pictures come from recordings, which need a Ring plan. Live view works without one.' : 'It will appear here when the camera sends one.') + '</span></div>'
           : '<img class="cam-pic" src="' + esc(pic) + '" alt="' + esc(c.name) + '">') +
-        (tclip && !bad ? '<button class="cam-play" data-act="pics" data-cam="' + esc(c.id) + '" data-pic="' + esc(top[2]) + '" aria-label="Play the video">' + ic('play', 34) + '</button>' : '') +
-        '<div class="cam-bar"><div><b>' + (top && !bad ? vWhat(top) : esc(c.name)) + '</b><span>' + (bad ? '' : asking ? 'Getting a new picture\u2026' : top ? ago(top[0]) : c.recorded ? 'Last recording' + (latest ? ' \u00b7 ' + ago(latest) : '') : c.snap ? 'Picture from ' + ago(c.snap) : 'Now') + (c.battery != null ? (bad ? '' : ' \u00b7 ') + '<em' + (c.battery < 20 ? ' class="low"' : '') + '>battery ' + Math.round(c.battery) + '%</em>' : '') + '</span></div>' +
+        (H.clip ? '<button class="cam-play" data-act="pics" data-cam="' + esc(c.id) + '" data-pic="' + esc(top[2]) + '" aria-label="Play the video">' + ic('play', 34) + '</button>' : '') +
+        '<div class="cam-bar"><div><b>' + H.title + '</b><span>' + H.sub + (c.battery != null ? (bad ? '' : ' \u00b7 ') + '<em' + (c.battery < 20 ? ' class="low"' : '') + '>battery ' + Math.round(c.battery) + '%</em>' : '') + '</span></div>' +
         (c.shot ? '<button class="ib cam-new" data-act="shot" data-cam="' + esc(c.id) + '" aria-label="Take a new picture">' + ic('again', 20) + '</button>' : '') + (c.live ? '<button class="btn pri" data-act="live" data-cam="' + esc(c.id) + '">' + ic('play', 18) + 'Watch live</button>' : '') + '</div></div>' +
         (cs.length < 3 ? camVisits(c, bad ? null : top) : '') + '</section>';
     }).join('') + '</div>';

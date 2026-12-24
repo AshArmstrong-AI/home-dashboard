@@ -62,7 +62,9 @@ def ha(method, path, body=None, timeout=10):
 STATE = {'states': {}, 'areas': {}, 'floors': {}, 'events': {}, 'weather': None, 'ok': False, 'error': 'not connected yet',
          'updated': 0, 'version': 0}
 
-AREA_TPL = ("{% for d in ['light','media_player','scene','switch'] %}{% for s in states[d] %}"
+AREA_TPL = ("{% for d in ['light','media_player','scene','switch','climate','humidifier','fan','vacuum','sensor'] %}"
+            # Sensors only for the air fryer, which has nothing else to go by.
+            "{% for s in (states[d] if d != 'sensor' else states.sensor | selectattr('entity_id', 'search', 'air_?fryer') | list) %}"
             "{% set e = s.entity_id %}{% set a = area_id(e) %}{% set dv = device_id(e) %}"
             "{% set ls = (labels(e) + (labels(dv) if dv else []) + (labels(a) if a else [])) | map('label_name') | join('|') %}"
             "{{ e }}\t{{ area_name(e) or '' }}\t{{ (floor_name(a) if a else '') or '' }}\t{{ ls }}\n{% endfor %}{% endfor %}"
@@ -1005,7 +1007,7 @@ def build():
             'echo_recent': ECHO_RECENT, 'night_usual': USUAL['watts'],
             'shopping': {'items': SHOP['items']} if SHOP['entity'] else None,
             'cameras': cameras(S), 'gear': gear(S), 'boys': TT['now'],
-            'fryer': {'baskets': sorted(FRYER['baskets'].values(), key=lambda b: b['n']), 'sync': FRYER['sync'], 'floor': next((f for f in (place(e) for e in S if 'air_fryer' in e or 'airfryer' in e) if f), '')} if FRYER['seen'] else None,
+            'fryer': {'baskets': sorted(FRYER['baskets'].values(), key=lambda b: b['n']), 'sync': FRYER['sync'], 'floor': next((f for f in (place(e) for e in S if 'air_fryer' in e or 'airfryer' in e) if f), ''), 'area': next((STATE['areas'][e] for e in S if re.search('air_?fryer', e) and STATE['areas'].get(e)), '')} if FRYER['seen'] else None,
             'echos': [dict(x, **echo_state(S.get(x['media']))) for x in STATE.get('echos', [])],
             'dart_day': {'visit': DARTS.get('visit', []), 'last': DARTS.get('last_visit'), 'visits': len(DARTS.get('visits', [])),
                          'best': max(DARTS.get('visits') or [0]), 'counts': DARTS.get('counts', {}), 'avg': round(sum(DARTS['visits']) / len(DARTS['visits']), 1) if DARTS.get('visits') else None,
