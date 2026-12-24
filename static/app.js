@@ -1191,7 +1191,7 @@
     html += '<section class="card"><h2 class="lbl">Overnight clock</h2><div class="light" style="grid-template-columns:1fr auto"><span class="nm">Dim the wall screen to a clock at night</span>' +
       '<button class="sw blue' + (NIGHT.on ? ' on' : '') + '" data-act="night_on" aria-label="Overnight clock" aria-pressed="' + !!NIGHT.on + '"></button></div>' +
       '<div class="nt"><label>From <input type="time" data-act="night_from" value="' + esc(NIGHT.from) + '"></label><label>To <input type="time" data-act="night_to" value="' + esc(NIGHT.to) + '"></label><button class="btn" data-act="night_show">Show it now</button></div>' +
-      '<div class="small">Comes on after 2 minutes without a touch. Touch the screen to wake it. The doorbell wakes it too.</div></section>';
+      '<div class="small">Comes on after 2 minutes without a touch. Touch the screen to wake it. The doorbell wakes it too.</div><div class="small" id="nightwhy" style="margin-top:6px;color:var(--ink)">' + nightWhy() + '</div></section>';
     if (V.system.length) html += '<section class="card"><h2 class="lbl">Ad blocking (AdGuard)</h2>' + V.system.map(function (s) {
       return '<div class="light" style="grid-template-columns:1fr auto"><span class="nm">' + esc(s.name) + '</span><button class="sw blue' + (s.on ? ' on' : '') + '" data-act="toggle" data-e="' + s.entity + '" aria-label="' + esc(s.name) + '" aria-pressed="' + s.on + '"></button></div>'; }).join('') + '</section>';
     return html;
@@ -1432,8 +1432,18 @@
     var w = Math.round(P.home * 100) * 10, u = V.night_usual, high = !!u && w > u * 1.5 && w - u >= 100;
     return ['Using ' + (w >= 1000 ? (w / 1000).toFixed(1) + ' kW' : w + ' W') + (high ? ' \u00b7 usually about ' + u + ' W at night' : ''), high];
   }
+  /* Any tall, upright screen bigger than a phone dims, whatever size its browser says it is. Neither side of a folding phone is this tall. */
+  var TALL = window.matchMedia('(orientation: portrait) and (min-width: 600px) and (min-height: 1100px)');
+  function nightWhy() {
+    var size = window.innerWidth + ' \u00d7 ' + window.innerHeight, wait = Math.ceil((IDLE - (Date.now() - touched)) / 1000);
+    if (!NIGHT.on) return 'Switched off.';
+    if (!WALL.matches && !TALL.matches) return 'This screen (' + size + ') never dims. Only the wall screen does.';
+    if (!nightHours(new Date())) return 'This screen (' + size + ') dims from ' + NIGHT.from + '.';
+    return live ? 'Waiting for the live camera to close.' : 'This screen (' + size + ') dims in ' + Math.max(0, wait) + ' seconds if nobody touches it.';
+  }
   function nightTick() {
-    var want = nightShow || NIGHT.on && WALL.matches && !live && Date.now() - touched > IDLE && nightHours(new Date());
+    var why = $('nightwhy'), w = why && nightWhy(); if (why && why.textContent !== w) why.textContent = w;
+    var want = nightShow || NIGHT.on && (WALL.matches || TALL.matches) && !live && Date.now() - touched > IDLE && nightHours(new Date());
     if (!want) { nightOff(); return; }
     if (!nightEl) {
       var el = nightEl = document.createElement('div'); el.id = 'night'; nightKey = '';
@@ -1461,7 +1471,8 @@
     fetch('/api/night', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(n) }).then(function (r) { if (!r.ok) throw 0; toast('Saved'); }).catch(function () { toast('That did not save. Please try again.'); });
   }
   document.addEventListener('pointerdown', function () { if (!nightEl) touched = Date.now(); }, true);
-  window.addEventListener('blur', function () { if (!nightEl) touched = Date.now(); });  // a touch inside the timetable
+  // A touch inside the timetable. The page can also lose focus on its own, which is nobody touching it.
+  window.addEventListener('blur', function () { setTimeout(function () { var a = document.activeElement; if (!nightEl && a && a.tagName === 'IFRAME') touched = Date.now(); }, 0); });
 
   function pgTimetable() {
     // The visual timetable app (its own container), shown full size inside the dashboard.
