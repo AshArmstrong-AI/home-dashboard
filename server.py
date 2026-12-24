@@ -5,7 +5,7 @@ only talk to this server. Devices are found automatically (lights by area, media
 players, bins, Octopus, solar forecast, calendars, AdGuard), so nothing personal is
 kept in the code.
 """
-import base64, datetime, hashlib, json, os, re, secrets, shutil, socket, ssl, struct, subprocess, threading, time, urllib.error, urllib.parse, urllib.request
+import base64, datetime, email.utils, hashlib, json, os, re, secrets, shutil, socket, ssl, struct, subprocess, threading, time, urllib.error, urllib.parse, urllib.request
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse
 
@@ -1103,7 +1103,7 @@ def cameras(S):
         c['battery'] = num(bat, None)
         pics = PICS.get(b, [])
         c['log'] = [[t, kind, pic_for(pics, t)] for t, kind in CAM_LOG.get(b, [])[:10]]
-        c['pics'] = len(pics); c['kept'] = sum(x['keep'] for x in pics)
+        c['pics'] = len(pics); c['clips'] = [x['id'] for x in pics[:40] if x['clip']]
         cams.append(c)
     return sorted(cams, key=lambda c: (not c['bell'], c['name']))
 
@@ -1132,6 +1132,11 @@ PIC_DAYS = 7
 PIC_MAX = 1500      # for each camera, in case something sets it off all day
 PIC_FREE = 500 * 1024 * 1024    # leave at least this much of the disk alone
 PIC_WAIT = 90       # a still taken up to this many seconds after the movement belongs to it
+# An automation in Home Assistant may record each movement as clip_00 to clip_19 (.jpg and .mp4), numbered by the time in
+# steps of two minutes and written over in turn. They are copied from there, and used instead of a still from the camera.
+CLIP_SRC = os.environ.get('HOMEDASH_CLIPS', '/media/local/doorbell/clip_%02d')
+CLIP_MAX = 60 * 1024 * 1024
+CLIPS_MAX = 2 * 1024 * 1024 * 1024     # all of them together, for each camera
 PIC_FILE = re.compile(r'^(\d{8}T\d{6}Z-(motion|ding))(\.keep)?\.jpg$')
 PIC_LOCK = threading.Lock()
 
@@ -1141,16 +1146,19 @@ def pics_load():
         d = os.path.join(PICS_DIR, b)
         if re.fullmatch(r'[a-z0-9_]+', b) and os.path.isdir(d):
             rows = []
+            for f in os.listdir(d):
+                if f.endswith('.tmp'): os.remove(os.path.join(d, f))      # left by a restart half way through
             for m in filter(None, map(PIC_FILE.match, os.listdir(d))):
                 t = datetime.datetime.strptime(m.group(1)[:16], '%Y%m%dT%H%M%SZ').replace(tzinfo=datetime.timezone.utc)
-                rows.append({'id': m.group(1), 't': t.isoformat(timespec='seconds'), 'kind': m.group(2), 'keep': bool(m.group(3))})
+                rows.append({'id': m.group(1), 't': t.isoformat(timespec='seconds'), 'kind': m.group(2), 'keep': bool(m.group(3)),
+                             'clip': os.path.isfile(os.path.join(d, m.group(0)[:-4] + '.mp4'))})
             out[b] = sorted(rows, key=lambda x: x['id'], reverse=True)
     PICS.clear(); PICS.update(out)
 
-def pic_path(b, i):
-    """The file for one saved picture, or None. Only names this program made are ever looked up."""
+def pic_path(b, i, ext='.jpg'):
+    """The file for one saved picture or clip, or None. Only names this program made are ever looked up."""
     x = next((x for x in PICS.get(b, []) if x['id'] == i), None)
-    return os.path.join(PICS_DIR, b, i + ('.keep' if x['keep'] else '') + '.jpg') if x else None
+    return os.path.join(PICS_DIR, b, i + ('.keep' if x['keep'] else '') + ext) if x and (ext == '.jpg' or x['clip']) else None
 
 def pic_for(pics, t):
     """The picture that goes with one line of the camera's history."""
@@ -1164,9 +1172,16 @@ def pics_tidy():
         for b in list(PICS):
             loose = [x for x in PICS[b] if not x['keep']]
             gone = {x['id'] for x in loose if x['t'] < old} | {x['id'] for x in loose[PIC_MAX:]}
+            total = 0
+            for x in PICS[b]:
+                if x['clip']:
+                    try: total += os.path.getsize(pic_path(b, x['id'], '.mp4'))
+                    except OSError: pass
+                    if total > CLIPS_MAX and not x['keep']: gone.add(x['id'])
             for i in gone:
-                try: os.remove(os.path.join(PICS_DIR, b, i + '.jpg'))
-                except FileNotFoundError: pass
+                for ext in ('.jpg', '.mp4'):
+                    try: os.remove(os.path.join(PICS_DIR, b, i + ext))
+                    except FileNotFoundError: pass
             if gone:
                 PICS[b] = [x for x in PICS[b] if x['id'] not in gone]; changed()
 
@@ -1175,7 +1190,9 @@ def pic_keep(b, i, keep):
         path = pic_path(b, i)
         if not path:
             raise ValueError('That picture has gone')
-        os.replace(path, os.path.join(PICS_DIR, b, i + ('.keep' if keep else '') + '.jpg'))
+        for ext in ('.mp4', '.jpg'):
+            old = pic_path(b, i, ext)
+            if old: os.replace(old, os.path.join(PICS_DIR, b, i + ('.keep' if keep else '') + ext))
         PICS[b] = [dict(x, keep=keep) if x['id'] == i else x for x in PICS[b]]
 
 def pic_fetch(c):
@@ -1183,6 +1200,67 @@ def pic_fetch(c):
     with urllib.request.urlopen(req, timeout=10) as r:
         data = r.read()
     return data, hashlib.sha256(data).hexdigest()
+
+def pic_store(b, t, kind, data):
+    d = os.path.join(PICS_DIR, b); os.makedirs(d, exist_ok=True)
+    if shutil.disk_usage(d).free < PIC_FREE:
+        print('camera pictures: the disk is nearly full, so this one was not saved', flush=True); return
+    i = pic_id(t, kind)
+    with PIC_LOCK:
+        if not any(x['id'] == i for x in PICS.get(b, [])):
+            with open(os.path.join(d, i + '.tmp'), 'wb') as f:
+                f.write(data)
+            os.replace(os.path.join(d, i + '.tmp'), os.path.join(d, i + '.jpg'))
+            x = {'id': i, 't': t.isoformat(timespec='seconds'), 'kind': kind, 'keep': False, 'clip': False}
+            PICS[b] = sorted(PICS.get(b, []) + [x], key=lambda x: x['id'], reverse=True)
+    changed()
+
+def pic_id(t, kind):
+    return t.astimezone(datetime.timezone.utc).strftime('%Y%m%dT%H%M%SZ-') + kind
+
+def clip_get(t, ext, out=None):
+    """One of Home Assistant's recordings, if it was made for the movement at time t. The names are used again, so its date decides."""
+    req = urllib.request.Request(CFG['ha_url'].rstrip('/') + CLIP_SRC % (int(t.timestamp()) // 120 % 20) + ext, headers={'Authorization': 'Bearer ' + CFG['token']})
+    try:
+        with urllib.request.urlopen(req, timeout=20) as r:
+            made = email.utils.parsedate_to_datetime(r.headers['Last-Modified']).timestamp(); there = email.utils.parsedate_to_datetime(r.headers['Date']).timestamp()
+            size = int(r.headers.get('Content-Length') or 0)
+            if made < int(t.timestamp()) or made > t.timestamp() + 180 or there - made < (3 if out else 1) or not 0 < size <= CLIP_MAX:
+                return None
+            if not out:
+                return r.read()
+            with open(out, 'wb') as f:
+                shutil.copyfileobj(r, f)
+            if os.path.getsize(out) == size:
+                return True
+            os.remove(out)
+    except urllib.error.HTTPError as e:
+        if e.code != 404: raise
+    except (TypeError, ValueError):
+        pass
+    return None
+
+def clip_look(c, t, age, mem):
+    """Copy the picture and then the recording Home Assistant made for this movement. True once there is a picture from it."""
+    b = c['id']; i = pic_id(t, 'motion'); have = next((x for x in PICS.get(b, []) if x['id'] == i), None)
+    if age < 5 or age > 240 or (have and have['clip']) or time.time() - mem.get('tried', 0) < 5:
+        return bool(have)
+    mem['tried'] = time.time()
+    if not have:
+        data = clip_get(t, '.jpg')
+        if data and data.startswith(b'\xff\xd8'):
+            pic_store(b, t, 'motion', data)
+        have = next((x for x in PICS.get(b, []) if x['id'] == i), None)
+    elif age >= 36 and shutil.disk_usage(PICS_DIR).free > PIC_FREE + CLIP_MAX:
+        tmp = os.path.join(PICS_DIR, b, i + '.mp4.tmp')
+        if clip_get(t, '.mp4', tmp):
+            with PIC_LOCK:
+                x = next((x for x in PICS.get(b, []) if x['id'] == i), None)
+                if x:
+                    os.replace(tmp, os.path.join(PICS_DIR, b, i + ('.keep' if x['keep'] else '') + '.mp4'))
+                    PICS[b] = [dict(y, clip=True) if y['id'] == i else y for y in PICS[b]]
+            changed()
+    return bool(have)
 
 def pic_save(c, t, kind, last):
     """Fetch the still and save it. The picture can reach Home Assistant a moment after its time does, so an unchanged one is asked for again."""
@@ -1193,27 +1271,25 @@ def pic_save(c, t, kind, last):
             break
     else:
         return last
-    d = os.path.join(PICS_DIR, c['id']); os.makedirs(d, exist_ok=True)
-    if shutil.disk_usage(d).free < PIC_FREE:
-        print('camera pictures: the disk is nearly full, so this one was not saved', flush=True); return h
-    i = t.astimezone(datetime.timezone.utc).strftime('%Y%m%dT%H%M%SZ-') + kind
-    with PIC_LOCK:
-        if not any(x['id'] == i for x in PICS.get(c['id'], [])):
-            with open(os.path.join(d, i + '.tmp'), 'wb') as f:
-                f.write(data)
-            os.replace(os.path.join(d, i + '.tmp'), os.path.join(d, i + '.jpg'))
-            x = {'id': i, 't': t.isoformat(timespec='seconds'), 'kind': kind, 'keep': False}
-            PICS[c['id']] = sorted(PICS.get(c['id'], []) + [x], key=lambda x: x['id'], reverse=True)
-    changed()
+    pic_store(c['id'], t, kind, data)
     return h
 
 def pic_look(c, mem):
     """Save this camera's still if it was taken for movement or the bell; ask for one if none has come."""
     ev = sorted((parse_ts(c[k]), k) for k in ('motion', 'ding') if c[k])
     snap = parse_ts(c['snap']) if c['snap'] and not c['recorded'] else None
+    clip = False
+    if c['bell'] and c['motion']:
+        # Someone may set it off again while the last one is still being recorded, so follow each for a few minutes.
+        at = parse_ts(c['motion']); recent = mem.setdefault('recent', {}); recent.setdefault(at, {})
+        for t in [t for t in recent if t != at and (now() - t).total_seconds() > 240]:
+            del recent[t]
+        for t, m in sorted(recent.items()):
+            got = clip_look(c, t, (now() - t).total_seconds(), m)
+            if t == at: clip = got
     since = lambda t: (snap - t).total_seconds() if snap else -1e9
     if snap and c['key'] != mem.get('key'):
-        mine = [k for t, k in ev if -3 <= since(t) <= PIC_WAIT]
+        mine = [k for t, k in ev if -3 <= since(t) <= PIC_WAIT and not (clip and k == 'motion')]
         if mine:
             mem['hash'] = pic_save(c, snap, 'ding' if 'ding' in mine else 'motion', mem.get('hash'))
         else:
@@ -1222,7 +1298,7 @@ def pic_look(c, mem):
     if ev and c['shot'] and c['online']:
         t = ev[-1][0]; age = (now() - t).total_seconds()
         # Home Assistant may be asking already, and a battery doorbell answers only once it stops filming (about 17 seconds).
-        if 30 <= age <= 60 and since(t) < -3 and mem.get('asked') != t:
+        if 30 <= age <= 60 and since(t) < -3 and not (clip and abs((t - parse_ts(c['motion'])).total_seconds()) < 60) and mem.get('asked') != t:
             mem['asked'] = t; CAM_SHOT[c['id']] = time.time()
             ha('POST', '/api/services/button/press', {'entity_id': c['shot']})
 
@@ -1562,19 +1638,9 @@ class H(BaseHTTPRequestHandler):
         m = re.match(r'^/api/pics/([a-z0-9_]+)$', p)
         if m:
             return self.send(200, {'pics': PICS.get(m.group(1), []), 'days': PIC_DAYS})
-        m = re.match(r'^/pics/([a-z0-9_]+)/([0-9TZ]+-[a-z]+)\.jpg$', p)
+        m = re.match(r'^/pics/([a-z0-9_]+)/([0-9TZ]+-[a-z]+)(\.jpg|\.mp4)$', p)
         if m:
-            path = pic_path(m.group(1), m.group(2))
-            try:
-                with open(path or '', 'rb') as f:
-                    data = f.read()
-            except OSError:
-                return self.send(404, {'error': 'no picture'})
-            extra = {'Cache-Control': 'private, max-age=86400'}
-            if urlparse(self.path).query == 'save':
-                t = datetime.datetime.strptime(m.group(2)[:16], '%Y%m%dT%H%M%SZ').replace(tzinfo=datetime.timezone.utc).astimezone(TZ)
-                extra['Content-Disposition'] = 'attachment; filename="%s %s.jpg"' % (m.group(1).replace('_', ' ').title(), t.strftime('%Y-%m-%d %H-%M-%S'))
-            return self.send(200, data, 'image/jpeg', extra)
+            return self.pic(*m.groups())
         if p == '/api/view':
             q = urllib.parse.parse_qs(urlparse(self.path).query)
             have = (q.get('v') or [''])[0]
@@ -1606,6 +1672,37 @@ class H(BaseHTTPRequestHandler):
             except Exception:
                 return self.send(404, {'error': 'no picture'})
         self.send(404, {'error': 'not found'})
+
+    def pic(self, b, i, ext):
+        try:
+            f = open(pic_path(b, i, ext) or '', 'rb')
+        except OSError:
+            return self.send(404, {'error': 'no picture'})
+        with f:
+            size = os.fstat(f.fileno()).st_size; a, z, code = 0, size - 1, 200
+            extra = {'Cache-Control': 'private, max-age=86400', 'Accept-Ranges': 'bytes'}
+            if urlparse(self.path).query == 'save':
+                t = datetime.datetime.strptime(i[:16], '%Y%m%dT%H%M%SZ').replace(tzinfo=datetime.timezone.utc).astimezone(TZ)
+                extra['Content-Disposition'] = 'attachment; filename="%s %s%s"' % (b.replace('_', ' ').title(), t.strftime('%Y-%m-%d %H-%M-%S'), ext)
+            # Phones ask for a video piece by piece.
+            r = re.fullmatch(r'bytes=(\d*)-(\d*)', self.headers.get('Range') or '')
+            if r and (r.group(1) or r.group(2)):
+                a = int(r.group(1)) if r.group(1) else max(0, size - int(r.group(2)))
+                z = min(size - 1, int(r.group(2))) if r.group(1) and r.group(2) else size - 1
+                if a > z:
+                    return self.send(416, '', extra={'Content-Range': 'bytes */%d' % size})
+                code = 206; extra['Content-Range'] = 'bytes %d-%d/%d' % (a, z, size)
+            try:
+                self.send_response(code)
+                for k, v in dict(extra, **{'Content-Type': 'video/mp4' if ext == '.mp4' else 'image/jpeg', 'Content-Length': str(z - a + 1)}).items():
+                    self.send_header(k, v)
+                self.end_headers(); f.seek(a); left = z - a + 1
+                while left > 0:
+                    d = f.read(min(65536, left))
+                    if not d: break
+                    self.wfile.write(d); left -= len(d)
+            except (BrokenPipeError, ConnectionResetError):
+                pass                          # the viewer was closed
 
     def static(self, name):
         path = os.path.join(STATIC, name)

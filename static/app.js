@@ -1111,7 +1111,7 @@
         '<div class="cam-f">' + facts.map(function (f) { return '<div>' + ic(f[0], 20) + '<span class="small">' + f[1] + '</span><b>' + f[2] + '</b></div>'; }).join('') + '</div>' +
         (cs.length < 3 && (c.log.length || c.pics) ? '<div class="cam-lh"><h2 class="lbl">Recently</h2>' + (c.pics ? '<button class="btn" data-act="pics" data-cam="' + esc(c.id) + '">All pictures (' + c.pics + ')</button>' : '') + '</div><div class="cam-log">' + c.log.map(function (l) {
           var t = l[2] ? 'button' : 'div';
-          return '<' + t + ' class="cl ' + l[1] + '"' + (l[2] ? ' data-act="pics" data-cam="' + esc(c.id) + '" data-pic="' + esc(l[2]) + '"' : '') + '>' + (l[2] ? '<img src="' + picSrc(c.id, l[2]) + '" alt="" loading="lazy">' : '<i>' + ic(l[1] === 'ding' ? 'bell' : 'cameras', 18) + '</i>') +
+          return '<' + t + ' class="cl ' + l[1] + '"' + (l[2] ? ' data-act="pics" data-cam="' + esc(c.id) + '" data-pic="' + esc(l[2]) + '"' : '') + '>' + (l[2] ? '<img src="' + picSrc(c.id, l[2]) + '" alt="" loading="lazy">' + ((c.clips || []).indexOf(l[2]) >= 0 ? '<em>' + ic('play', 16) + '</em>' : '') : '<i>' + ic(l[1] === 'ding' ? 'bell' : 'cameras', 18) + '</i>') +
             '<span>' + (l[1] === 'ding' ? 'Doorbell rang' : 'Movement') + '</span><span class="small">' + dayName(l[0]) + ' ' + tHM(l[0]) + '</span></' + t + '>'; }).join('') + '</div>' : c.pics ? '<button class="btn" data-act="pics" data-cam="' + esc(c.id) + '">All pictures (' + c.pics + ')</button>' : '') + '</section>';
     }).join('') + '</div>';
     return html;
@@ -1122,7 +1122,7 @@
   }, true);
   /* Saved pictures: every one by day, and one at a time with Keep and Save. */
   var pics = null;
-  function picSrc(cam, id) { return '/pics/' + encodeURIComponent(cam) + '/' + encodeURIComponent(id) + '.jpg'; }
+  function picSrc(cam, id, clip) { return '/pics/' + encodeURIComponent(cam) + '/' + encodeURIComponent(id) + (clip ? '.mp4' : '.jpg'); }
   function picsClose() { var p = pics; pics = null; if (p) p.el.remove(); }
   function picsOpen(cam, id) {
     var c = (V.cameras || []).find(function (x) { return x.id === cam; }); if (!c) return;
@@ -1135,9 +1135,9 @@
       var n = list.findIndex(function (p) { return p.id === at; }), p = list[n];
       if (at && !p) at = '';
       if (p) {
-        box.innerHTML = '<div class="live-h"><b>' + what(p) + '</b><span class="live-s">' + dayName(p.t) + ' ' + tHM(p.t) + '</span>' + btn('x', 'close') + '</div><img class="pic-big" src="' + picSrc(cam, p.id) + '" alt="' + what(p) + '">' +
+        box.innerHTML = '<div class="live-h"><b>' + what(p) + '</b><span class="live-s">' + dayName(p.t) + ' ' + tHM(p.t) + '</span>' + btn('x', 'close') + '</div>' + (p.clip ? '<video class="pic-big" controls playsinline preload="metadata" poster="' + picSrc(cam, p.id) + '" src="' + picSrc(cam, p.id, true) + '"></video>' : '<img class="pic-big" src="' + picSrc(cam, p.id) + '" alt="' + what(p) + '">') +
           '<div class="pic-b">' + btn('all', 'cameras', 'All') + '<span class="pic-n"><button class="ib" data-p="older" aria-label="Older"' + (n >= list.length - 1 ? ' disabled' : '') + '>' + ic('prev', 18) + '</button><button class="ib" data-p="newer" aria-label="Newer"' + (n < 1 ? ' disabled' : '') + '>' + ic('next', 18) + '</button></span>' +
-          btn('keep', 'keep', p.keep ? 'Kept' : 'Keep', p.keep ? ' pri' : '') + '<a class="btn" href="' + picSrc(cam, p.id) + '?save" download>' + ic('save', 20) + 'Save</a></div>' +
+          btn('keep', 'keep', p.keep ? 'Kept' : 'Keep', p.keep ? ' pri' : '') + '<a class="btn" href="' + picSrc(cam, p.id, p.clip) + '?save" download>' + ic('save', 20) + 'Save</a></div>' +
           '<div class="pic-t">' + (p.keep ? 'Kept until you press Kept again.' : 'Deleted ' + days + ' days after it was taken, unless you keep it.') + '</div>';
         return;
       }
@@ -1145,7 +1145,7 @@
       box.innerHTML = '<div class="live-h"><b>' + esc(c.name) + '</b><span class="live-s">' + list.length + (list.length === 1 ? ' picture' : ' pictures') + '</span>' + (any || kept ? btn('kept', 'keep', 'Kept', kept ? ' pri' : '') : '') + btn('x', 'close') + '</div><div class="pic-g">' +
         (rows.length ? rows.map(function (p) {
           var d = new Date(p.t).toDateString(), h = d === day ? '' : '<h3>' + new Date(p.t).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }) + '</h3>'; day = d;
-          return h + '<button data-p="open" data-id="' + esc(p.id) + '" aria-label="' + what(p) + ' ' + tHM(p.t) + '"><img src="' + picSrc(cam, p.id) + '" alt="" loading="lazy"><span>' + (p.kind === 'ding' ? ic('bell', 15) : '') + tHM(p.t) + (p.keep ? ic('keep', 15) : '') + '</span></button>'; }).join('')
+          return h + '<button data-p="open" data-id="' + esc(p.id) + '" aria-label="' + what(p) + ' ' + tHM(p.t) + '"><img src="' + picSrc(cam, p.id) + '" alt="" loading="lazy"><span>' + (p.kind === 'ding' ? ic('bell', 15) : p.clip ? ic('play', 15) : '') + tHM(p.t) + (p.keep ? ic('keep', 15) : '') + '</span></button>'; }).join('')
           : '<p class="small">' + (kept ? 'Nothing kept yet.' : 'No pictures yet.') + '</p>') + '</div>';
     }
     el.onclick = function (e) {
