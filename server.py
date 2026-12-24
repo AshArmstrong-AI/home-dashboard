@@ -643,6 +643,148 @@ def fryer_tick(states):
             except Exception as ex:
                 print('fryer announce: %r' % ex, flush=True)
 
+def kitchen_echo():
+    E = [x for x in STATE.get('echos', []) if x.get('announce') and not x['group']]
+    return next((x for x in E if 'kitchen' in (x['area'] or '').lower()), None) or next(iter(E), None)
+
+# ---------------------------------------------------------------- a big meal, step by step
+# The plan is static/dinner.json: what to do so many minutes before eating. What has been done, the running timers and the
+# time to eat are kept here, so every screen shows the same and a restart loses nothing.
+
+DINNER_FILE = os.path.join(DATA_DIR, 'dinner.json')
+DINNER_LOCK = threading.RLock()
+DINNER = {'plan': None, 'st': None}
+
+def dinner_load():
+    try:
+        with open(os.path.join(STATIC, 'dinner.json')) as f:
+            p = DINNER['plan'] = json.load(f)
+    except Exception:
+        return
+    st = {}
+    try:
+        with open(DINNER_FILE) as f:
+            st = json.load(f)
+    except Exception:
+        pass
+    if st.get('date') != p['date']:
+        st = {'date': p['date'], 'serve': at_local(p['date'], p['serve'])}
+    for k, v in (('done', {}), ('start', {}), ('extra', {}), ('timers', []), ('said', []), ('voice', True)):
+        st.setdefault(k, v)
+    DINNER['st'] = st
+
+def at_local(day, hm):
+    h, m = map(int, hm.split(':'))
+    d = datetime.date.fromisoformat(day)
+    return now().replace(year=d.year, month=d.month, day=d.day, hour=h, minute=m, second=0, microsecond=0).isoformat(timespec='seconds')
+
+def dinner_save():
+    tmp = DINNER_FILE + '.tmp'
+    with open(tmp, 'w') as f:
+        json.dump(DINNER['st'], f)
+    os.replace(tmp, DINNER_FILE); changed()
+
+def dinner_end(s, st):
+    """When something put on to cook is ready, in seconds: from when it really went on, or None if it has not."""
+    t = st['start'].get(s['id'])
+    return t + (s.get('mins', 0) + st['extra'].get(s['id'], 0)) * 60 if t else None
+
+def dinner_due(s, st, by, serve):
+    if s.get('after'):
+        on = [st['start'].get(a) for a in s['after']]
+        if all(on):
+            return on[0] + s['plus'] * 60 if s.get('plus') else max(dinner_end(by[a], st) for a in s['after'])
+    return serve - s['at'] * 60
+
+def dinner_view(t=None):
+    p, st = DINNER['plan'], DINNER['st']
+    if not p or not st:
+        return None
+    t = t or time.time()
+    with DINNER_LOCK:
+        by = {s['id']: s for s in p['steps']}; serve = parse_ts(st['serve']).timestamp(); out = []; late = 0
+        for s in p['steps']:
+            due, end, done = dinner_due(s, st, by, serve), dinner_end(s, st), st['done'].get(s['id'])
+            off = s['id'] in st['done'] and any(s['id'] in x.get('after', []) and not x.get('plus') and x['id'] in st['done'] for x in p['steps'])
+            out.append({**{k: s[k] for k in ('id', 'title', 'how', 'place', 'mins', 'bar', 'check', 'who', 'probe') if k in s},
+                        'due': round(due), 'done': done, 'start': st['start'].get(s['id']), 'end': round(end) if end else None, 'off': off})
+            # Only the slow things decide whether dinner itself is late.
+            if s.get('key'):
+                plan = serve - s['at'] * 60
+                late = max(late, (end - plan - s['mins'] * 60) if end and not off else (t - plan) if not done else 0)
+        return {'name': p['name'], 'serve': round(serve), 'places': p['places'], 'steps': out, 'timers': st['timers'], 'voice': st['voice'],
+                'before': [{**b, 'done': st['done'].get(b['id'])} for b in p.get('before', [])],
+                'late': int(-(-late // 300) * 5) if late > 480 else 0, 'near': serve - 36 * 3600 < t < serve + 4 * 3600}
+
+def dinner_do(b):
+    act, k, t = b.get('action'), str(b.get('id', '')), time.time()
+    with DINNER_LOCK:
+        p, st = DINNER['plan'], DINNER['st']
+        if not p:
+            raise ValueError('no meal planned')
+        s = next((x for x in p['steps'] + p.get('before', []) if x['id'] == k), None)
+        if act == 'dinner_done' and s:
+            if k not in st['done']:
+                st['done'][k] = t
+                if s.get('mins'): st['start'][k] = t
+        elif act == 'dinner_undo' and s:
+            st['done'].pop(k, None); st['start'].pop(k, None); st['extra'].pop(k, None)
+        elif act == 'dinner_more':
+            m = max(-30, min(60, int(b.get('mins', 5))))
+            tm = next((x for x in st['timers'] if x['id'] == k), None)
+            if tm:
+                tm['end'] = max(t, tm['end']) + m * 60 if m > 0 else tm['end'] + m * 60; tm['mins'] = max(1, tm['mins'] + m); tm.pop('rung', None)
+            elif s and k in st['start']:
+                # "Another ten minutes" counts from now when its time is already up.
+                over = max(0, t - dinner_end(s, st)) / 60 if m > 0 else 0
+                st['extra'][k] = st['extra'].get(k, 0) + m + over
+            else:
+                raise ValueError('that is not cooking')
+        elif act == 'dinner_move':
+            st['serve'] = (parse_ts(st['serve']) + datetime.timedelta(minutes=max(-120, min(180, int(b.get('mins', 0)))))).isoformat(timespec='seconds')
+        elif act == 'dinner_timer':
+            m = max(1, min(240, int(b.get('mins', 5))))
+            st['timers'] = st['timers'][-7:] + [{'id': 'x%d' % int(t * 10), 'label': str(b.get('label') or '%d minutes' % m)[:40], 'mins': m, 'end': t + m * 60}]
+        elif act == 'dinner_timer_stop':
+            st['timers'] = [x for x in st['timers'] if x['id'] != k]
+        elif act == 'dinner_voice':
+            st['voice'] = bool(b.get('on'))
+        elif act == 'dinner_reset':
+            st.update(done={x: v for x, v in st['done'].items() if x.startswith('b_')}, start={}, extra={}, timers=[], said=[])
+        else:
+            raise ValueError('not allowed')
+        dinner_save()
+
+def dinner_talk(t):
+    """What to announce this moment. Each thing once for each time it is due; nothing for a plan nobody is following."""
+    p, st = DINNER['plan'], DINNER['st']; out = []
+    with DINNER_LOCK:
+        by = {s['id']: s for s in p['steps']}; serve = parse_ts(st['serve']).timestamp(); order = [s['id'] for s in p['steps']]
+        going = any(x in by for x in st['done'])
+        for s in p['steps']:
+            if s['id'] in st['done'] or not s.get('say') or not going and order.index(s['id']) > 2:
+                continue
+            due = dinner_due(s, st, by, serve); key = '%s@%d' % (s['id'], due // 60)
+            if 0 <= t - due < 150 and key not in st['said']:
+                st['said'].append(key); out.append(s['say'])
+        for x in st['timers']:
+            if t >= x['end'] and not x.get('rung'):
+                x['rung'] = True; out.append('Timer done: %s.' % x['label'])
+        if out:
+            dinner_save()
+    return out if st['voice'] else []
+
+def dinner_loop():
+    while True:
+        try:
+            say = dinner_talk(time.time()) if DINNER['plan'] else []
+            echo = kitchen_echo() if say else None
+            if echo:
+                ha('POST', '/api/services/notify/send_message', {'entity_id': echo['announce'], 'message': ' '.join(say)})
+        except Exception as ex:
+            print('dinner: %r' % ex, flush=True)
+        time.sleep(2)
+
 def find_dart_base(states):
     last = next((e for e in states if e.startswith('sensor.') and e.endswith('_last_dart')), None)
     DART_BASE['base'] = last[:-len('last_dart')] if last else None
@@ -1006,7 +1148,7 @@ def build():
     return {'ok': ok, 'error': err, 'updated': upd, 'now': now().isoformat(timespec='seconds'), 'rooms': room_list, 'lights_on': lights_on,
             'media': media, 'bins': bins, 'calendars': cals, 'agenda': agenda, 'elec': elec, 'gas': gas, 'rates': rates, 'points': points,
             'solar': solar, 'battery': battery, 'system': system, 'weather': weather, 'power': power, 'house': house, 'windows': CFG.get('windows') or [], 'every_room': STATE.get('every_room', []), 'night': dict(NIGHT, **(CFG.get('night') or {})), 'darts': darts, 'timetable': CFG.get('timetable_url') or '',
-            'echo_recent': ECHO_RECENT, 'night_usual': USUAL['watts'],
+            'dinner': dinner_view(), 'echo_recent': ECHO_RECENT, 'night_usual': USUAL['watts'],
             'shopping': {'items': SHOP['items']} if SHOP['entity'] else None,
             'cameras': cameras(S), 'gear': gear(S), 'boys': TT['now'],
             'fryer': {'baskets': sorted(FRYER['baskets'].values(), key=lambda b: b['n']), 'sync': FRYER['sync'], 'floor': next((f for f in (place(e) for e in S if 'air_fryer' in e or 'airfryer' in e) if f), ''), 'area': next((STATE['areas'][e] for e in S if re.search('air_?fryer', e) and STATE['areas'].get(e)), '')} if FRYER['seen'] else None,
@@ -1494,6 +1636,8 @@ GAME_POWER = re.compile(r'^switch\.(\w*(ps5|ps4|playstation|xbox)\w*)_power$')  
 
 def do_action(b):
     e = str(b.get('entity', '')); act = b.get('action'); S = STATE['states']
+    if str(act).startswith('dinner_'):
+        return dinner_do(b)
     def call(domain, service, data):
         return ha('POST', '/api/services/%s/%s' % (domain, service), data)
     if act == 'echo_forget':
@@ -1859,6 +2003,7 @@ class H(BaseHTTPRequestHandler):
 
 if __name__ == '__main__':
     pics_load()
+    dinner_load(); threading.Thread(target=dinner_loop, daemon=True).start()
     threading.Thread(target=pics_loop, daemon=True).start()
     threading.Thread(target=poll_loop, daemon=True).start()
     threading.Thread(target=darts_loop, daemon=True).start()

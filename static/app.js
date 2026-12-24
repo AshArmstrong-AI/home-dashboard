@@ -24,7 +24,7 @@
     power: 'M12 3v9M6.3 6.3a8 8 0 1 0 11.4 0',
     sofa: 'M5 11V8a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v3M3 13a2 2 0 0 1 4 0v2h10v-2a2 2 0 0 1 4 0v5H3zM6 18v2M18 18v2', pan: 'M12 3v5M6 14a6 6 0 0 1 12 0zM10 14a2 2 0 0 0 4 0', door: 'M6 21V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17M3 21h18M14.5 12h.01', stairs: 'M3 20h5v-4h4v-4h4V8h5', bed: 'M3 19V6M3 16h18v3M21 16v-3a3 3 0 0 0-3-3h-8v6M6.5 12.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3z', desk: 'M3 9h18M5 9v11M19 9v11M14 9v5h5M8 5h6v4H8z', shower: 'M4 12h16v2a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM6 12V6a2 2 0 0 1 4 0M7 19l-1 2M17 19l1 2', bulb: 'M9 18h6M10 21h4M12 3a6 6 0 0 0-3.8 10.6c.7.6 1.1 1.4 1.3 2.4h5c.2-1 .6-1.8 1.3-2.4A6 6 0 0 0 12 3z', plug: 'M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4', drop: 'M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.500 6-11 6-11z', heat: 'M10 13.500V5a2 2 0 0 1 4 0v8.500a4 4 0 1 1-4 0zM12 10v6', fan: 'M12 12a2 2 0 1 0 0-.01M12 10c-2-5 1-7 3-6s2 4-1.500 6.500M14 12.500c5-1.500 6.500 1.500 5.300 3.300s-4 1.200-6-2.300M10.500 13.500c-3.500 4-6.500 2.500-6.800.300s2-3.800 6.300-2.800', robot: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8.500a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM6 15h12', fryer: 'M7 3h10a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM5 10h14M10 14h4v3h-4zM9 6.500h6', again: 'M20 11a8 8 0 1 0-2.3 6.3M20 5v6h-6', keep: 'M6 4h12v17l-6-4.5L6 21z', save: 'M12 4v11M7 11l5 5 5-5M5 20h14', cameras: 'M4 8h11a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1zM16 11.5l5-2.5v7l-5-2.5', bell: 'M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5h4', search: 'M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5 20 20', close: 'M6 6l12 12M18 6 6 18', flame: 'M12 3c1 3 5 5 5 10a5 5 0 0 1-10 0c0-2 1-3.5 2-4.5 0 2 1 3 2 3 0-3-1-5 1-8.5z', check: 'M5 12.5l4.5 4.5L19 7.5', play: 'M7 5l12 7-12 7z', prev: 'M6 5v14M18 5L8 12l10 7z', next: 'M18 5v14M6 5l10 7-10 7z',
     volup: 'M4 9h4l5-4v14l-5-4H4zM17 9v6M14 12h6', voldn: 'M4 9h4l5-4v14l-5-4H4zM15 12h5', mute: 'M4 9h4l5-4v14l-5-4H4zM16 9l5 6M21 9l-5 6',
-    more: 'M5 12h.01M12 12h.01M19 12h.01', pause: 'M8 5v14M16 5v14', timetable: 'M4 5h16v15H4zM4 9h16M9 13h2M9 16h2M13 13h4M13 16h4M8 3v4M16 3v4', darts: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10zM12 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2zM14 10l7-7M18 3h3v3', game: 'M6 9h12a4 4 0 0 1 3.9 4.9l-.8 3.4a2.3 2.3 0 0 1-4 1L15 16H9l-2.1 2.3a2.3 2.3 0 0 1-4-1l-.8-3.4A4 4 0 0 1 6 9zM8 11v4M6 13h4M15.5 12.5h.01M17.5 14.5h.01', music: 'M9 18V5l12-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM21 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z',
+    more: 'M5 12h.01M12 12h.01M19 12h.01', pause: 'M8 5v14M16 5v14', dinner: 'M12 7a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM12 10a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM3 5v5a1.5 1.5 0 0 0 3 0V5M4.5 11.5V21M21 5c-2 1-2.5 4-2.5 7H21V5zM21 12v9', timetable: 'M4 5h16v15H4zM4 9h16M9 13h2M9 16h2M13 13h4M13 16h4M8 3v4M16 3v4', darts: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10zM12 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2zM14 10l7-7M18 3h3v3', game: 'M6 9h12a4 4 0 0 1 3.9 4.9l-.8 3.4a2.3 2.3 0 0 1-4 1L15 16H9l-2.1 2.3a2.3 2.3 0 0 1-4-1l-.8-3.4A4 4 0 0 1 6 9zM8 11v4M6 13h4M15.5 12.5h.01M17.5 14.5h.01', music: 'M9 18V5l12-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM21 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z',
     off: 'M3 3l18 18M9 18h6M10 21h4M8.2 8.2A6 6 0 0 0 8.5 13.9c.6.5 1 1.2 1 2.1h5c0-.4.1-.8.2-1.1M17.6 13.5A6 6 0 0 0 9.4 3.6'
   };
   // Artwork is either a Home Assistant link (fetched through this server) or a full web address.
@@ -43,7 +43,8 @@
   /* ---------------- navigation ---------------- */
   function pages() {
     var b = V.bins[0], bin = b && b.days != null && b.days <= 1 ? (b.days === 0 ? 'bins today' : 'bins tmrw') : '';
-    var p = [['home', 'Home', ''], ['devices', 'Devices', V.lights_on ? V.lights_on + ' on' : 'all off'], ['media', 'Media', mediaVal()]];
+    var p = [['home', 'Home', '']]; if (V.dinner && (V.dinner.near || page === 'dinner')) p.push(['dinner', 'Dinner', cT(V.dinner.serve)]);
+    p.push(['devices', 'Devices', V.lights_on ? V.lights_on + ' on' : 'all off'], ['media', 'Media', mediaVal()]);
     if (V.media.some(function (x) { return x.cat === 'game'; }) || (V.darts || []).length) p.push(['gaming', 'Gaming', V.media.some(function (x) { return x.cat === 'game' && isOn(x); }) ? 'on' : '']);
     if (V.cameras && V.cameras.length) p.push(['cameras', 'Cameras', '']);
     p.push(['energy', 'Energy', pence(V.elec.current_rate)], ['calendar', 'Calendar', bin || (todayCount() ? todayCount() + ' today' : '')]);
@@ -59,7 +60,7 @@
   /* On a narrow phone four pages sit along the bottom and the rest open from More. */
   function firstFour() {
     var has = pages().map(function (p) { return p[0]; });
-    return ['home', 'devices', 'media', 'cameras', 'energy'].filter(function (p) { return has.indexOf(p) >= 0; }).slice(0, 4);
+    return ['home', 'dinner', 'devices', 'media', 'cameras', 'energy'].filter(function (p) { return has.indexOf(p) >= 0; }).slice(0, 4);
   }
   function drawNav() {
     var four = firstFour(), here = page === 'weather' ? 'home' : page, rest = four.indexOf(here) < 0;
@@ -574,6 +575,70 @@
       clearTimeout(t); el.remove();
     };
     document.body.appendChild(el);
+  }
+  /* ---------------- a big meal: what to do now, what is cooking, and what comes next ---------------- */
+  var dinAll = false, dinKey = '';
+  function cT(sec) { var d = new Date(sec * 1000); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }
+  function left(sec) { var s = Math.max(0, Math.round(sec)), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = String(s % 60).padStart(2, '0'); return h ? h + ':' + String(m).padStart(2, '0') + ':' + x : m + ':' + x; }
+  function inWords(sec) { var m = Math.round(sec / 60), h = Math.floor(m / 60); return m < 1 ? 'now' : h > 47 ? Math.round(h / 24) + ' days' : h ? h + ' h' + (m % 60 ? ' ' + m % 60 + ' min' : '') : m + ' min'; }
+  function dinBtn(what, id, label, cls, x) { return '<button class="btn' + (cls ? ' ' + cls : '') + '" data-act="din" data-do="' + what + '" data-id="' + id + '"' + (x || '') + '>' + label + '</button>'; }
+  function dinPlace(D, s) { var p = D.places.find(function (x) { return x[0] === s.place; }); return p ? p[1] : ''; }
+  function dinCard(D, s, t, early) {
+    var late = t - s.due, go = s.probe ? dinBtn('done', s.id, s.probe + '\u00b0 or more: take it out', 'pri') : dinBtn('done', s.id, s.mins ? 'It\u2019s in: start ' + (s.mins >= 60 ? inWords(s.mins * 60) : s.mins + ' min') : 'Done', 'pri');
+    var from = s.probe ? D.steps.find(function (x) { return x.start && !x.off && x.id === 'turkey_in'; }) : null;
+    return '<section class="dn-c' + (early ? ' early' : '') + (s.check ? ' chk' : '') + '"><div class="dn-w"><b>' + (early ? 'Next, in <span data-in="' + s.due + '">' + inWords(s.due - t) + '</span>' : late > 240 ? 'Due ' + cT(s.due) : 'Now') + '</b><span>' + [s.check ? 'Check' : '', dinPlace(D, s), s.who || ''].filter(Boolean).map(esc).join(' \u00b7 ') + '</span></div>' +
+      '<h2>' + esc(s.title) + '</h2><p>' + esc(s.how) + '</p><div class="dn-b">' + go + (from ? dinBtn('more', from.id, 'Not yet: 10 more min', '', ' data-m="10"') : '') + '</div></section>';
+  }
+  function dinRing(id, name, end, mins, stop) {
+    var t = Date.now() / 1000, C = 2 * Math.PI * 44, f = Math.max(0, Math.min(1, (end - t) / (mins * 60)));
+    return '<div class="dn-t' + (end <= t ? ' up' : '') + '"><div class="dn-r"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="44"/><circle class="a" cx="50" cy="50" r="44" data-ring="' + end + '" data-len="' + mins * 60 + '" stroke-dasharray="' + (C * f).toFixed(1) + ' ' + C.toFixed(1) + '"/></svg><b class="num" data-end="' + end + '">' + (end <= t ? 'Ready' : left(end - t)) + '</b></div>' +
+      '<span class="dn-n">' + esc(name) + '</span><i>' + cT(end) + '</i><span class="dn-m">' + dinBtn('more', id, '\u22121', '', ' data-m="-1" aria-label="One minute less"') + dinBtn('more', id, '+5', '', ' data-m="5" aria-label="Five minutes more"') + (stop ? dinBtn('timer_stop', id, '\u2715', '', ' aria-label="Stop this timer"') : '') + '</span></div>';
+  }
+  /* Each oven, the hob and the air fryer as a line of time, so it is clear what is where. */
+  function dinLanes(D, t) {
+    var a = D.serve - 180 * 60, z = D.serve + 34 * 60, X = function (s) { return Math.max(0, Math.min(100, (s - a) / (z - a) * 100)); };
+    var hrs = '', h = Math.ceil(a / 1800) * 1800; for (; h < z; h += 1800) hrs += '<i style="left:' + X(h).toFixed(2) + '%"' + (h % 3600 ? ' class="half"' : '') + '>' + (h % 3600 ? '' : cT(h)) + '</i>';
+    return '<section class="card dn-l"><div class="dn-x">' + hrs + '</div>' + D.places.map(function (p) {
+      var rows = [];
+      var bars = D.steps.filter(function (s) { return s.place === p[0] && s.mins; }).map(function (s) { var on = s.start || s.due; return { s: s, a: on, z: s.end || on + s.mins * 60 }; });
+      bars.forEach(function (b) { for (var r = 0; rows[r] > b.a + 30; r++); rows[r] = b.z; b.r = r; b.near = bars.some(function (o) { return o !== b && o.z <= b.a && b.a - o.z < 1800; }); });
+      return '<div class="dn-p"><b>' + esc(p[1]) + '</b><div class="dn-g" style="--n:' + Math.max(1, rows.length) + '">' + bars.map(function (b) {
+        var l = X(b.a), w = X(b.z) - l; return '<span class="' + (b.s.off ? 'off' : b.s.start ? 'on' : '') + (w < 9 ? ' tiny' + (b.near ? ' after' : '') : '') + '" style="left:' + l.toFixed(2) + '%;width:' + w.toFixed(2) + '%;--r:' + b.r + '"><em>' + esc(b.s.bar) + '</em></span>'; }).join('') + '</div></div>';
+    }).join('') + (t > a && t < z ? '<div class="dn-now"><span style="left:' + X(t).toFixed(2) + '%"></span></div>' : '') + '</section>';
+  }
+  function dinRow(s, t, before) {
+    return '<li class="' + (s.done ? 'did' : '') + '"><time class="num">' + (before ? '' : cT(s.done && !s.end ? s.done : s.due)) + '</time><span><b>' + esc(s.title) + '</b><i>' + esc(s.how) + '</i></span>' +
+      '<button class="ib" data-act="din" data-do="' + (s.done ? 'undo' : 'done') + '" data-id="' + s.id + '"' + (s.done && s.mins && !s.off ? ' data-sure="Stop this timer and put the step back?"' : '') + ' aria-label="' + (s.done ? 'Put back: ' : 'Done: ') + esc(s.title) + '">' + ic('check', 20) + '</button></li>';
+  }
+  function pgDinner() {
+    var D = V.dinner, t = Date.now() / 1000, open = D.steps.filter(function (s) { return !s.done; }), due = open.filter(function (s) { return s.due <= t + 30; }), next = open.filter(function (s) { return s.due > t + 30; });
+    var eve = t < D.steps[0].due - 1800, over = !open.some(function (s) { return s.id === 'eat'; }), togo = D.serve - t, wall = WALL.matches, o = skyBg(true);
+    o.right = '<span class="dn-mv"><button class="btn" data-act="din" data-do="move" data-m="-15" aria-label="Fifteen minutes earlier">\u221215</button><button class="btn" data-act="din" data-do="move" data-m="15" aria-label="Fifteen minutes later">+15</button></span>';
+    var status = over ? 'Enjoy it' : eve ? 'Start at ' + cT(D.steps[0].due) + ', ' + dayName(new Date(D.steps[0].due * 1000).toISOString()).toLowerCase() : togo > 0 ? '<span data-in="' + D.serve + '">' + inWords(togo) + '</span> to go' : 'Nearly there';
+    var html = pageTop('dinner', 'Dinner at <em>' + cT(D.serve) + '</em>', status, o);
+    if (D.late && !eve && !over) html += '<div class="note dn-late"><span><b>Running about ' + D.late + ' minutes late.</b> Moving dinner moves everything that has not started.</span>' + dinBtn('move', '', 'Eat at ' + cT(D.serve + D.late * 60), 'pri', ' data-m="' + D.late + '"') + '</div>';
+    var tm = D.steps.filter(function (s) { return s.start && s.mins && !s.off; }).sort(function (a, b) { return a.end - b.end; }).map(function (s) { return dinRing(s.id, s.bar || s.title, s.end, (s.end - s.start) / 60); }).concat(D.timers.map(function (x) { return dinRing(x.id, x.label, x.end, x.mins, true); }));
+    if (eve) {
+      var bd = D.before.filter(function (b) { return b.done; }).length;
+      html += '<section class="card dn-s"><div class="sec-h"><h2>Tonight</h2><span class="small">' + bd + ' of ' + D.before.length + ' done</span></div><ul>' + D.before.map(function (b) { return dinRow(b, t, true); }).join('') + '</ul></section>';
+    } else if (!over || due.length) html += '<div class="dn-now-c' + (Math.min(due.length, 4) > 1 ? ' two' : '') + '">' + (due.length ? due.slice(0, 4).map(function (s) { return dinCard(D, s, t); }).join('') + (due.length > 4 ? '<div class="note">' + (due.length - 4) + ' more waiting in the list below.</div>' : '') : next[0] ? dinCard(D, next[0], t, true) : '') + '</div>';
+    if (tm.length) html += '<div class="dn-ts' + (tm.length > 5 ? ' many' : '') + '">' + tm.join('') + '</div>';
+    // In the last rush the wall has no room for the chart; what to do and what is cooking matter more.
+    if (!(wall && due.length > 2 && tm.length > 4)) html += dinLanes(D, t);
+    var list = eve ? D.steps : due.length ? next : next.slice(1), did = D.steps.filter(function (s) { return s.done; }), cap = wall ? 10 : 60;
+    if (dinAll) { list = D.steps; cap = 60; }
+    if (list.length || did.length) html += '<section class="card dn-s' + (wall && !dinAll ? ' fit' : '') + '"><div class="sec-h"><h2>' + (dinAll ? 'The whole plan' : eve ? 'The day' : 'Coming up') + '</h2><button class="sh-add" data-act="din_all">' + (dinAll ? 'Show less' : 'Whole plan') + '</button></div><ul>' + list.slice(0, cap).map(function (s) { return dinRow(s, t); }).join('') + '</ul></section>';
+    return html + '<div class="dn-q"><span class="small">Quick timer</span>' + [3, 5, 10, 20].map(function (m) { return dinBtn('timer', '', m + ' min', '', ' data-m="' + m + '"'); }).join('') + dinBtn('voice', '', D.voice ? 'Echo on' : 'Echo off', D.voice ? 'on' : '', ' data-on="' + (D.voice ? 0 : 1) + '"') +
+      (did.length && dinAll ? dinBtn('reset', '', 'Start over', '', ' data-sure="Clear every tick and timer for the day?"') : '') + '</div>';
+  }
+  /* The clocks move every second; the page is redrawn only when something falls due. */
+  function dinTick() {
+    if (!V || !V.dinner || page !== 'dinner' || document.hidden) return; var t = Date.now() / 1000, C = 2 * Math.PI * 44;
+    document.querySelectorAll('[data-end]').forEach(function (e) { var l = +e.dataset.end - t, w = l <= 0 ? 'Ready' : left(l); if (e.textContent !== w) e.textContent = w; });
+    document.querySelectorAll('[data-ring]').forEach(function (e) { e.setAttribute('stroke-dasharray', (C * Math.max(0, Math.min(1, (+e.dataset.ring - t) / +e.dataset.len))).toFixed(1) + ' ' + C.toFixed(1)); });
+    document.querySelectorAll('[data-in]').forEach(function (e) { var w = inWords(+e.dataset.in - t); if (e.textContent !== w) e.textContent = w; });
+    var k = V.dinner.steps.filter(function (s) { return !s.done && s.due <= t + 30; }).length + '/' + V.dinner.steps.filter(function (s) { return s.end && s.end <= t; }).length + '/' + V.dinner.timers.filter(function (x) { return x.end <= t; }).length;
+    if (k !== dinKey) { dinKey = k; paint(); }
   }
   function fryerTile() {
     var f = V.fryer; if (!f) return '';
@@ -1341,7 +1406,7 @@
     // The visual timetable app (its own container), shown full size inside the dashboard.
     return '<iframe class="tt-frame" src="' + esc(V.timetable) + '" title="Visual timetable"></iframe>';
   }
-  var PAGES = { cameras: pgCameras, timetable: pgTimetable, home: pgHome, devices: pgDevices, media: pgMedia, gaming: pgGaming, calendar: pgCalendar, energy: pgEnergy, weather: pgWeather, system: pgSystem };
+  var PAGES = { dinner: pgDinner, cameras: pgCameras, timetable: pgTimetable, home: pgHome, devices: pgDevices, media: pgMedia, gaming: pgGaming, calendar: pgCalendar, energy: pgEnergy, weather: pgWeather, system: pgSystem };
 
   /* ---------------- drawing and data ---------------- */
   function clockText() { return new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }); }
@@ -1349,6 +1414,7 @@
   function draw() {
     if (!V) return;
     if (OLD_PAGES[page]) page = OLD_PAGES[page];
+    if (page === 'dinner' && !V.dinner) page = 'home';
     if (!PAGES[page] || (page === 'weather' && !V.weather) || (page === 'cameras' && !(V.cameras || []).length)) page = 'home';
     if (document.body.classList.contains('asleep')) { bellBanner(); return; }
     drawNav(); bellBanner();
@@ -1443,6 +1509,8 @@
     else if (a === 'night_show') { nightShow = true; nightTick(); }
     else if (a === 'echo_ask') echoAsk();
     else if (a === 'airer') airerAsk(b.dataset.e);
+    else if (a === 'din') { var dd = b.dataset, dm = dd.m === undefined ? {} : { mins: +dd.m }; if (dd.sure && !confirm(dd.sure)) return; act(Object.assign({ action: 'dinner_' + dd.do, id: dd.id || '', label: dd.label || '', on: dd.on === '1' }, dm)); }
+    else if (a === 'din_all') { dinAll = !dinAll; draw(); }
     else if (a === 'echo_sel') { echoSel = b.dataset.dev; draw(); }
     else if (a === 'alexa') { act({ action: 'alexa', device: b.dataset.dev, command: b.dataset.cmd }); toast(b.classList.contains('appt') ? 'Asking Alexa: ' + b.textContent : 'Sent'); }
     else if (a === 'm_launch') { act({ entity: e, action: 'launch', value: b.dataset.app }); toast('Opening ' + b.textContent.replace('On now', '')); }
@@ -1486,6 +1554,7 @@
   tick(); setInterval(tick, 1000); nightTick(); setInterval(nightTick, 1000);
   load();
   // Countdowns, greetings and "now" markers move on with the clock.
+  setInterval(dinTick, 1000);
   setInterval(function () { var m = new Date().getMinutes(); if (m !== lastMin) { lastMin = m; if (V) paint(); } }, 1000);
   setInterval(function () { if (V && page === 'cameras' && !live && !document.hidden && V.cameras.some(function (c) { return !c.recorded && !c.snap; })) paint(); }, 10000);
   /* Pick up a new version after the nightly update without anyone touching the screen. */
