@@ -23,7 +23,7 @@
     system: 'M3 12h4l3-8 4 16 3-8h4',
     power: 'M12 3v9M6.3 6.3a8 8 0 1 0 11.4 0',
     sofa: 'M5 11V8a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v3M3 13a2 2 0 0 1 4 0v2h10v-2a2 2 0 0 1 4 0v5H3zM6 18v2M18 18v2', pan: 'M12 3v5M6 14a6 6 0 0 1 12 0zM10 14a2 2 0 0 0 4 0', door: 'M6 21V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17M3 21h18M14.5 12h.01', stairs: 'M3 20h5v-4h4v-4h4V8h5', bed: 'M3 19V6M3 16h18v3M21 16v-3a3 3 0 0 0-3-3h-8v6M6.5 12.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3z', desk: 'M3 9h18M5 9v11M19 9v11M14 9v5h5M8 5h6v4H8z', shower: 'M4 12h16v2a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM6 12V6a2 2 0 0 1 4 0M7 19l-1 2M17 19l1 2', bulb: 'M9 18h6M10 21h4M12 3a6 6 0 0 0-3.8 10.6c.7.6 1.1 1.4 1.3 2.4h5c.2-1 .6-1.8 1.3-2.4A6 6 0 0 0 12 3z', plug: 'M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4', drop: 'M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.500 6-11 6-11z', heat: 'M10 13.500V5a2 2 0 0 1 4 0v8.500a4 4 0 1 1-4 0zM12 10v6', fan: 'M12 12a2 2 0 1 0 0-.01M12 10c-2-5 1-7 3-6s2 4-1.500 6.500M14 12.500c5-1.500 6.500 1.500 5.300 3.300s-4 1.200-6-2.300M10.500 13.500c-3.500 4-6.500 2.500-6.800.300s2-3.800 6.300-2.800', robot: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8.500a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM6 15h12', fryer: 'M7 3h10a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM5 10h14M10 14h4v3h-4zM9 6.500h6', again: 'M20 11a8 8 0 1 0-2.3 6.3M20 5v6h-6', keep: 'M6 4h12v17l-6-4.5L6 21z', save: 'M12 4v11M7 11l5 5 5-5M5 20h14', cameras: 'M4 8h11a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1zM16 11.5l5-2.5v7l-5-2.5', bell: 'M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5h4', search: 'M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5 20 20', close: 'M6 6l12 12M18 6 6 18', flame: 'M12 3c1 3 5 5 5 10a5 5 0 0 1-10 0c0-2 1-3.5 2-4.5 0 2 1 3 2 3 0-3-1-5 1-8.5z', check: 'M5 12.5l4.5 4.5L19 7.5', play: 'M7 5l12 7-12 7z', prev: 'M6 5v14M18 5L8 12l10 7z', next: 'M18 5v14M6 5l10 7-10 7z',
-    volup: 'M4 9h4l5-4v14l-5-4H4zM17 9v6M14 12h6', voldn: 'M4 9h4l5-4v14l-5-4H4zM15 12h5', mute: 'M4 9h4l5-4v14l-5-4H4zM16 9l5 6M21 9l-5 6',
+    volup: 'M4 9h4l5-4v14l-5-4H4zM17 9v6M14 12h6', voldn: 'M4 9h4l5-4v14l-5-4H4zM15 12h5', mute: 'M4 9h4l5-4v14l-5-4H4zM16 9l5 6M21 9l-5 6', shuffle: 'M3 7h4l10 10h4M3 17h4l3-3M14 10l3-3h4M18 4l3 3-3 3M18 14l3 3-3 3', repeat: 'M4 12V9a3 3 0 0 1 3-3h13M17 3l3 3-3 3M20 12v3a3 3 0 0 1-3 3H4M7 21l-3-3 3-3', moon: 'M20 14.5A8.5 8.5 0 1 1 9.5 4 7 7 0 0 0 20 14.5z', radio: 'M4 9h16v11H4zM7 9l10-5M8.5 14.5m-2 0a2 2 0 1 0 4 0a2 2 0 1 0-4 0M14 13h3M14 16h3',
     more: 'M5 12h.01M12 12h.01M19 12h.01', pause: 'M8 5v14M16 5v14', dinner: 'M12 7a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM12 10a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM3 5v5a1.5 1.5 0 0 0 3 0V5M4.5 11.5V21M21 5c-2 1-2.5 4-2.5 7H21V5zM21 12v9', timetable: 'M4 5h16v15H4zM4 9h16M9 13h2M9 16h2M13 13h4M13 16h4M8 3v4M16 3v4', darts: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10zM12 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2zM14 10l7-7M18 3h3v3', game: 'M6 9h12a4 4 0 0 1 3.9 4.9l-.8 3.4a2.3 2.3 0 0 1-4 1L15 16H9l-2.1 2.3a2.3 2.3 0 0 1-4-1l-.8-3.4A4 4 0 0 1 6 9zM8 11v4M6 13h4M15.5 12.5h.01M17.5 14.5h.01', music: 'M9 18V5l12-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM21 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z',
     off: 'M3 3l18 18M9 18h6M10 21h4M8.2 8.2A6 6 0 0 0 8.5 13.9c.6.5 1 1.2 1 2.1h5c0-.4.1-.8.2-1.1M17.6 13.5A6 6 0 0 0 9.4 3.6'
   };
@@ -690,7 +690,7 @@
   }
   function dinReset(did) { return did.length && (dinAll.dinner || dinAll.tea) ? '<div class="dn-q">' + dinBtn('reset', '', 'Start over', '', ' data-sure="Clear every tick and timer for the day?"') + '</div>' : ''; }
   function dinQuick(D) {
-    return '<div class="dn-q"><span class="small">' + (WALL.matches ? 'Quick' : 'Quick timer') + '</span>' + [3, 5, 10, 20].map(function (m) { return dinBtn('timer', '', m + ' min', '', ' data-m="' + m + '"'); }).join('') + dinBtn('voice', '', D.voice ? 'Echo on' : 'Echo off', D.voice ? 'on' : '', ' data-on="' + (D.voice ? 0 : 1) + '"') + '</div>';
+    return '<div class="dn-q"><span class="small">' + (WALL.matches ? 'Quick' : 'Quick timer') + '</span>' + [3, 5, 10, 20].map(function (m) { return dinBtn('timer', '', m + ' min', '', ' data-m="' + m + '"'); }).join('') + dinBtn('voice', '', D.voice ? 'Echo on' : 'Echo off', D.voice ? 'on' : '', ' data-on="' + (D.voice ? 0 : 1) + '"') + '<button class="btn' + (chimeOn() ? ' on' : '') + '" data-act="din_chime">' + (chimeOn() ? 'Chime on' : 'Chime off') + '</button></div>';
   }
   /* The clocks move every second; the page is redrawn only when something falls due. */
   function dinTick() {
@@ -794,11 +794,11 @@
     return d <= 0 ? 'today' : d === 1 ? 'yesterday' : d + ' days ago';
   }
   var TV_VOL_MAX = 25;
-  function ctrlRow(m, big) {
+  function ctrlRow(m, big, extra) {
     var playing = m.state === 'playing';
-    return '<div class="mc-ctrls"><button class="ib' + (big ? ' lg' : '') + '" data-act="m_previous" data-e="' + m.entity + '" aria-label="Previous">' + ic('prev', 22) + '</button>' +
+    return '<div class="mc-ctrls' + (extra ? ' ex' : '') + '">' + (extra ? extra[0] : '') + '<button class="ib' + (big ? ' lg' : '') + '" data-act="m_previous" data-e="' + m.entity + '" aria-label="Previous">' + ic('prev', 22) + '</button>' +
       '<button class="ib xl" data-act="m_play_pause" data-e="' + m.entity + '" aria-label="Play or pause">' + ic(playing ? 'pause' : 'play', 26) + '</button>' +
-      '<button class="ib' + (big ? ' lg' : '') + '" data-act="m_next" data-e="' + m.entity + '" aria-label="Next">' + ic('next', 22) + '</button>' +
+      '<button class="ib' + (big ? ' lg' : '') + '" data-act="m_next" data-e="' + m.entity + '" aria-label="Next">' + ic('next', 22) + '</button>' + (extra ? extra[1] + '<span class="mc-br"></span>' : '') +
       (m.volume != null ? '<button class="ib' + (m.muted ? ' on' : '') + '" data-act="m_mute" data-v="' + (m.muted ? 0 : 1) + '" data-e="' + m.entity + '" aria-label="Mute">' + ic('mute') + '</button>' +
         (function () {
           // The TV's own scale tops out at 25 here (20 is normal): the slider covers 0 to 25, shown as a percentage of that.
@@ -820,8 +820,15 @@
       (on ? ctrlRow(m) : '<button class="btn pri" data-act="m_toggle" data-e="' + m.entity + '" style="align-self:flex-start">Turn on</button>') + '</div></div>';
   }
   /* Echo player: ask Alexa to play things, as if said out loud. Works through the Spotify linked to Alexa. */
-  var ECHO_TILES = [['Liked songs', 'play my liked songs on Spotify', '#1DB954'], ['Discover', 'play Discover Weekly on Spotify', '#1A8D4A'],
-    ['Kids\u2019 songs', 'play kids songs on Spotify', '#C27F22'], ['Calm music', 'play calm music on Spotify', '#4F7CAC'], ['Radio 2', 'play BBC Radio 2', '#E4572E']];
+  function echoTiles() {
+    var d = new Date(), m = d.getMonth(), xmas = m === 11 && d.getDate() < 27, spooky = m === 9 && d.getDate() > 20;
+    return [['Liked songs', 'play my liked songs on Spotify', '#1DB954'], xmas ? ['Christmas', 'play Christmas songs on Spotify', '#B3261E'] : spooky ? ['Halloween', 'play Halloween songs on Spotify', '#D9660B'] : ['Party', 'play party hits on Spotify', '#B3269A'],
+      ['Kids\u2019 songs', 'play kids songs on Spotify', '#C27F22'], ['Radio 2', 'play BBC Radio 2', '#E4572E'],
+      ['Discover', 'play Discover Weekly on Spotify', '#1A8D4A'], ['Dinner jazz', 'play dinner jazz on Spotify', '#7A4EB0'], ['Calm music', 'play calm music on Spotify', '#4F7CAC'], ['80s hits', 'play 80s hits on Spotify', '#C2376B']];
+  }
+  // "Winter Wonderland - Remastered 2006" and "(with …)" confuse Alexa, so ask for the plain name and the first performer.
+  function askSong(t, who) { return 'play the song ' + t.replace(/\s+-\s+.*$/, '').replace(/\s*[([].*?[)\]]/g, '').trim() + ' by ' + who.split(/,| & /)[0].trim() + ' on Spotify'; }
+  function songName(t) { return t.replace(/\s+-\s+[^-]*(remaster|version|mix|edit|live|mono|stereo)[^-]*$/i, ''); }
   var echoSel = null;
   // What to say to Alexa for something typed in the Play box.
   // Saying what kind of thing it is ("the song …", "the playlist …") makes Alexa far more accurate.
@@ -905,20 +912,32 @@
     var say = function (cmd, icn, label, cls) { return '<button class="ib' + (cls || '') + '" data-act="alexa"' + d + ' data-cmd="' + esc(cmd) + '" aria-label="' + label + '">' + ic(icn, cls ? 26 : 22) + '</button>'; };
     var pick = list.length > 1 ? '<div class="echo-pick">' + list.map(function (y) {
       return '<button class="chip' + (y.id === x.id ? ' on' : '') + '" data-act="echo_sel" data-dev="' + y.id + '">' + esc(y.group ? y.name : (y.area || y.name)) + '</button>'; }).join('') + '</div>' : '';
-    var music = !!x.title && (playing || x.state === 'paused'), tc = music ? tint(art) : '';
-    return '<div class="mcard echo' + (music ? ' music' : '') + '"' + (art ? ' style="--art:url(\'' + esc(art) + '\')' + (tc ? ';--wv:' + tc : '') + '"' : '') + '><div class="np-bg"></div>' +
-      '<div class="art mc-art"' + (art ? ' style="background-image:url(\'' + esc(art) + '\')"' : ' style="background:linear-gradient(150deg,rgba(0,0,0,.28),rgba(0,0,0,.6)),#1DB954"') + '>' + (x.picture ? '' : ic('music', 44)) + '</div>' +
+    var music = !!x.title && (playing || x.state === 'paused'), tc = music ? tint(art) : '', amp = x.amp && music;
+    var tog = function (a, on, icn, label) { return '<button class="ib tg' + (on ? ' on' : '') + '" data-act="m_' + a + '" data-v="' + (on ? 0 : 1) + '" data-e="' + x.amp + '" aria-pressed="' + !!on + '" aria-label="' + label + '">' + ic(icn, 22) + '</button>'; };
+    var ask = function (label, cmd, icn, c) { return '<button class="appt" data-act="alexa"' + d + ' data-cmd="' + esc(cmd) + '"' + (c ? ' style="--c:' + c + '"' : '') + '>' + (icn ? ic(icn, 18) : '') + '<span>' + esc(label) + '</span></button>'; };
+    var who = music && x.artist && !/^spotify$/i.test(x.artist) ? x.artist.split(/,| & /)[0].trim() : '';
+    var h = '<div class="mcard echo' + (music ? ' music' : ' quiet') + '"' + (art && music ? ' style="--art:url(\'' + esc(art) + '\')' + (tc ? ';--wv:' + tc : '') + '"' : '') + '><div class="np-bg"></div>' +
+      '<div class="art mc-art"' + (art && music ? ' style="background-image:url(\'' + esc(art) + '\')"' : ' style="background:linear-gradient(150deg,rgba(0,0,0,.28),rgba(0,0,0,.6)),#1DB954"') + '>' + (art && music ? '' : ic('music', 44)) + '</div>' +
       '<div class="mc-main">' + (pick || '<div class="np-dev"><span class="small">' + esc(x.name) + (x.area && !x.group ? ' \u00b7 ' + esc(x.area) : '') + '</span></div>') +
-      '<div class="mc-title">' + esc(x.title || (playing ? 'Playing' : 'Pick something to play')) + '</div>' +
-      (x.artist ? '<div class="np-sub">' + esc(x.artist) + '</div>' : '') + (music ? wave(playing, 36) : '') +
-      (x.amp ? ctrlRow({ entity: x.amp, state: x.state, volume: x.volume, muted: x.muted, cat: 'music' }) :
+      '<div class="mc-title">' + esc(music ? songName(x.title) : playing ? 'Playing' : 'Pick something to play') + '</div>' +
+      (music && x.artist ? '<div class="np-sub">' + esc(x.artist) + '</div>' : '') + (music && x.album && x.album !== x.title ? '<div class="np-from">From ' + esc(x.album) + '</div>' : '') + (music ? wave(playing, 36) : '') +
+      (x.amp ? ctrlRow({ entity: x.amp, state: x.state, volume: x.volume, muted: x.muted, cat: 'music' }, false, amp ? [tog('shuffle', x.shuffle, 'shuffle', 'Shuffle'), tog('repeat', x.repeat && x.repeat !== 'off', 'repeat', 'Repeat')] : null) :
       '<div class="mc-ctrls">' + (playing ? say('pause', 'pause', 'Pause') : say('resume', 'play', 'Play')) + say('next', 'next', 'Next') +
-      say('volume down', 'voldn', 'Volume down') + say('volume up', 'volup', 'Volume up') + '</div>') + '</div></div>' +
-      '<div class="apps five">' + '<button class="appt ask-t" data-act="echo_ask">' + ic('search', 18) + '<span>Play\u2026</span></button>' +
-      // Recent requests first, then the standard tiles, four in all.
-      (V.echo_recent || []).slice(0, 4).map(function (r) { return [r.replace(/^play (the (song|album|playlist) |songs by )?/i, '').replace(/ on spotify$/i, ''), echoCmd(r), '#3B4A5C']; }).concat(ECHO_TILES).slice(0, 4).map(function (t) {
-        return '<button class="appt" style="--c:' + t[2] + '" data-act="alexa"' + d + ' data-cmd="' + esc(t[1]) + '"><span>' + esc(t[0]) + '</span></button>'; }).join('') + '</div>';
+      say('volume down', 'voldn', 'Volume down') + say('volume up', 'volup', 'Volume up') + '</div>') + '</div></div>';
+    // What to do next with whatever is on.
+    h += '<div class="apps mu-do"><button class="appt ask-t" data-act="echo_ask">' + ic('search', 18) + '<span>Find a song\u2026</span></button>' +
+      (who ? ask('More ' + who, 'play songs by ' + who + ' on Spotify', 'music') + ask('Similar songs', 'play ' + who + ' radio on Spotify', 'radio') : '') +
+      (music ? ask('Stop in 30 min', 'stop playing in 30 minutes', 'moon') : '') + '</div>';
+    // Things asked for before, one button for each name, then the standing favourites.
+    var had = {}, mine = (V.echo_recent || []).map(function (r) { return [r.replace(/^play (the (song|album|playlist) |songs by )?/i, '').replace(/ on spotify$/i, ''), echoCmd(r), '#3B4A5C']; })
+      .filter(function (r) { var k = r[0].toLowerCase(); return had[k] ? false : (had[k] = true); }).slice(0, 2);
+    h += '<div class="mu-h">Quick picks</div><div class="apps mu-q">' + echoTiles().slice(0, 8 - mine.length).concat(mine).map(function (t) { return ask(t[0], t[1], '', t[2]); }).join('') + '</div>';
+    var pl = (V.played || []).filter(function (p) { return !(music && p.t === x.title); });
+    if (pl.length) h += '<div class="mu-h">Played lately<span class="small">Tap to hear it again</span></div><div class="mu-l">' + pl.slice(0, 10).map(function (p) {
+      return '<button class="mu-s" data-act="alexa"' + d + ' data-cmd="' + esc(askSong(p.t, p.a)) + '"><span class="mu-a"' + (p.p ? ' style="background-image:url(\'' + esc(p.p) + '\')"' : '') + '>' + (p.p ? '' : ic('music', 18)) + '</span><span class="mu-t"><b>' + esc(songName(p.t)) + '</b><i>' + esc(p.a) + '</i></span><span class="small">' + agoShort(p.at) + '</span>' + ic('play', 18) + '</button>'; }).join('') + '</div>';
+    return h;
   }
+  function agoShort(at) { var m = Math.max(0, Math.round((Date.now() / 1000 - at) / 60)); return m < 2 ? 'Just now' : m < 60 ? m + ' min ago' : m < 1440 ? new Date(at * 1000).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : new Date(at * 1000).toLocaleDateString('en-GB', { weekday: 'short' }); }
   /* A dartboard that lights up where this visit's darts landed (or the last visit's, faded, between visits). */
   var BOARD = [20, 1, 18, 4, 13, 6, 10, 15, 2, 17, 3, 19, 7, 16, 8, 11, 14, 9, 12, 5];
   function segKey(seg) {
@@ -989,7 +1008,7 @@
     var echos = V.echos || [];
     var echoMedia = echos.map(function (x) { return x.media; }).concat(echos.map(function (x) { return x.amp; }));
     if (speaker && echoMedia.indexOf(speaker.entity) >= 0) speaker = null;
-    html += '<section class="card msec"><h2>' + ic('music', 20) + 'Listen</h2>';
+    html += '<section class="card msec mu"><h2>' + ic('music', 20) + 'Listen</h2>';
     if (musicOnTv) html += playerCard(tv, 'music', { label: tv.app + ' on ' + tv.name, title: tv.title || tv.app });
     else if (echos.length) html += echoCard(echos);
     else if (speaker) html += playerCard(speaker, 'music', {});
@@ -1434,6 +1453,32 @@
   }
   /* Any tall, upright screen bigger than a phone dims, whatever size its browser says it is. Neither side of a folding phone is this tall. */
   var TALL = window.matchMedia('(orientation: portrait) and (min-width: 600px) and (min-height: 1100px)');
+  /* A chime when a big meal needs someone: a job is due, or something has finished cooking. It rings on whichever page is
+     open, and again every two minutes (three times in all) until the job is ticked. Each screen has its own switch. */
+  var AC = null, rung = {}, rungAt = Date.now();
+  function chimeOn() { var c = null; try { c = localStorage.getItem('dinchime'); } catch (e) {} return c === null ? WALL.matches || TALL.matches : c === '1'; }
+  function chimeWake() { try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); if (AC.state === 'suspended') AC.resume(); } catch (e) {} }
+  function chime(done) {
+    chimeWake(); if (!AC) return; var t = AC.currentTime + .05, notes = done ? [1047, 1319, 1568, 1047, 1319, 1568] : [784, 1047, 784, 1047];
+    notes.forEach(function (f, i) {
+      var o = AC.createOscillator(), g = AC.createGain(), at = t + i * .24; o.type = 'triangle'; o.frequency.value = f; o.connect(g); g.connect(AC.destination);
+      g.gain.setValueAtTime(.0001, at); g.gain.exponentialRampToValueAtTime(.7, at + .02); g.gain.exponentialRampToValueAtTime(.0001, at + .55); o.start(at); o.stop(at + .6);
+    });
+  }
+  function chimeTick() {
+    var D = V && V.dinner; if (!D || !D.steps || !D.near || !chimeOn()) return;
+    var t = Date.now() / 1000, want = 0;
+    D.steps.map(function (s) { return s.done ? null : s.start && s.mins && !s.off ? ['e' + s.id + Math.round(s.end), s.end, 2] : s.start ? null : ['d' + s.id, s.due, 1]; })
+      .concat((D.timers || []).map(function (q) { return ['t' + q.id, q.end, 2]; })).forEach(function (q) {
+        if (!q || q[1] > t) return;
+        // Whatever was already waiting when this page opened stays quiet.
+        var r = rung[q[0]] || (rung[q[0]] = { n: q[1] < rungAt / 1000 - 5 ? 3 : 0, at: 0 }); if (r.n >= 3 || t - r.at < 120) return;
+        r.n++; r.at = t; want = Math.max(want, q[2]);
+      });
+    if (want) { window.__chimes = (window.__chimes || 0) + 1; chime(want === 2); }
+  }
+  document.addEventListener('pointerdown', chimeWake, true);
+  setInterval(chimeTick, 1000);
   function nightWhy() {
     var size = window.innerWidth + ' \u00d7 ' + window.innerHeight, wait = Math.ceil((IDLE - (Date.now() - touched)) / 1000);
     if (!NIGHT.on) return 'Switched off.';
@@ -1583,9 +1628,10 @@
     else if (a === 'airer') airerAsk(b.dataset.e);
     else if (a === 'din') { var dd = b.dataset, dm = dd.m === undefined ? {} : { mins: +dd.m }; if (dd.sure && !confirm(dd.sure)) return; act(Object.assign({ action: 'dinner_' + dd.do, id: dd.id || '', label: dd.label || '', on: dd.on === '1' }, dm)); }
     else if (a === 'din_all') { dinAll[b.dataset.id] = !dinAll[b.dataset.id]; draw(); }
+    else if (a === 'din_chime') { var co = !chimeOn(); try { localStorage.setItem('dinchime', co ? '1' : '0'); } catch (e) {} if (co) chime(false); draw(); }
     else if (a === 'din_fold') { dinFlip(b.dataset.key, b.dataset.on === '1'); draw(); }
     else if (a === 'echo_sel') { echoSel = b.dataset.dev; draw(); }
-    else if (a === 'alexa') { act({ action: 'alexa', device: b.dataset.dev, command: b.dataset.cmd }); toast(b.classList.contains('appt') ? 'Asking Alexa: ' + b.textContent : 'Sent'); }
+    else if (a === 'alexa') { act({ action: 'alexa', device: b.dataset.dev, command: b.dataset.cmd }); toast(b.classList.contains('appt') ? 'Asking Alexa: ' + b.textContent : b.classList.contains('mu-s') ? 'Asking Alexa: ' + b.querySelector('b').textContent.replace(/\s*[([].*$/, '') : 'Sent'); }
     else if (a === 'm_launch') { act({ entity: e, action: 'launch', value: b.dataset.app }); toast('Opening ' + b.textContent.replace('On now', '')); }
     else if (a === 'm_source') { act({ entity: e, action: 'source', value: b.dataset.src }); toast(b.dataset.src); }
     else if (a.indexOf('m_') === 0) { act({ entity: e, action: a.slice(2), value: b.dataset.v === '1' }); }

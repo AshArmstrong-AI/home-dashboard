@@ -177,6 +177,12 @@ def poll_loop():
                 states = STATE['states']
                 STATE['updated'] = t
             try:
+                played_look(states)
+                if STATE.get('echos') and not PLAYED_SEEN['filled']:
+                    played_fill()
+            except Exception as ex:
+                print('played: %r' % ex, flush=True)
+            try:
                 fryer_tick(states)
             except Exception as ex:
                 print('fryer: %r' % ex, flush=True)
@@ -222,7 +228,7 @@ def poll_loop():
                         if re.search(r'fire ?tv|voice service|app$', model + ' ' + name, re.I):
                             continue
                         echos.append({'id': p2[1].strip(), 'name': re.sub(r"^\w+'s ", '', name), 'model': model,
-                                      'media': amp.get(name.lower()) or p2[4].strip(), 'amp': amp.get(name.lower(), ''),
+                                      'media': amp.get(name.lower()) or p2[4].strip(), 'amp': amp.get(name.lower(), ''), 'own': p2[4].strip(),
                                       'area': p2[5].strip(), 'announce': p2[6].strip(), 'group': 'group' in model.lower()})
                     echos.sort(key=lambda x: (x['group'], x['name']))
                     # Every other Alexa player (a Fire TV stick, for one) stays off the dashboard.
@@ -485,6 +491,69 @@ try:
         ECHO_RECENT = [str(x) for x in json.load(f)][:8]
 except (OSError, ValueError):
     ECHO_RECENT = []
+
+# ---------------------------------------------------------------- songs the Echos have played
+
+PLAYED_FILE = os.path.join(DATA_DIR, 'played.json')
+try:
+    with open(PLAYED_FILE) as f:
+        PLAYED = [x for x in json.load(f) if isinstance(x, dict) and x.get('t')][:30]
+except (OSError, ValueError):
+    PLAYED = []
+SONG = {}           # speaker -> (what it is playing, when that began)
+PLAYED_SEEN = {'filled': False}
+
+def is_song(a):
+    """A real song: it has a performer, and is not one of Spotify's adverts."""
+    t, who = (a.get('media_title') or '').strip(), (a.get('media_artist') or '').strip()
+    return len(t) > 1 and bool(who) and who.lower() != 'spotify' and not re.match(r'(advert|spotify)', t, re.I)
+
+def played_add(a, at):
+    t, who = a['media_title'].strip()[:120], a['media_artist'].strip()[:120]
+    old = next((x for x in PLAYED if x['t'] == t and x['a'] == who), None)
+    if old:
+        PLAYED.remove(old)
+    pic = a.get('entity_picture') or ''
+    # Only a full web address still works tomorrow; Home Assistant's own links expire.
+    PLAYED.insert(0, {'t': t, 'a': who, 'p': pic if pic.startswith('https://') else (old or {}).get('p', ''), 'at': int(at)})
+    del PLAYED[30:]
+
+def played_save():
+    try:
+        with open(PLAYED_FILE + '.tmp', 'w') as f:
+            json.dump(PLAYED, f)
+        os.replace(PLAYED_FILE + '.tmp', PLAYED_FILE)
+    except OSError as ex:
+        print('played save: %r' % ex, flush=True)
+
+def played_look(states):
+    """Notes each new song. Called whenever something changes."""
+    for x in STATE.get('echos', []):
+        st = states.get(x['media'])
+        if x['group'] or not st:
+            continue
+        a = st.get('attributes', {}); key = (st.get('state') == 'playing' and a.get('media_title'), a.get('media_artist'))
+        if SONG.get(x['media'], (None,))[0] == key:
+            continue
+        first = x['media'] not in SONG
+        SONG[x['media']] = (key, 0 if first else time.time())
+        if key[0] and is_song(a) and not (first and PLAYED and PLAYED[0]['t'] == a['media_title'].strip()):
+            played_add(a, time.time()); played_save()
+
+def played_fill():
+    """The first time, starts the list from what Home Assistant remembers of the last day."""
+    PLAYED_SEEN['filled'] = True
+    ents = [x['media'] for x in STATE.get('echos', []) if x['media'] and not x['group']]
+    if PLAYED or not ents:
+        return
+    start = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=1)).strftime('%Y-%m-%dT%H:%M:%S+00:00')
+    rows = ha('GET', '/api/history/period/%s?significant_changes_only=0&filter_entity_id=%s' % (urllib.parse.quote(start), ','.join(ents)))
+    songs = [(parse_ts(r['last_updated']).timestamp(), r['attributes']) for one in rows for r in one
+             if r.get('state') == 'playing' and r.get('attributes') and is_song(r['attributes'])]
+    for at, a in sorted(songs, key=lambda q: q[0]):
+        played_add(a, at)
+    if songs:
+        played_save(); changed()
 
 def echo_remember(text, forget=False):
     """The last 8 things asked for in the Play box, newest first."""
@@ -1168,11 +1237,11 @@ def build():
     return {'ok': ok, 'error': err, 'updated': upd, 'now': now().isoformat(timespec='seconds'), 'rooms': room_list, 'lights_on': lights_on,
             'media': media, 'bins': bins, 'calendars': cals, 'agenda': agenda, 'elec': elec, 'gas': gas, 'rates': rates, 'points': points,
             'solar': solar, 'battery': battery, 'system': system, 'weather': weather, 'power': power, 'house': house, 'windows': CFG.get('windows') or [], 'every_room': STATE.get('every_room', []), 'night': dict(NIGHT, **(CFG.get('night') or {})), 'darts': darts, 'timetable': CFG.get('timetable_url') or '',
-            'dinner': dinner_view(), 'echo_recent': ECHO_RECENT, 'night_usual': dict(NIGHT, **(CFG.get('night') or {}))['usual'] or USUAL['watts'], 'night_auto': USUAL['watts'],
+            'dinner': dinner_view(), 'echo_recent': ECHO_RECENT, 'played': PLAYED[:12], 'night_usual': dict(NIGHT, **(CFG.get('night') or {}))['usual'] or USUAL['watts'], 'night_auto': USUAL['watts'],
             'shopping': {'items': SHOP['items']} if SHOP['entity'] else None,
             'cameras': cameras(S), 'gear': gear(S), 'boys': TT['now'],
             'fryer': {'baskets': sorted(FRYER['baskets'].values(), key=lambda b: b['n']), 'sync': FRYER['sync'], 'floor': next((f for f in (place(e) for e in S if 'air_fryer' in e or 'airfryer' in e) if f), ''), 'area': next((STATE['areas'][e] for e in S if re.search('air_?fryer', e) and STATE['areas'].get(e)), '')} if FRYER['seen'] else None,
-            'echos': [dict(x, **echo_state(S.get(x['media']))) for x in STATE.get('echos', [])],
+            'echos': [dict(x, **echo_state(S.get(x['media']), S.get(x['own']) if x.get('own') and x['own'] != x['media'] else None, x['media'])) for x in STATE.get('echos', [])],
             'dart_day': {'visit': DARTS.get('visit', []), 'last': DARTS.get('last_visit'), 'visits': len(DARTS.get('visits', [])),
                          'best': max(DARTS.get('visits') or [0]), 'counts': DARTS.get('counts', {}), 'avg': round(sum(DARTS['visits']) / len(DARTS['visits']), 1) if DARTS.get('visits') else None,
                          'tons': sum(1 for v in DARTS.get('visits', []) if v >= 100), 'max': sum(1 for v in DARTS.get('visits', []) if v == 180)} if darts else None}
@@ -1208,11 +1277,17 @@ def view_when_changed(have, wait=25):
                 COND.wait(left)
         time.sleep(0.08)                      # gather changes that arrive together (a whole room switching off)
 
-def echo_state(st):
+def echo_state(st, own=None, media=''):
     if not st:
         return {'state': '', 'title': '', 'artist': '', 'picture': ''}
-    a = st.get('attributes', {})
-    return {'state': st.get('state', ''), 'title': a.get('media_title') or '', 'artist': a.get('media_artist') or '',
+    a = st.get('attributes', {}); state = st.get('state', '')
+    # Alexa Media Player can go on saying "playing" after the music stops. The other Alexa integration notices, so when it
+    # went quiet after this song began, the music has stopped.
+    if state == 'playing' and own and own.get('state') == 'idle':
+        quiet, began = parse_ts(own.get('last_changed') or ''), parse_ts(st.get('last_changed') or '')
+        if quiet and began and quiet.timestamp() > max(began.timestamp(), SONG.get(media, (0, 0))[1]) + 5:
+            return {'state': 'idle', 'title': '', 'artist': '', 'picture': '', 'volume': round(a['volume_level'] * 100) if a.get('volume_level') is not None else None, 'muted': bool(a.get('is_volume_muted'))}
+    return {'state': state, 'album': a.get('media_album_name') or '', 'shuffle': a.get('shuffle'), 'repeat': a.get('repeat'), 'title': a.get('media_title') or '', 'artist': a.get('media_artist') or '',
             'picture': a.get('entity_picture') or '', 'volume': round(a['volume_level'] * 100) if a.get('volume_level') is not None else None,
             'muted': bool(a.get('is_volume_muted')), 'source_app': a.get('source') or a.get('media_content_provider') or ''}
 
@@ -1716,6 +1791,8 @@ def do_action(b):
         if act in simple: return call('media_player', simple[act], {'entity_id': e})
         if act == 'mute': return call('media_player', 'volume_mute', {'entity_id': e, 'is_volume_muted': bool(b.get('value'))})
         if act == 'volume': return call('media_player', 'volume_set', {'entity_id': e, 'volume_level': max(0, min(100, int(b.get('value', 0)))) / 100})
+        if act == 'shuffle': return call('media_player', 'shuffle_set', {'entity_id': e, 'shuffle': bool(b.get('value'))})
+        if act == 'repeat': return call('media_player', 'repeat_set', {'entity_id': e, 'repeat': 'all' if b.get('value') else 'off'})
         if act == 'source': return call('media_player', 'select_source', {'entity_id': e, 'source': str(b.get('value', ''))})
         if act == 'launch':
             app = str(b.get('value', ''))
