@@ -957,7 +957,7 @@
     var now = {}; (visit || []).forEach(function (x) { var k = segKey(x.seg); if (k) now[k] = (now[k] || 0) + 1; });
     var lit = live ? '#F5B841' : 'rgba(245,184,65,.55)';
     var fill = function (k, base) { return now[k] ? lit : base; };
-    var out = '<svg class="dboard' + (live ? ' live' : '') + '" viewBox="-12 -12 224 224" role="img" aria-label="Where this visit\u2019s darts landed">';
+    var out = '<svg class="dboard' + (live ? ' thr' : '') + '" viewBox="-12 -12 224 224" role="img" aria-label="Where this visit\u2019s darts landed">';
     BOARD.forEach(function (n, i) {
       var a1 = i * 18 - 9, a2 = a1 + 18, dark = i % 2 === 0;
       var ring = [['S', 9.4, 58], ['T', 58, 63], ['S', 63, 92], ['D', 92, 98]];
@@ -984,7 +984,7 @@
     var dartsToday = get(/darts today/i), c = day.counts || {};
     return '<section class="card msec"><h2>' + ic('darts', 20) + 'Darts' + (board ? '<span class="small" style="font-weight:400;margin-left:6px">· ' + esc(board) + ' board</span>' : '') + '</h2>' +
       '<div class="dgrid">' + boardSvg(v, live) +
-      '<div class="dright"><div class="dvisit' + (live ? ' live' : '') + '"><div class="dv-h"><span class="small">' + (live ? 'This visit' : v.length ? 'Last visit' : (+dartsToday ? 'Ready' : 'No darts yet today')) + '</span><span class="num dtot">' + (v.length ? tot : '') + '</span></div>' +
+      '<div class="dright"><div class="dvisit' + (live ? ' thr' : '') + '"><div class="dv-h"><span class="small">' + (live ? 'This visit' : v.length ? 'Last visit' : (+dartsToday ? 'Ready' : 'No darts yet today')) + '</span><span class="num dtot">' + (v.length ? tot : '') + '</span></div>' +
       '<div class="dslots">' + slots + '</div></div>' +
       '<div class="dstats">' + stat(dartsToday || 0, 'Darts today') + stat(c.T || 0, 'Trebles') + stat(c.B || 0, 'Bulls') +
       stat(day.max || 0, '180s') + stat(day.visits ? day.best : null, 'Best visit') + stat(day.avg, 'Visit average') + '</div></div></div></section>';

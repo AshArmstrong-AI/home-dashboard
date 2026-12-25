@@ -370,7 +370,7 @@ select { background: var(--card2); color: var(--ink); border: 1px solid var(--li
 .dboard .now { stroke: #fff; stroke-width: 2; }
 .dright { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .dvisit { background: var(--card2); border: 1px solid var(--line2); border-radius: 14px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
-.dvisit.live { border-color: rgba(79,209,139,.55); background: linear-gradient(160deg, rgba(79,209,139,.12), transparent 70%), var(--card2); }
+.dvisit.thr { border-color: rgba(79,209,139,.55); background: linear-gradient(160deg, rgba(79,209,139,.12), transparent 70%), var(--card2); }
 .dv-h { display: flex; justify-content: space-between; align-items: baseline; }
 .dslots { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .dart { height: 44px; border-radius: 10px; border: 1px dashed var(--line2); display: grid; place-items: center; font: 600 18px 'Space Grotesk', sans-serif; color: var(--dim); }
@@ -849,3 +849,12 @@ button.hf-tip { width: 100%; text-align: left; cursor: pointer; font: inherit; f
   .mu .mu-l { flex: 1 1 0; min-height: 0; overflow-y: auto; scrollbar-width: none; align-content: start; }
 }
 @media (orientation: portrait) and (min-width: 900px) and (max-aspect-ratio: 7/10) { #main[data-page="media"] > .mu { zoom: 1.2; min-height: 480px; } }
+/* Gaming on the Cozyla: the game picture and the dartboard share the whole screen. */
+@media (orientation: portrait) and (min-width: 600px) and (max-width: 899px) and (min-height: 1100px) {
+  #main[data-page="gaming"] > .ph-gaming { flex: 1 1 0; min-height: 440px; } .ph-gaming .cover { object-position: 50% 42%; } .ph-gaming .ph-bg::after { background: linear-gradient(rgba(7,9,12,.6), rgba(7,9,12,.08) 28%, rgba(7,9,12,.12) 58%, rgba(7,9,12,.9)); }
+  .ph-gaming .ph-t h1 { font-size: 40px; } .ph-gaming .ph-t p { font-size: 19px; } .ph-gaming .gpow { width: 72px; height: 72px; }
+  #main[data-page="gaming"] > .msec { flex: none; } #main[data-page="gaming"] .dgrid { grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 12px; }
+  #main[data-page="gaming"] .dboard { width: clamp(280px, calc(100vh - 850px), 460px); height: auto; } #main[data-page="gaming"] .dright { width: 100%; }
+  #main[data-page="gaming"] .dv-h .small { font-size: 17px; } #main[data-page="gaming"] .dtot { font-size: 42px; } #main[data-page="gaming"] .dart { height: 56px; font-size: 26px; }
+  #main[data-page="gaming"] .dstats b { font-size: 26px; } #main[data-page="gaming"] .dstats span { font-size: 13px; }
+}
