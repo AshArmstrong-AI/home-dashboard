@@ -85,7 +85,9 @@ ALEXA_TPL = ("{% set ns = namespace(d=[]) %}{% for e in integration_entities('al
              # Lights hidden behind a group ("Hide members"), so the group is shown as one light.
              "{% for s in states.light if is_hidden_entity(s.entity_id) %}#HIDE\t{{ s.entity_id }}\n{% endfor %}"
              # The Alexa shopping list, from whichever Alexa integration has one.
-             "{% for i in ['alexa_devices', 'alexa_media'] %}{% for e in integration_entities(i) %}{% if e.startswith('todo.') and 'shopping' in e %}#SHOP\t{{ e }}\n{% endif %}{% endfor %}{% endfor %}")
+             "{% for i in ['alexa_devices', 'alexa_media'] %}{% for e in integration_entities(i) %}{% if e.startswith('todo.') and 'shopping' in e %}#SHOP\t{{ e }}\n{% endif %}{% endfor %}{% endfor %}"
+             # Spotify itself, which knows what is playing even when the Echo does not say.
+             "{% for e in integration_entities('spotify') %}{% if e.startswith('media_player.') %}#SPOT\t{{ e }}\n{% endif %}{% endfor %}")
 
 AREA_TPL_SIMPLE = ("{% for d in ['light','media_player','scene','switch'] %}{% for s in states[d] %}"
                    "{{ s.entity_id }}\t{{ area_name(s.entity_id) or '' }}\n{% endfor %}{% endfor %}")
@@ -177,9 +179,9 @@ def poll_loop():
                 states = STATE['states']
                 STATE['updated'] = t
             try:
-                played_look(states)
                 if STATE.get('echos') and not PLAYED_SEEN['filled']:
                     played_fill()
+                played_look(states)
             except Exception as ex:
                 print('played: %r' % ex, flush=True)
             try:
@@ -232,7 +234,8 @@ def poll_loop():
                                       'area': p2[5].strip(), 'announce': p2[6].strip(), 'group': 'group' in model.lower()})
                     echos.sort(key=lambda x: (x['group'], x['name']))
                     # Every other Alexa player (a Fire TV stick, for one) stays off the dashboard.
-                    every = set(amp.values()) | {l.split('\t')[1].strip() for l in lines if l.startswith('#ADMP\t')}
+                    STATE['spotify'] = [l.split('\t')[1].strip() for l in lines if l.startswith('#SPOT\t')]
+                    every = set(amp.values()) | set(STATE['spotify']) | {l.split('\t')[1].strip() for l in lines if l.startswith('#ADMP\t')}
                     keep = {x['media'] for x in echos} | {x['amp'] for x in echos}
                     with LOCK: STATE['echos'] = echos; STATE['alexa_skip'] = every - keep; STATE['hidden'] = {l.split('\t')[1].strip() for l in lines if l.startswith('#HIDE\t')}
                     shop_use(next((l.split('\t')[1].strip() for l in lines if l.startswith('#SHOP\t')), ''), states)
@@ -528,7 +531,7 @@ def played_save():
 
 def played_look(states):
     """Notes each new song. Called whenever something changes."""
-    for x in STATE.get('echos', []):
+    for x in STATE.get('echos', []) + [{'media': e, 'group': False} for e in STATE.get('spotify', [])]:
         st = states.get(x['media'])
         if x['group'] or not st:
             continue
@@ -544,8 +547,9 @@ def played_fill():
     """The first time, starts the list from what Home Assistant remembers of the last day."""
     PLAYED_SEEN['filled'] = True
     ents = [x['media'] for x in STATE.get('echos', []) if x['media'] and not x['group']]
-    if PLAYED or not ents:
+    if len(PLAYED) > 3 or not ents:
         return
+    PLAYED.clear()
     start = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=1)).strftime('%Y-%m-%dT%H:%M:%S+00:00')
     rows = ha('GET', '/api/history/period/%s?significant_changes_only=0&filter_entity_id=%s' % (urllib.parse.quote(start), ','.join(ents)))
     songs = [(parse_ts(r['last_updated']).timestamp(), r['attributes']) for one in rows for r in one
@@ -1241,7 +1245,7 @@ def build():
             'shopping': {'items': SHOP['items']} if SHOP['entity'] else None,
             'cameras': cameras(S), 'gear': gear(S), 'boys': TT['now'],
             'fryer': {'baskets': sorted(FRYER['baskets'].values(), key=lambda b: b['n']), 'sync': FRYER['sync'], 'floor': next((f for f in (place(e) for e in S if 'air_fryer' in e or 'airfryer' in e) if f), ''), 'area': next((STATE['areas'][e] for e in S if re.search('air_?fryer', e) and STATE['areas'].get(e)), '')} if FRYER['seen'] else None,
-            'echos': [dict(x, **echo_state(S.get(x['media']), S.get(x['own']) if x.get('own') and x['own'] != x['media'] else None, x['media'])) for x in STATE.get('echos', [])],
+            'echos': echo_list(S),
             'dart_day': {'visit': DARTS.get('visit', []), 'last': DARTS.get('last_visit'), 'visits': len(DARTS.get('visits', [])),
                          'best': max(DARTS.get('visits') or [0]), 'counts': DARTS.get('counts', {}), 'avg': round(sum(DARTS['visits']) / len(DARTS['visits']), 1) if DARTS.get('visits') else None,
                          'tons': sum(1 for v in DARTS.get('visits', []) if v >= 100), 'max': sum(1 for v in DARTS.get('visits', []) if v == 180)} if darts else None}
@@ -1290,6 +1294,23 @@ def echo_state(st, own=None, media=''):
     return {'state': state, 'album': a.get('media_album_name') or '', 'shuffle': a.get('shuffle'), 'repeat': a.get('repeat'), 'title': a.get('media_title') or '', 'artist': a.get('media_artist') or '',
             'picture': a.get('entity_picture') or '', 'volume': round(a['volume_level'] * 100) if a.get('volume_level') is not None else None,
             'muted': bool(a.get('is_volume_muted')), 'source_app': a.get('source') or a.get('media_content_provider') or ''}
+
+def echo_list(S):
+    out = [dict(x, **echo_state(S.get(x['media']), S.get(x['own']) if x.get('own') and x['own'] != x['media'] else None, x['media'])) for x in STATE.get('echos', [])]
+    sp = next((S[e] for e in STATE.get('spotify', []) if e in S and S[e].get('state') in ('playing', 'paused') and S[e]['attributes'].get('media_title')), None)
+    one = [x for x in out if not x['group']]
+    if not sp or not one or (sp['state'] == 'paused' and any(x['state'] == 'playing' for x in one)):
+        return out
+    # Music started from the Spotify app: Spotify says what and where, so the card shows that and its buttons go to Spotify.
+    plain = lambda t: re.sub(r"^\w+['\u2019]s ", '', str(t or '')).strip().lower()
+    where = sp['attributes'].get('source') or ''
+    x = next((q for q in one if plain(q['name']) == plain(where)), None)
+    here = x is not None; x = x or one[0]; vol = x.get('volume'); name = x['name']; area = x['area']
+    x.update(echo_state(sp), amp=sp['entity_id'], spotify=True)
+    if x.get('volume') is None:
+        x['volume'] = vol
+    x.update(name=name if here else (where or 'Spotify'), area=area if here else '')
+    return out
 
 # ---------------------------------------------------------------- cameras
 

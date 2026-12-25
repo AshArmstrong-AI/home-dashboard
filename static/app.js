@@ -930,7 +930,7 @@
       (music ? ask('Stop in 30 min', 'stop playing in 30 minutes', 'moon') : '') + '</div>';
     // Things asked for before, one button for each name, then the standing favourites.
     var had = {}, mine = (V.echo_recent || []).map(function (r) { return [r.replace(/^play (the (song|album|playlist) |songs by )?/i, '').replace(/ on spotify$/i, ''), echoCmd(r), '#3B4A5C']; })
-      .filter(function (r) { var k = r[0].toLowerCase(); return had[k] ? false : (had[k] = true); }).slice(0, 2);
+      .filter(function (r) { var k = r[0].toLowerCase().replace(/[^a-z0-9 ]/g, '').split(/ by /)[0].trim().slice(0, 14); return had[k] ? false : (had[k] = true); }).slice(0, 2);
     h += '<div class="mu-h">Quick picks</div><div class="apps mu-q">' + echoTiles().slice(0, 8 - mine.length).concat(mine).map(function (t) { return ask(t[0], t[1], '', t[2]); }).join('') + '</div>';
     var pl = (V.played || []).filter(function (p) { return !(music && p.t === x.title); });
     if (pl.length) h += '<div class="mu-h">Played lately<span class="small">Tap to hear it again</span></div><div class="mu-l">' + pl.slice(0, 10).map(function (p) {
