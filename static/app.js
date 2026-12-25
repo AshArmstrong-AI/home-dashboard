@@ -819,22 +819,22 @@
       '<div class="np-sub">' + esc(on ? ([m.artist, m.album].filter(Boolean).join(' · ') || (m.title && m.app && m.app !== m.title ? m.app : '')) : '') + '</div>' +
       (on ? ctrlRow(m) : '<button class="btn pri" data-act="m_toggle" data-e="' + m.entity + '" style="align-self:flex-start">Turn on</button>') + '</div></div>';
   }
-  /* Echo player: ask Alexa to play things, as if said out loud. Works with Spotify Free through the Echo. */
+  /* Echo player: ask Alexa to play things, as if said out loud. Works through the Spotify linked to Alexa. */
   var ECHO_TILES = [['Liked songs', 'play my liked songs on Spotify', '#1DB954'], ['Discover', 'play Discover Weekly on Spotify', '#1A8D4A'],
     ['Kids\u2019 songs', 'play kids songs on Spotify', '#C27F22'], ['Calm music', 'play calm music on Spotify', '#4F7CAC'], ['Radio 2', 'play BBC Radio 2', '#E4572E']];
   var echoSel = null;
   // What to say to Alexa for something typed in the Play box.
   // Saying what kind of thing it is ("the song …", "the playlist …") makes Alexa far more accurate.
-  // Playlist first: on Spotify Free, Alexa plays playlists, artists and albums (shuffled) but not single songs.
-  var ASK_KINDS = [['playlist', 'Playlist'], ['artist', 'Artist'], ['album', 'Album'], ['station', 'Radio'], ['song', 'Song']];
+  // Song first: with Spotify Premium, Alexa plays the exact song asked for. On Spotify Free it plays a mix instead.
+  var ASK_KINDS = [['song', 'Song'], ['artist', 'Artist'], ['album', 'Album'], ['playlist', 'Playlist'], ['station', 'Radio']];
   var ASK_HINT = {
-    playlist: 'One of your Spotify playlists, by its name. For one exact song, make a playlist with just that song in it.',
+    playlist: 'One of your Spotify playlists, by its name.',
     artist: 'Plays a shuffled mix of their songs.',
-    album: 'Plays the album, shuffled.',
+    album: 'Plays the album. Adding the artist helps.',
     station: 'A radio station, like \u201cBBC Radio 2\u201d or \u201cCapital FM\u201d.',
-    song: 'On Spotify Free, Alexa plays a mix based on the song, not always the song itself. A one-song playlist works better.'
+    song: 'Plays that song (needs Spotify Premium). Adding the artist helps, like \u201cYellow by Coldplay\u201d.'
   };
-  var askKind = 'playlist';
+  var askKind = 'song';
   function echoCmd(t, kind) {
     t = t.trim();
     if (/^play\b/i.test(t)) return t;
@@ -849,7 +849,7 @@
     var el = document.createElement('div'); el.className = 'ask-wrap'; el.id = 'ask';
     el.innerHTML = '<form class="ask card"><div class="ask-h"><b>Play on ' + esc(where) + '</b><button type="button" class="ib" data-x aria-label="Close">' + ic('close', 20) + '</button></div>' +
       '<div class="ask-kinds">' + ASK_KINDS.map(function (k) { return '<button type="button" class="chip' + (k[0] === askKind ? ' on' : '') + '" data-k="' + k[0] + '">' + k[1] + '</button>'; }).join('') + '</div>' +
-      '<div class="ask-row"><input id="askq" type="text" autocomplete="off" enterkeyhint="go" placeholder="Name of the playlist, artist, album or station">' +
+      '<div class="ask-row"><input id="askq" type="text" autocomplete="off" enterkeyhint="go" placeholder="Name of the song, artist, album or playlist">' +
       '<button class="btn pri" type="submit">' + ic('play', 18) + 'Play</button></div>' +
       '<div class="ask-tip" id="askwill">' + ASK_HINT[askKind] + '</div>' +
       (SMALL.matches ? '<button type="button" class="btn ask-sp" data-sp>' + ic('search', 18) + 'Find it in Spotify instead</button><div class="ask-tip">Plays the exact song: press play in Spotify, then choose the Echo there.</div>' : '') +
