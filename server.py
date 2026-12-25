@@ -1091,6 +1091,15 @@ def build():
         by_name[k] = ctl
     media = merged
 
+    # The Echos say one thing everywhere: Home and the menu use the same details as the Media page.
+    echos = echo_list(S)
+    for was, x in zip(STATE.get('echos', []), echos):
+        m = next((q for q in media if q['entity'] == was['media']), None)
+        if m and not was['group']:
+            m.update({k: x.get(k) or '' for k in ('state', 'title', 'artist', 'album', 'picture')})
+            m.update(entity=x.get('amp') or was['media'], volume=x.get('volume'), muted=bool(x.get('muted')), echo=True,
+                     name=x['name'] + (' \u00b7 ' + x['area'] if x.get('area') else ''))
+
     # Consoles: remember the last game, so the card has something to show when it's off.
     for m in media:
         if m['cat'] == 'game':
@@ -1245,7 +1254,7 @@ def build():
             'shopping': {'items': SHOP['items']} if SHOP['entity'] else None,
             'cameras': cameras(S), 'gear': gear(S), 'boys': TT['now'],
             'fryer': {'baskets': sorted(FRYER['baskets'].values(), key=lambda b: b['n']), 'sync': FRYER['sync'], 'floor': next((f for f in (place(e) for e in S if 'air_fryer' in e or 'airfryer' in e) if f), ''), 'area': next((STATE['areas'][e] for e in S if re.search('air_?fryer', e) and STATE['areas'].get(e)), '')} if FRYER['seen'] else None,
-            'echos': echo_list(S),
+            'echos': echos,
             'dart_day': {'visit': DARTS.get('visit', []), 'last': DARTS.get('last_visit'), 'visits': len(DARTS.get('visits', [])),
                          'best': max(DARTS.get('visits') or [0]), 'counts': DARTS.get('counts', {}), 'avg': round(sum(DARTS['visits']) / len(DARTS['visits']), 1) if DARTS.get('visits') else None,
                          'tons': sum(1 for v in DARTS.get('visits', []) if v >= 100), 'max': sum(1 for v in DARTS.get('visits', []) if v == 180)} if darts else None}
