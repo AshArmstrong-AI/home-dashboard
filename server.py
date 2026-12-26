@@ -1271,10 +1271,18 @@ def save_darts():
     except OSError:
         pass
 
-def bin_guess(bins, names, today):
+def bin_days(S):
+    """Days set by hand: Home Assistant's own date boxes ("Recycling day", "Rubbish day") if they are there, else the ones kept here."""
+    out = dict(CFG.get('bin_dates') or {})
+    for e, st in S.items():
+        m = re.match(r'input_datetime\.(\w+)_day$', e)
+        if m and re.match(r'\d{4}-\d\d-\d\d$', st.get('state') or ''): out[m.group(1).replace('_', ' ').capitalize()] = st['state']
+    return out
+
+def bin_guess(bins, names, today, days=None):
     """The council gives only the next date it has. Rubbish and recycling take turns, a week apart, so a missing one is a week after the other. It is marked as a guess.
     A date set by hand on the Calendar page is used in place of the guess, until the council gives one or the day has passed."""
-    for n, d in (CFG.get('bin_dates') or {}).items():
+    for n, d in (days or {}).items():
         d = datetime.date.fromisoformat(d)
         if n in names and d >= today and not any(b['name'] == n for b in bins):
             bins.append({'name': n, 'date': d.isoformat(), 'days': (d - today).days, 'mine': True})
@@ -1452,8 +1460,9 @@ def build():
             continue
         seen.add(name)
         bins.append({'name': name, 'date': d, 'days': (dd - today).days})
-    if bins or CFG.get('bin_dates'):
-        bin_guess(bins, [tidy_name(st['attributes'].get('friendly_name', e)).replace('Waste Collection Schedule ', '') for e, st in S.items() if e.startswith('sensor.waste_collection_schedule_') and not SKIP_BINS.search(e)], today)
+    mine = bin_days(S)
+    if bins or mine:
+        bin_guess(bins, [tidy_name(st['attributes'].get('friendly_name', e)).replace('Waste Collection Schedule ', '') for e, st in S.items() if e.startswith('sensor.waste_collection_schedule_') and not SKIP_BINS.search(e)], today, mine)
     if not bins:
         for e, s in S.items():
             if e.startswith('sensor.waste_collection_schedule_') and not SKIP_BINS.search(e):
@@ -2387,6 +2396,13 @@ class H(BaseHTTPRequestHandler):
                 if d: d = datetime.date.fromisoformat(d).isoformat()
             except ValueError:
                 return self.send(400, {'error': 'That is not a date'})
+            box = 'input_datetime.%s_day' % re.sub(r'\W+', '_', n.lower())
+            if box in (STATE.get('states') or {}):
+                try:
+                    ha('POST', '/api/services/input_datetime/set_datetime', {'entity_id': box, 'date': d or '2000-01-01'}); POKE.set()
+                    return self.send(200, {'ok': True})
+                except Exception:
+                    return self.send(502, {'error': 'Home Assistant did not take it'})
             D = {k: v for k, v in (CFG.get('bin_dates') or {}).items() if k != n and v >= now().date().isoformat()}
             if d: D[n] = d
             CFG['bin_dates'] = D; save_conf(); changed()
