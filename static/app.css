@@ -1,7 +1,7 @@
 /* Fonts are kept here, so the screen looks right even when the internet is down. */
 @font-face { font-family: Inter; src: url(/static/fonts/inter.woff2) format('woff2'); font-weight: 100 900; font-display: swap; }
 @font-face { font-family: 'Space Grotesk'; src: url(/static/fonts/space-grotesk.woff2) format('woff2'); font-weight: 300 700; font-display: swap; }
-:root {
+:root { color-scheme: dark;
   --bg: #07090C; --card: #12161C; --card2: #0F1318; --line: #1F252D; --line2: #2C333C; --sel: #1A2029;
   --ink: #E6EAF0; --ink2: #C9D1DB; --mute: #A0AAB8; --dim: #828C9A;
   --solar: #F5B841; --batt: #4FD18B; --grid: #5AA9FF; --warm: #FF9F5A; --bad: #FF8A65;
@@ -906,4 +906,16 @@ button.hf-tip { width: 100%; text-align: left; cursor: pointer; font: inherit; f
   .dn .tiles > .lr.hotg { grid-row: span 1; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
   .dn .lts .cooking { display: grid; grid-template-columns: 38px minmax(0, 1fr); column-gap: 10px; align-items: center; padding: 0 11px; } .hotg .fbs { gap: 14px; right: 14px; } .hotg .fb { font-size: 12px; gap: 7px; } .hotg .fb i { font-size: 32px; }
   .day7 { padding: 6px 0; } .hchart .ct { font-size: 17px; } .hchart .cp { font-size: 16px; } .hchart .cx { font-size: 14px; } .hchart .cm { font-size: 13px; }
+}
+
+/* Electricity by the hour: a scale on the left and today's figure on each bar. */
+.en-h h2 small { font-size: 12.5px; font-weight: 400; color: var(--mute); margin-left: 7px; } .en-hp { padding-left: 28px; } .en-hb { position: relative; height: 124px; } .en-hb s { position: absolute; left: 0; right: 0; height: 0; border-top: 1px solid rgba(255,255,255,.08); text-decoration: none; } .en-hb s em { position: absolute; right: 100%; margin-right: 7px; top: -8px; font: 500 12px Inter, sans-serif; color: var(--ink2); }
+.en-hb u { background: #3A4452; text-decoration: none; } .en-hb u.over { background: linear-gradient(#55616F, #3A4452 45%); } .en-hb b { position: absolute; left: 50%; transform: translateX(-50%); font: 600 12px 'Space Grotesk', sans-serif; white-space: nowrap; } .en-hb u b { top: 5px; color: var(--ink); } .en-hb i b { bottom: 100%; margin-bottom: 2px; color: #A9D6FF; font-style: normal; } .en-hb i.fr b { color: #8FE9BA; } .en-hb .now i b { color: #fff; } .axis { color: var(--ink2); font-size: 12px; }
+@media (max-width: 600px) { .en-hb div:not(.tell) i b { display: none; } .en-hb u.over:not(.most) b { display: none; } .en-hb div:has(.most) { z-index: 2; } .en-hb u.most b { background: #232B35; border-radius: 5px; padding: 0 3px; z-index: 2; } .no-r .rt-a.off { display: none; } .en-hp { padding-left: 24px; } }
+/* A room with no power keeps its name and "Offline" one above the other. */
+.no-r > span:nth-child(2) { min-width: 0; display: grid; } .no-r .rt-a b { font-size: 17px; }
+@media (orientation: portrait) and (min-width: 600px) and (min-height: 1100px) {
+  #main[data-page="energy"] .en-hb { height: 98px; } #main[data-page="energy"] .ph-energy .hf-scene { width: 520px; }
+  #main[data-page="devices"] { display: flex; flex-direction: column; } #main[data-page="devices"] > .dv.dn { flex: var(--n, 1) 1 0; min-height: calc(var(--n, 1) * 72px + 34px); gap: 10px; margin-top: 4px; } #main[data-page="devices"] > :not(.dv) { flex: none; }
+  .dn .tiles { flex: 1 1 0; min-height: 0; grid-auto-rows: minmax(62px, 88px); gap: 10px; align-content: start; } .dn .tiles .rt b { font-size: 16.5px; } .dn .tiles .rt .ls { font-size: 14px; }
 }

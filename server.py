@@ -288,9 +288,9 @@ def poll_loop():
                         except Exception:
                             pass
                     try:
-                        rain_fill(out)
+                        om_forecast(out)
                     except Exception as ex:
-                        print('rain: %r' % ex, flush=True)
+                        print('forecast: %r' % ex, flush=True)
                     with LOCK: STATE['weather'] = out
                 last_wx = t; changed()
         except urllib.error.HTTPError as e:
@@ -303,30 +303,38 @@ def poll_loop():
 
 # ---------------------------------------------------------------- chance of rain
 
-RAIN = {'at': 0, 'hour': {}, 'day': {}}
+OM = {'at': 0, 'j': None}
+OM_KIND = {0: 'sunny', 1: 'sunny', 2: 'partlycloudy', 3: 'cloudy', 45: 'fog', 48: 'fog', 65: 'pouring', 82: 'pouring', 56: 'snowy-rainy', 57: 'snowy-rainy', 66: 'snowy-rainy', 67: 'snowy-rainy', 96: 'lightning-rainy', 99: 'hail'}
 
-def rain_fill(out):
-    """Met.no says how much rain, never how likely. Open-Meteo gives the chance. It is asked with the place rounded to about a kilometre."""
-    if all(f.get('precipitation_probability') is not None for f in out['hourly'] + out['daily']):
-        return
-    if time.time() - RAIN['at'] > 1700:
+def om_kind(c, night=False):
+    k = OM_KIND.get(c) or ('snowy' if c in (71, 73, 75, 77, 85, 86) else 'lightning-rainy' if c >= 95 else 'rainy')
+    return 'clear-night' if night and k == 'sunny' else k
+
+def om_forecast(out):
+    """The whole forecast from Open-Meteo, so the pictures, the rain and its chance all agree. Met.no, which never says how likely rain is,
+    is only the stand-in. The place is rounded to about a kilometre."""
+    if time.time() - OM['at'] > 1700:
         try:
             c = ha('GET', '/api/config')
-            q = urllib.parse.urlencode({'latitude': round(c['latitude'], 2), 'longitude': round(c['longitude'], 2), 'hourly': 'precipitation_probability', 'daily': 'precipitation_probability_max,precipitation_sum',
-                                        'timezone': str(TZ), 'forecast_days': 8})
+            q = urllib.parse.urlencode({'latitude': round(c['latitude'], 2), 'longitude': round(c['longitude'], 2), 'timezone': str(TZ), 'forecast_days': 8,
+                                        'current': 'apparent_temperature,wind_gusts_10m', 'hourly': 'temperature_2m,weather_code,is_day,precipitation,precipitation_probability',
+                                        'daily': 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,uv_index_max'})
             with urllib.request.urlopen('https://api.open-meteo.com/v1/forecast?' + q, timeout=10) as r:
-                j = json.load(r)
-            RAIN.update(at=time.time(), hour=dict(zip(j['hourly']['time'], j['hourly']['precipitation_probability'])),
-                        day={d: (p, mm) for d, p, mm in zip(j['daily']['time'], j['daily']['precipitation_probability_max'], j['daily']['precipitation_sum'])})
+                OM.update(j=json.load(r), at=time.time())
         except Exception as ex:
-            print('rain: %r' % ex, flush=True)       # the last answer still covers the coming days
-    for f in out['hourly']:
-        p = RAIN['hour'].get(local_dt(f['datetime']).strftime('%Y-%m-%dT%H:00'))
-        if f.get('precipitation_probability') is None and p is not None: f['precipitation_probability'] = round(p)
-    for f in out['daily']:
-        p, mm = RAIN['day'].get(local_dt(f['datetime']).date().isoformat(), (None, None))
-        if f.get('precipitation_probability') is None and p is not None: f['precipitation_probability'] = round(p)
-        if f.get('precipitation') is None and mm is not None: f['precipitation'] = mm
+            print('forecast: %r' % ex, flush=True)
+    j = OM['j']
+    if not j or time.time() - OM['at'] > 6 * 3600:
+        return
+    H, D, n = j['hourly'], j['daily'], now(); hour, day = n.strftime('%Y-%m-%dT%H:00'), n.date().isoformat()
+    iso = lambda t: datetime.datetime.fromisoformat(t).replace(tzinfo=TZ).isoformat(); whole = lambda v: None if v is None else round(v)
+    hours = [{'datetime': iso(t), 'condition': om_kind(H['weather_code'][i], not H['is_day'][i]), 'temperature': H['temperature_2m'][i], 'precipitation': H['precipitation'][i], 'precipitation_probability': whole(H['precipitation_probability'][i])}
+             for i, t in enumerate(H['time']) if t >= hour and H['temperature_2m'][i] is not None and H['weather_code'][i] is not None][:24]
+    days = [{'datetime': iso(t + 'T12:00'), 'condition': om_kind(D['weather_code'][i]), 'temperature': D['temperature_2m_max'][i], 'templow': D['temperature_2m_min'][i], 'precipitation': D['precipitation_sum'][i], 'precipitation_probability': whole(D['precipitation_probability_max'][i])}
+            for i, t in enumerate(D['time']) if t >= day and D['temperature_2m_max'][i] is not None and D['weather_code'][i] is not None][:7]
+    if len(hours) > 11 and len(days) > 3:
+        cur = j.get('current') or {}; fresh = time.time() - OM['at'] < 5400
+        out.update(hourly=hours, daily=days, uv=next((u for t, u in zip(D['time'], D['uv_index_max']) if t == day), None), feels=cur.get('apparent_temperature') if fresh else None, gust=cur.get('wind_gusts_10m') if fresh else None)
 
 # ---------------------------------------------------------------- shopping list
 
@@ -1263,6 +1271,14 @@ def save_darts():
     except OSError:
         pass
 
+def bin_guess(bins, names, today):
+    """The council gives only the next date it has. Rubbish and recycling take turns, a week apart, so a missing one is a week after the other. It is marked as a guess."""
+    pair = [n for n in names if re.search('recycl|rubbish|refuse|general', n, re.I)]
+    known = [b for b in bins if b['name'] in pair]
+    if len(pair) == 2 and len(known) == 1:
+        d = datetime.date.fromisoformat(known[0]['date']) + datetime.timedelta(days=7)
+        bins.append({'name': next(n for n in pair if n != known[0]['name']), 'date': d.isoformat(), 'days': (d - today).days, 'guess': True})
+
 def build():
     with LOCK:
         S = dict(STATE['states']); A = dict(STATE['areas']); FL = dict(STATE.get('floors', {})); EV = dict(STATE['events']); WX = STATE['weather']
@@ -1429,6 +1445,8 @@ def build():
             continue
         seen.add(name)
         bins.append({'name': name, 'date': d, 'days': (dd - today).days})
+    if bins:
+        bin_guess(bins, [tidy_name(st['attributes'].get('friendly_name', e)).replace('Waste Collection Schedule ', '') for e, st in S.items() if e.startswith('sensor.waste_collection_schedule_') and not SKIP_BINS.search(e)], today)
     if not bins:
         for e, s in S.items():
             if e.startswith('sensor.waste_collection_schedule_') and not SKIP_BINS.search(e):
@@ -1455,7 +1473,7 @@ def build():
             agenda.append({'cal': c['name'], 'colour': c['colour'], 'summary': ev.get('summary', ''), 'start': st, 'end': en,
                            'allday': len(st) == 10, 'location': ev.get('location') or ''})
     for b in bins:
-        if b.get('date'):
+        if b.get('date') and not b.get('guess'):
             agenda.append({'cal': 'Bins', 'colour': b['colour'], 'summary': 'Bins: ' + b['name'], 'start': b['date'], 'end': b['date'], 'allday': True, 'location': ''})
     agenda.sort(key=lambda v: (v['start'][:10], not v['allday'], v['start']))
     agenda = [v for v in agenda if v['start'][:10] <= (today + datetime.timedelta(days=13)).isoformat() and (v['end'] or v['start'])[:10] >= today.isoformat()]
@@ -1506,9 +1524,9 @@ def build():
     if WX and WX['entity'] in S:
         w = S[WX['entity']]; wa = w['attributes']; sun = S.get('sun.sun', {}).get('attributes', {})
         weather = {'state': w['state'], 'temp': wa.get('temperature'), 'unit': wa.get('temperature_unit', '°C'),
-                   'feels': wa.get('apparent_temperature'), 'wind': wa.get('wind_speed'), 'gust': wa.get('wind_gust_speed'),
+                   'feels': wa.get('apparent_temperature', WX.get('feels')), 'wind': wa.get('wind_speed'), 'gust': wa.get('wind_gust_speed', WX.get('gust')),
                    'bearing': wa.get('wind_bearing'), 'humidity': wa.get('humidity'), 'pressure': wa.get('pressure'),
-                   'uv': wa.get('uv_index'), 'dew': wa.get('dew_point'), 'cloud': wa.get('cloud_coverage'),
+                   'uv': WX['uv'] if WX.get('uv') is not None else wa.get('uv_index'), 'dew': wa.get('dew_point'), 'cloud': wa.get('cloud_coverage'),
                    'wind_unit': wa.get('wind_speed_unit', 'km/h'), 'sunrise': sun.get('next_rising'), 'sunset': sun.get('next_setting'),
                    'sun_up': S.get('sun.sun', {}).get('state') == 'above_horizon', 'sun_el': None if sun.get('elevation') is None else round(sun['elevation']),
                    'hourly': WX.get('hourly', []), 'daily': WX.get('daily', [])}

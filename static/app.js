@@ -38,6 +38,17 @@
     return d.toLocaleDateString('en-GB', long ? { weekday: 'long', day: 'numeric', month: 'long' } : { weekday: 'short', day: 'numeric', month: 'short' });
   }
   function binWhen(b) { return b.days == null ? (b.text || '') : b.days === 0 ? 'Today' : b.days === 1 ? 'Tomorrow' : dayName(b.date, true); }
+  /* When something is on, as seen from the day it is listed under. */
+  function evWhen(e, d) {
+    if (e.allday) return 'All day';
+    var a = e.start.slice(0, 10), b = (e.end || e.start).slice(0, 10); if (a === b) return hhmm(e.start) + (e.end && e.end !== e.start ? '\u2013' + hhmm(e.end) : '');
+    return d <= a ? 'From ' + hhmm(e.start) : d >= b ? 'Until ' + hhmm(e.end) : 'All day';
+  }
+  function evNext(e) {
+    if (e.start.slice(0, 10) >= localISO()) return dayName(e.start, true) + (e.allday ? '' : ' at ' + hhmm(e.start));
+    var z = new Date((e.end || e.start).slice(0, 10) + 'T12:00'); if (e.allday) z.setDate(z.getDate() - 1);
+    var iso = z.getFullYear() + '-' + ('0' + (z.getMonth() + 1)).slice(-2) + '-' + ('0' + z.getDate()).slice(-2); return iso <= localISO() ? 'Today' : 'Until ' + dayName(iso, true);
+  }
   function hhmm(iso) { return iso && iso.length > 10 ? iso.slice(11, 16) : ''; }
 
   /* ---------------- navigation ---------------- */
@@ -717,6 +728,7 @@
     var line = function (b) { var left = Math.round((Date.parse(b.end) - now) / 60000); return '<span class="fb"><i class="num">' + (left >= 1 ? left : '<1') + '</i><span>min left<br>' + (f.sync ? 'Both baskets' : 'Basket ' + b.n) + (b.set_temp ? ' \u00b7 ' + Math.round(b.set_temp) + '\u00b0' : '') + '</span></span>'; };
     return '<div class="rt set hot' + (B.length ? ' cooking' : '') + '"><span class="rt-i">' + ic('fryer', 24) + '</span>' + (B.length ? '<span class="fbs">' + B.map(line).join('') + '</span>' : '') + '<b>Air fryer</b><span class="ls">' + (B.length ? 'Cooking' : done ? 'Finished' : 'Off') + '</span></div>';
   }
+  function singles(h) { var t = document.createElement('div'); t.innerHTML = h; return [].filter.call(t.children, function (c) { return !c.classList.contains('multi'); }).length; }
   function pgDevices() {
     // By floor, then by room: a room's lights and appliances sit together in one strip, headed by the room.
     var P = lightParts(), G = V.gear || [], f = V.fryer, cooking = f && f.baskets.some(function (b) { return b.cooking && b.end; }), F = [], html = '';
@@ -736,7 +748,7 @@
       body += left.map(gearRow).join('') + (fry ? fryerTile() : '') + off;
       if (!body) return;
       var note = [on.length ? on.length + ' room' + (on.length > 1 ? 's' : '') + ' lit' : '', gone.length ? gone.length + ' offline' : ''].filter(Boolean).join(' \u00b7 ');
-      html += '<section class="dv' + (P.live.length + bare.length > 2 ? ' dn' : '') + '"><div class="floor-h"><h2>' + esc(x || (known ? 'Elsewhere' : 'Rooms')) + '</h2><span class="small">' + note + '</span>' +
+      html += '<section class="dv' + (P.live.length + bare.length > 2 ? ' dn' : '') + '" style="--n:' + ((body.match(/class="lr multi/g) || []).length + Math.ceil(singles(body) / 3)) + '"><div class="floor-h"><h2>' + esc(x || (known ? 'Elsewhere' : 'Rooms')) + '</h2><span class="small">' + note + '</span>' +
         (on.length ? '<button class="btn" data-act="room" data-on="0" data-ents="' + esc([].concat.apply([], live.map(function (r) { return r.entities; })).join(',')) + '">Lights off</button>' : '') + '</div><div class="tiles">' + body + '</div></section>';
     });
     var low = (V.air || []).filter(function (a) { return a.low != null; });
@@ -758,7 +770,7 @@
         return '<button class="lt' + (l.on ? ' on' : '') + '" data-act="toggle" data-e="' + l.entity + '" aria-pressed="' + l.on + '"' + (l.unavailable ? ' disabled' : '') + (l.dim ? ' data-dim="' + (l.on ? l.brightness : 0) + '"' : '') + (l.on && l.dim ? ' style="--b:' + l.brightness + '%"' : '') + '><span class="ln">' + esc(names[li]) + '</span><span class="ls">' + st + '</span></button>'; }).join('') + kin.join('') + '</div>' : '') +
         (r.scenes.length ? '<div class="scenes">' + r.scenes.map(function (x) { return '<button class="scene" data-act="scene" data-e="' + x.entity + '">' + esc(x.name) + '</button>'; }).join('') + '</div>' : '') + '</section>';
     };
-    var none = function (r) { return '<div class="no-r"><span class="rt-i">' + ic(roomIcon(r.name), 21) + '</span><span><b>' + esc(r.name) + '</b><i>Offline</i></span>' + airTag(r.name) + '</div>'; };
+    var none = function (r) { return '<div class="no-r"><span class="rt-i">' + ic(roomIcon(r.name), 21) + '</span><span><b>' + esc(r.name) + '</b><i>Offline</i></span>' + airTag(r.name).replace('<i>No sensor</i>', '') + '</div>'; };
     return { live: live, gone: gone, room: room, none: none, top: pageTop('lights', V.lights_on ? '<em>' + V.lights_on + ' light' + (V.lights_on > 1 ? 's' : '') + '</em> on in ' + on + ' room' + (on > 1 ? 's' : '') : 'All lights are off', (function () { var t = (V.air || []).map(function (a) { return a.t; }).filter(function (v) { return v != null; }), lo = Math.min.apply(null, t), hi = Math.max.apply(null, t); return t.length > 1 ? 'Rooms are ' + lo.toFixed(1) + '\u00b0 to ' + hi.toFixed(1) + '\u00b0' : live.length ? 'Tap to switch, slide to dim' : ''; })(), o) + (V.rooms.length ? '' : '<div class="empty">No lights found in Home Assistant yet.</div>') };
   }
 
@@ -1068,7 +1080,7 @@
 
   function pgCalendar() {
     var nx = V.agenda.filter(function (e) { return e.cal !== 'Bins' && (e.allday ? (e.end || e.start) > localISO() || e.start.slice(0, 10) === localISO() : new Date(e.end || e.start) > Date.now()); })[0];
-    var html = pageTop('cal', nx ? '<em>' + esc(nx.summary) + '</em>' : 'Nothing coming up', nx ? dayName(nx.start, true) + (nx.allday ? '' : ' at ' + hhmm(nx.start)) : 'The next two weeks are clear', skyBg(true));
+    var html = pageTop('cal', nx ? '<em>' + esc(nx.summary) + '</em>' : 'Nothing coming up', nx ? evNext(nx) : 'The next two weeks are clear', skyBg(true));
     var wk = '', fc = (V.weather && V.weather.daily) || [];
     for (var di = 0; di < 7; di++) {
       var dt = new Date(); dt.setHours(12, 0, 0, 0); dt.setDate(dt.getDate() + di);
@@ -1082,7 +1094,7 @@
       var soon = b.days != null && b.days <= 1;
       return '<section class="card bin' + (soon ? ' soon' : '') + '">' + binSvg(b.colour) + '<div style="flex:1;min-width:0"><div class="small">' + esc(b.name) + '</div>' +
         '<div class="num" style="font-size:22px">' + esc(b.days != null && b.days > 1 ? dayName(b.date) : binWhen(b)) + '</div>' +
-        (b.days === 1 ? '<span class="tag">Put out tonight</span>' : b.days === 0 ? '<span class="tag">Collection today</span>' : '<div class="when">' + (b.days != null ? 'in ' + b.days + ' days' : '') + '</div>') + '</div></section>';
+        (b.days === 1 ? '<span class="tag">Put out tonight</span>' : b.days === 0 ? '<span class="tag">Collection today</span>' : '<div class="when">' + (b.guess ? 'Likely \u00b7 not confirmed yet' : b.days != null ? 'in ' + b.days + ' days' : '') + '</div>') + '</div></section>';
     }).join('') + '</div>';
     html += '<div style="display:flex;gap:14px;flex-wrap:wrap">' + V.calendars.map(function (c) { return '<span class="small" style="display:inline-flex;gap:6px;align-items:center"><i style="width:9px;height:9px;border-radius:50%;background:' + c.colour + ';display:inline-block"></i>' + esc(c.name) + '</span>'; }).join('') + '</div>';
     var days = {};
@@ -1091,7 +1103,7 @@
     if (!keys.length) return html + '<div class="empty">Nothing in the next two weeks.</div>';
     keys.forEach(function (d) {
       html += '<div class="day" id="d-' + d + '"><h3>' + dayName(d, true) + '</h3>' + days[d].map(function (e) {
-        return '<div class="ev"><span class="bar" style="background:' + e.colour + '"></span><span class="t">' + (e.allday ? 'All day' : hhmm(e.start) + (e.end ? '–' + hhmm(e.end) : '')) + '</span>' +
+        return '<div class="ev"><span class="bar" style="background:' + e.colour + '"></span><span class="t">' + evWhen(e, d) + '</span>' +
           '<span><div class="s">' + esc(e.summary) + '</div><div class="c">' + esc(e.cal) + (e.location ? ' · ' + esc(e.location) : '') + '</div></span></div>';
       }).join('') + '</div>';
     });
@@ -1130,12 +1142,24 @@
       box('to', '', 'Today so far', '', gbp(enCost(t)), 'With standing charges') + '</section>';
 
     // Today by the hour, with yesterday behind.
-    var H = E.hours, Y = E.yhours || [], top = Math.max.apply(null, H.concat(Y).map(function (v) { return v || 0; })) || 1, hNow = new Date().getHours(), fr = E.free || [];
-    html += '<section class="card en-h"><div class="sec-h"><h2>Electricity by the hour</h2><span class="small"><i class="key" style="background:var(--grid)"></i>today' + (E.yhours ? ' <i class="key" style="background:#3A4351"></i>yesterday' : '') + (fr.length ? ' <i class="key" style="background:var(--batt)"></i>free' : '') + '</span></div><div class="en-hb" role="img" aria-label="Electricity used each hour, today and yesterday">' +
-      H.map(function (v, i) { return '<div' + (i === hNow ? ' class="now"' : '') + '><u style="height:' + (Y[i] || 0) / top * 100 + '%"></u><i class="' + (fr.indexOf(i) >= 0 ? 'fr' : '') + '" style="height:' + (v || 0) / top * 100 + '%"></i></div>'; }).join('') + '</div><div class="axis"><span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>24:00</span></div></section>';
-
+    html += enHours(E);
     html += enHistory(E) + enSun(so, t, solar);
     return html;
+  }
+  /* Each hour of today over yesterday, with a scale and today's figures. When a few hours of yesterday were far bigger than the rest,
+     the scale stays with the ordinary hours, and the big ones run off the top with their figure on them. */
+  function enHours(E) {
+    var H = E.hours, Y = E.yhours || [], hNow = new Date().getHours(), fr = E.free || [], all = H.concat(Y).map(function (v) { return v || 0; }).sort(function (a, b) { return b - a; }), max = all[0] || 1;
+    var now = Math.max.apply(null, H.map(function (v) { return v || 0; })), top = max * 1.12, tall = 0;
+    for (var q = 0; q < 6 && q + 1 < all.length; q++) if (all[q] > all[q + 1] * 1.8 && all[q + 1] > .2 && all[q] > now) { top = all[q + 1] * 1.12; tall = all[q + 1]; }
+    var step = [.1, .2, .5, 1, 2, 5, 10].filter(function (s) { return top / s <= 4; })[0] || 20, lines = '', one = function (v) { return v >= 10 ? String(Math.round(v)) : v.toFixed(1); };
+    for (var g = step; g <= top + 1e-6; g += step) lines += '<s style="bottom:' + (g / top * 100).toFixed(1) + '%"><em>' + (step < 1 ? g.toFixed(1) : g) + '</em></s>';
+    var used = H.map(function (v) { return v || 0; }), big = used.indexOf(Math.max.apply(null, used));
+    return '<section class="card en-h"><div class="sec-h"><h2>Electricity by the hour<small>kWh</small></h2><span class="small"><i class="key" style="background:var(--grid)"></i>today' + (E.yhours ? ' <i class="key" style="background:#4A5564"></i>yesterday' : '') + (fr.length ? ' <i class="key" style="background:var(--batt)"></i>free' : '') + '</span></div>' +
+      '<div class="en-hp"><div class="en-hb" role="img" aria-label="Electricity used each hour, today and yesterday">' + lines + H.map(function (v, i) {
+        var y = Y[i] || 0, over = tall && y > tall; v = v || 0;
+        return '<div class="' + (i === hNow ? 'now' : '') + (i === big || i === hNow ? ' tell' : '') + '"><u class="' + (over ? 'over' + (y === max ? ' most' : '') : '') + '" style="height:' + Math.min(100, y / top * 100) + '%">' + (over ? '<b>' + one(y) + '</b>' : '') + '</u><i class="' + (fr.indexOf(i) >= 0 ? 'fr' : '') + '" style="height:' + Math.min(100, v / top * 100) + '%">' + (v >= .05 ? '<b>' + one(v) + '</b>' : '') + '</i></div>';
+      }).join('') + '</div><div class="axis"><span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>24:00</span></div></div></section>';
   }
   /* The last week, four weeks or year, as bars in pounds or kWh. Tap one for its figures. */
   function enHistory(E) {
@@ -1213,7 +1237,7 @@
     if (!tips.length) tips.push(['partlycloudy', 'Nice and easy', 'No rain or cold to worry about']);
     return tips;
   }
-  function mm(v) { return v >= 10 ? Math.round(v) + ' mm' : v >= .1 ? (Math.round(v * 10) / 10) + ' mm' : ''; }
+  function mm(v) { return v >= 10 ? Math.round(v) + ' mm' : v >= .15 ? (Math.round(v * 10) / 10) + ' mm' : ''; }
   /* Two charts that share the same hours: the temperature, and under it the chance of rain on its own scale of 0 to 100%.
      If only the amount of rain is known, that is drawn instead and the key says so. */
   function hourChart(hr) {
@@ -1261,7 +1285,7 @@
       '<div>' + wxImgNamed('sunrise', 34) + '<span class="num">' + tHM(w.sunrise) + '</span><span class="small">sunrise</span></div>' +
       '<div>' + wxImgNamed('sunset', 34) + '<span class="num">' + tHM(w.sunset) + '</span><span class="small">sunset</span></div>' +
       '<div>' + wxImgNamed('raindrops', 34) + '<span class="num">' + (w.humidity != null ? Math.round(w.humidity) + '%' : '–') + '</span><span class="small">humidity</span></div>' +
-      '<div>' + wxImgNamed('clear-day', 34) + '<span class="num">' + (w.uv != null ? Math.round(w.uv) : '–') + '</span><span class="small">UV</span></div>' +
+      '<div>' + wxImgNamed('clear-day', 34) + '<span class="num">' + (w.uv != null ? Math.round(w.uv) : '–') + '</span><span class="small">' + (w.uv == null ? 'UV' : w.uv < 2.5 ? 'UV, low' : w.uv < 5.5 ? 'UV, medium' : w.uv < 7.5 ? 'UV, high' : 'UV, very high') + '</span></div>' +
       '</div></section></div></div></div>';
     return html;
   }
