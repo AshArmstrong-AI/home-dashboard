@@ -1092,9 +1092,9 @@
     html += '<section class="wks">' + wk + '</section>';
     if (V.bins.length) html += '<div class="bins-row">' + V.bins.map(function (b) {
       var soon = b.days != null && b.days <= 1;
-      return '<section class="card bin' + (soon ? ' soon' : '') + '">' + binSvg(b.colour) + '<div style="flex:1;min-width:0"><div class="small">' + esc(b.name) + '</div>' +
+      return '<section class="card bin' + (soon ? ' soon' : '') + (b.guess || b.mine ? ' set' : '') + '">' + binSvg(b.colour) + '<div style="flex:1;min-width:0"><div class="small">' + esc(b.name) + '</div>' +
         '<div class="num" style="font-size:22px">' + esc(b.days != null && b.days > 1 ? dayName(b.date) : binWhen(b)) + '</div>' +
-        (b.days === 1 ? '<span class="tag">Put out tonight</span>' : b.days === 0 ? '<span class="tag">Collection today</span>' : '<div class="when">' + (b.guess ? 'Likely \u00b7 not confirmed yet' : b.days != null ? 'in ' + b.days + ' days' : '') + '</div>') + '</div></section>';
+        (b.days === 1 ? '<span class="tag">Put out tonight</span>' : b.days === 0 ? '<span class="tag">Collection today</span>' : '<div class="when">' + (b.guess ? 'Likely \u00b7 tap to set the day' : b.days != null ? 'in ' + b.days + ' days' : '') + (b.mine ? ' \u00b7 tap to change' : '') + '</div>') + '</div>' + (b.guess || b.mine ? '<input type="date" data-act="bin_day" data-n="' + esc(b.name) + '" value="' + b.date + '" min="' + localISO() + '" aria-label="' + esc(b.name) + ' collection day">' : '') + '</section>';
     }).join('') + '</div>';
     html += '<div style="display:flex;gap:14px;flex-wrap:wrap">' + V.calendars.map(function (c) { return '<span class="small" style="display:inline-flex;gap:6px;align-items:center"><i style="width:9px;height:9px;border-radius:50%;background:' + c.colour + ';display:inline-block"></i>' + esc(c.name) + '</span>'; }).join('') + '</div>';
     var days = {};
@@ -1749,11 +1749,13 @@
   document.addEventListener('pointerup', dragEnd); document.addEventListener('pointercancel', dragEnd);
   document.addEventListener('click', function (ev) { if (Date.now() - slid < 350) { ev.stopPropagation(); ev.preventDefault(); } }, true);
   document.addEventListener('input', function (ev) { var t = ev.target; if (t.type === 'range') { t.style.setProperty('--p', t.value + '%'); busyUntil = Date.now() + 3000; if (t.dataset.act === 'volume' && t.nextElementSibling) t.nextElementSibling.textContent = t.value + '%'; } });
+  document.addEventListener('click', function (ev) { var i = ev.target.closest && ev.target.closest('.bin.set input[type=date]'); if (i && i.showPicker) try { i.showPicker(); } catch (e) {} });
   document.addEventListener('change', function (ev) {
     var t = ev.target; if (!t.dataset || !t.dataset.act) return;
     if (t.dataset.act === 'brightness') act({ entity: t.dataset.e, action: 'brightness', value: +t.value });
     if (t.dataset.act === 'room_brightness') act({ action: 'room_brightness', entities: t.dataset.ents.split(','), value: +t.value });
     if (t.dataset.act === 'volume') act({ entity: t.dataset.e, action: 'volume', value: Math.round(+t.value * (+t.dataset.cap || 100) / 100) });
+    if (t.dataset.act === 'bin_day') { var bd = { name: t.dataset.n, date: t.value }; fetch('/api/bin', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(bd) }).then(function (r) { toast(r.ok ? bd.name + (bd.date ? ' set to ' + dayName(bd.date, true) : ' day cleared') : 'That did not save'); }).catch(function () { toast('That did not save'); }); return; }
     if (t.dataset.act === 'payback') { var pn = { cost: +$('pbcost').value || 0 }; V.payback = pn; fetch('/api/payback', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(pn) }).then(function (r) { if (!r.ok) throw 0; toast('Saved'); }).catch(function () { toast('That did not save. Please try again.'); }); }
     if (t.dataset.act === 'night_from') nightSave({ from: t.value });
     if (t.dataset.act === 'night_to') nightSave({ to: t.value });

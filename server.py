@@ -1272,9 +1272,16 @@ def save_darts():
         pass
 
 def bin_guess(bins, names, today):
-    """The council gives only the next date it has. Rubbish and recycling take turns, a week apart, so a missing one is a week after the other. It is marked as a guess."""
+    """The council gives only the next date it has. Rubbish and recycling take turns, a week apart, so a missing one is a week after the other. It is marked as a guess.
+    A date set by hand on the Calendar page is used in place of the guess, until the council gives one or the day has passed."""
+    for n, d in (CFG.get('bin_dates') or {}).items():
+        d = datetime.date.fromisoformat(d)
+        if n in names and d >= today and not any(b['name'] == n for b in bins):
+            bins.append({'name': n, 'date': d.isoformat(), 'days': (d - today).days, 'mine': True})
     pair = [n for n in names if re.search('recycl|rubbish|refuse|general', n, re.I)]
     known = [b for b in bins if b['name'] in pair]
+    if any(b.get('mine') for b in known):
+        return          # a day moved for a holiday says nothing about the week after
     if len(pair) == 2 and len(known) == 1:
         d = datetime.date.fromisoformat(known[0]['date']) + datetime.timedelta(days=7)
         bins.append({'name': next(n for n in pair if n != known[0]['name']), 'date': d.isoformat(), 'days': (d - today).days, 'guess': True})
@@ -1445,7 +1452,7 @@ def build():
             continue
         seen.add(name)
         bins.append({'name': name, 'date': d, 'days': (dd - today).days})
-    if bins:
+    if bins or CFG.get('bin_dates'):
         bin_guess(bins, [tidy_name(st['attributes'].get('friendly_name', e)).replace('Waste Collection Schedule ', '') for e, st in S.items() if e.startswith('sensor.waste_collection_schedule_') and not SKIP_BINS.search(e)], today)
     if not bins:
         for e, s in S.items():
@@ -2370,6 +2377,19 @@ class H(BaseHTTPRequestHandler):
             if isinstance(c, bool) or not isinstance(c, (int, float)) or not 0 <= c <= 200000:
                 return self.send(400, {'error': 'Please give an amount in pounds'})
             CFG['payback'] = {'cost': c} if c else None; save_conf(); changed()
+            return self.send(200, {'ok': True})
+        if p == '/api/bin':
+            # A collection day the council's feed has not given. Kept with the settings. An empty date takes it away again.
+            n, d = b.get('name'), b.get('date') or ''
+            if not isinstance(n, str) or not 0 < len(n) <= 40 or not isinstance(d, str):
+                return self.send(400, {'error': 'Which bin, and which day?'})
+            try:
+                if d: d = datetime.date.fromisoformat(d).isoformat()
+            except ValueError:
+                return self.send(400, {'error': 'That is not a date'})
+            D = {k: v for k, v in (CFG.get('bin_dates') or {}).items() if k != n and v >= now().date().isoformat()}
+            if d: D[n] = d
+            CFG['bin_dates'] = D; save_conf(); changed()
             return self.send(200, {'ok': True})
         if p == '/api/house':
             name = b.get('name')
