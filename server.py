@@ -604,7 +604,15 @@ def energy_build(S, t=None):
     for h in range(24):
         if free_part(n.replace(hour=h, minute=0, second=0, microsecond=0).timestamp(), spans):
             free.append(h)
-    part = n.minute / 60.0; so_far = sum(hrs[yday][:n.hour]) + hrs[yday][n.hour] * part
+    part = n.minute / 60.0
+    # An ordinary day: the average of each hour over the last four weeks, without today and without free hours, when everything is switched on.
+    seenh = [[0.0, 0] for _ in range(24)]; first_day = (datetime.date.fromisoformat(today) - datetime.timedelta(days=28)).isoformat()
+    ub, gb = {day_of(ts) for ts in H.get('used', {})}, H.get('grid', {})
+    for ts, v in list(H.get('used', {}).items()) + [(ts, v) for ts, v in gb.items() if day_of(ts) not in ub]:
+        if first_day <= day_of(ts) < today and not free_part(ts, spans):
+            a = seenh[datetime.datetime.fromtimestamp(ts, TZ).hour]; a[0] += v; a[1] += 1
+    usual = [round(a / c, 3) if c else 0 for a, c in seenh]; week = min(c for a, c in seenh) >= 3
+    by_usual = sum(usual[:n.hour]) + usual[n.hour] * part
     rnd = lambda o: {k: round(v, 3) if isinstance(v, float) else v for k, v in o.items()}
     months = {}
     for d in sorted(days):
@@ -613,8 +621,8 @@ def energy_build(S, t=None):
         for k, v in days[d].items():
             if k != 'd' and v is not None:
                 m[k] = m.get(k, 0) + v
-    return {'days': [rnd(days[d]) for d in sorted(days)][-28:], 'months': [rnd(months[m]) for m in sorted(months)][-12:], 'hours': hrs[today], 'yhours': hrs[yday] if days.get(yday) else None,
-            'saved': [round(sum(x[n] for x in K['saved'].values()), 2) for n in range(3)] if K['saved'] else None, 'since': min(K['saved']) if K['saved'] else None, 'free': free, 'by_now': round(so_far, 2) if days.get(yday) else None, 'solar': solar, 'gas_at': (find(S, OG + 'current_total_consumption_kwh$') or {}).get('last_changed')}
+    return {'days': [rnd(days[d]) for d in sorted(days)][-28:], 'months': [rnd(months[m]) for m in sorted(months)][-12:], 'hours': hrs[today], 'usual': usual if week else None,
+            'saved': [round(sum(x[n] for x in K['saved'].values()), 2) for n in range(3)] if K['saved'] else None, 'since': min(K['saved']) if K['saved'] else None, 'free': free, 'by_usual': round(by_usual, 2) if week else None, 'solar': solar, 'gas_at': (find(S, OG + 'current_total_consumption_kwh$') or {}).get('last_changed')}
 
 def energy_look(S, full):
     """Reads the statistics. The last two days every five minutes, everything four times a day."""
@@ -734,6 +742,7 @@ def sensor(states, pattern):
         return None
     return {'entity': s['entity_id'], 'value': num(s['state']), 'raw': s['state'], 'unit': s['attributes'].get('unit_of_measurement', '')}
 
+SOLAR_COST = 17345      # what the panels and battery cost, in pounds, for the payback on the Energy page
 # Your bins: recycling is grey, rubbish is green.
 BIN_COLOURS = [('food', '#7A5233'), ('garden', '#6B4E2E'), ('recycl', '#8E959E'), ('glass', '#4FD1C5'), ('rubbish', '#2F7A47'), ('refuse', '#2F7A47'), ('general', '#2F7A47')]
 # Bins that are not tracked (food waste goes out every week anyway; no garden bin).
@@ -1548,7 +1557,7 @@ def build():
                    'hourly': WX.get('hourly', []), 'daily': WX.get('daily', [])}
 
     return {'ok': ok, 'error': err, 'updated': upd, 'now': now().isoformat(timespec='seconds'), 'rooms': room_list, 'lights_on': lights_on,
-            'media': media, 'bins': bins, 'calendars': cals, 'agenda': agenda, 'elec': elec, 'gas': gas, 'energy': ENERGY['view'], 'payback': CFG.get('payback') or None,
+            'media': media, 'bins': bins, 'calendars': cals, 'agenda': agenda, 'elec': elec, 'gas': gas, 'energy': ENERGY['view'], 'payback': {'cost': SOLAR_COST},
             'solar': solar, 'battery': battery, 'system': system, 'weather': weather, 'power': power, 'house': house, 'windows': CFG.get('windows') or [], 'every_room': STATE.get('every_room', []), 'room_floors': {r: (STATE.get('floors') or {}).get(r, '') for r in STATE.get('every_room', [])}, 'night': dict(NIGHT, **(CFG.get('night') or {})), 'darts': darts, 'timetable': CFG.get('timetable_url') or '',
             'dinner': dinner_view(), 'echo_recent': ECHO_RECENT, 'played': PLAYED[:12], 'night_usual': dict(NIGHT, **(CFG.get('night') or {}))['usual'] or USUAL['watts'], 'night_auto': USUAL['watts'],
             'shopping': {'items': SHOP['items']} if SHOP['entity'] else None,
@@ -2379,13 +2388,6 @@ class H(BaseHTTPRequestHandler):
             if isinstance(u, bool) or not isinstance(u, int) or not (u == 0 or 20 <= u <= 5000):
                 return self.send(400, {'error': 'Please give a number of watts'})
             CFG['night'] = {**{k: b[k] for k in ('on', 'from', 'to')}, 'usual': u}; save_conf(); changed()
-            return self.send(200, {'ok': True})
-        if p == '/api/payback':
-            # What the solar cost. Kept with the settings, never in the code. What it saves is worked out from the readings.
-            c = b.get('cost')
-            if isinstance(c, bool) or not isinstance(c, (int, float)) or not 0 <= c <= 200000:
-                return self.send(400, {'error': 'Please give an amount in pounds'})
-            CFG['payback'] = {'cost': c} if c else None; save_conf(); changed()
             return self.send(200, {'ok': True})
         if p == '/api/bin':
             # A collection day the council's feed has not given. Kept with the settings. An empty date takes it away again.
