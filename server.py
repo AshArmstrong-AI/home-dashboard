@@ -537,8 +537,10 @@ def energy_build(S, t=None):
     for d, v in days.items():
         if v['made'] is None and v['sold'] is None:
             continue
-        q = rate_on(d); xr = (sensor(S, OX + 'current_rate$') or {}).get('value') or 0
-        K['saved'][d] = round(v['e'] * (q[4] or q[0] or 0) - v['fc'] - (v['ec'] - (q[1] or 0)) + (v['sc'] if v['sc'] is not None else (v['sold'] or 0) * xr), 4)
+        q = rate_on(d); p = q[4] or q[0] or 0; xr = (sensor(S, OX + 'current_rate$') or {}).get('value') or 0
+        # Three ways it pays: use that never came from the grid, buying at a cheaper time, and what was sold. A free hour is not down to solar.
+        sun = max(0.0, v['e'] - v['b']) * p; total = v['e'] * p - v['fc'] - (v['ec'] - (q[1] or 0))
+        K['saved'][d] = [round(sun, 4), round(total - sun, 4), round(v['sc'] if v['sc'] is not None else (v['sold'] or 0) * xr, 4)]
     # The hours of today and yesterday. The hour being used now is what is left over from the live total.
     key = 'used' if H.get('used') else 'grid'; hrs = {today: [None] * 24, yday: [0.0] * 24}; free = []; n = datetime.datetime.fromtimestamp(t, TZ)
     for ts, v in H.get(key, {}).items():
@@ -559,7 +561,7 @@ def energy_build(S, t=None):
             if k != 'd' and v is not None:
                 m[k] = m.get(k, 0) + v
     return {'days': [rnd(days[d]) for d in sorted(days)][-28:], 'months': [rnd(months[m]) for m in sorted(months)][-12:], 'hours': hrs[today], 'yhours': hrs[yday] if days.get(yday) else None,
-            'saved': round(sum(K['saved'].values()), 2), 'since': min(K['saved']) if K['saved'] else None, 'free': free, 'by_now': round(so_far, 2) if days.get(yday) else None, 'solar': solar, 'gas_at': (find(S, OG + 'current_total_consumption_kwh$') or {}).get('last_changed')}
+            'saved': [round(sum(x[n] for x in K['saved'].values()), 2) for n in range(3)] if K['saved'] else None, 'since': min(K['saved']) if K['saved'] else None, 'free': free, 'by_now': round(so_far, 2) if days.get(yday) else None, 'solar': solar, 'gas_at': (find(S, OG + 'current_total_consumption_kwh$') or {}).get('last_changed')}
 
 def energy_look(S, full):
     """Reads the statistics. The last two days every five minutes, everything four times a day."""
@@ -1468,7 +1470,7 @@ def build():
 
     return {'ok': ok, 'error': err, 'updated': upd, 'now': now().isoformat(timespec='seconds'), 'rooms': room_list, 'lights_on': lights_on,
             'media': media, 'bins': bins, 'calendars': cals, 'agenda': agenda, 'elec': elec, 'gas': gas, 'energy': ENERGY['view'], 'payback': CFG.get('payback') or None,
-            'solar': solar, 'battery': battery, 'system': system, 'weather': weather, 'power': power, 'house': house, 'windows': CFG.get('windows') or [], 'every_room': STATE.get('every_room', []), 'night': dict(NIGHT, **(CFG.get('night') or {})), 'darts': darts, 'timetable': CFG.get('timetable_url') or '',
+            'solar': solar, 'battery': battery, 'system': system, 'weather': weather, 'power': power, 'house': house, 'windows': CFG.get('windows') or [], 'every_room': STATE.get('every_room', []), 'room_floors': {r: (STATE.get('floors') or {}).get(r, '') for r in STATE.get('every_room', [])}, 'night': dict(NIGHT, **(CFG.get('night') or {})), 'darts': darts, 'timetable': CFG.get('timetable_url') or '',
             'dinner': dinner_view(), 'echo_recent': ECHO_RECENT, 'played': PLAYED[:12], 'night_usual': dict(NIGHT, **(CFG.get('night') or {}))['usual'] or USUAL['watts'], 'night_auto': USUAL['watts'],
             'shopping': {'items': SHOP['items']} if SHOP['entity'] else None,
             'cameras': cameras(S), 'gear': gear(S), 'air': room_air(S), 'boys': TT['now'],
@@ -2300,11 +2302,11 @@ class H(BaseHTTPRequestHandler):
             CFG['night'] = {**{k: b[k] for k in ('on', 'from', 'to')}, 'usual': u}; save_conf(); changed()
             return self.send(200, {'ok': True})
         if p == '/api/payback':
-            # What the solar cost and what it should save. Kept with the settings, never in the code.
-            c, y = b.get('cost'), b.get('year')
-            if any(isinstance(v, bool) or not isinstance(v, (int, float)) or not 0 <= v <= 200000 for v in (c, y)):
-                return self.send(400, {'error': 'Please give two amounts in pounds'})
-            CFG['payback'] = {'cost': c, 'year': y} if c else None; save_conf(); changed()
+            # What the solar cost. Kept with the settings, never in the code. What it saves is worked out from the readings.
+            c = b.get('cost')
+            if isinstance(c, bool) or not isinstance(c, (int, float)) or not 0 <= c <= 200000:
+                return self.send(400, {'error': 'Please give an amount in pounds'})
+            CFG['payback'] = {'cost': c} if c else None; save_conf(); changed()
             return self.send(200, {'ok': True})
         if p == '/api/house':
             name = b.get('name')
