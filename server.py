@@ -248,6 +248,8 @@ def poll_loop():
                     SHOP['at'] = t - 240; print('shopping list: %r' % ex, flush=True)
             if t - USUAL['at'] > 21600:
                 USUAL['at'] = t; threading.Thread(target=usual_night, args=(states,), daemon=True).start()
+            if t - ENERGY['at'] > 300 and not ENERGY['busy']:
+                ENERGY['at'] = t; ENERGY['busy'] = True; threading.Thread(target=energy_look, args=(states, t - ENERGY['full'] > 21600), daemon=True).start()
             if t - last_cal > 300:
                 start = now().replace(hour=0, minute=0, second=0, microsecond=0)
                 end = start + datetime.timedelta(days=35)
@@ -380,6 +382,209 @@ def quiet_night(rows):
             nights.setdefault(t.date(), []).append(r['mean'])
     low = sorted(min(v) for v in nights.values() if len(v) >= 4)
     return int(round(low[(len(low) - 1) // 2], -1)) if len(low) >= 3 else None
+
+# ---------------------------------------------------------------- energy used: today by the hour, then days and months
+
+ENERGY_FILE = os.path.join(DATA_DIR, 'energy.json')
+ENERGY = {'at': 0, 'full': 0, 'hours': {}, 'days': {}, 'view': None, 'keep': {'rates': {}, 'free': {}, 'freed': {}, 'sold': {}}, 'busy': False}
+try:
+    with open(ENERGY_FILE) as f:
+        ENERGY['keep'].update(json.load(f))
+except (OSError, ValueError):
+    pass
+OE, OG = r'^sensor\.octopus_energy_electricity_.*(?<!_export)_', r'^sensor\.octopus_energy_gas_.*_'      # never the export meter
+OX = r'^sensor\.octopus_energy_electricity_.*_export_'
+
+def sig(*names):
+    """Patterns for one Sigenergy reading: the whole system first, then anything that looks like it."""
+    return ['^sensor\\.sigen_plant_(%s)$' % '|'.join(names), '^sensor\\..*sigen.*plant_(%s)$' % '|'.join(names), '^sensor\\..*sigen.*_(%s)$' % '|'.join(names)]
+SIG_TOTALS = {'used': sig('total_load_consumption', 'accumulated_consumed_energy'), 'made': sig('total_pv_generation', 'accumulated_pv_energy'),
+              'bought': sig('total_imported_energy', 'accumulated_grid_import_energy'), 'sold': sig('total_exported_energy', 'accumulated_grid_export_energy')}
+SIG_TODAY = {'used': sig('daily_load_consumption', 'daily_consumed_energy'), 'made': sig('daily_pv_energy', 'daily_pv_generation'),
+             'bought': sig('daily_grid_import_energy'), 'sold': sig('daily_grid_export_energy')}
+
+def first_of(S, patterns):
+    for p in patterns:
+        s = find(S, p)
+        if s:
+            return s
+    return None
+
+def in_kwh(s):
+    v = num(s['state']) if s else None
+    return None if v is None else v * {'MWh': 1000.0, 'Wh': .001}.get(s['attributes'].get('unit_of_measurement'), 1.0)
+
+def local_dt(iso):
+    return datetime.datetime.fromisoformat(str(iso).replace('Z', '+00:00')).astimezone(TZ)
+
+def free_times(events):
+    """Hours Octopus gives away, from its own calendar invitations."""
+    out = []
+    for ev in events:
+        text = '%s %s' % (ev.get('summary') or '', ev.get('description') or '')
+        a, b = (ev.get('start') or {}).get('dateTime'), (ev.get('end') or {}).get('dateTime')
+        if a and b and re.search('octopus', text, re.I) and re.search(r'happy hour|free electricity|is free', text, re.I):
+            out.append((local_dt(a).timestamp(), local_dt(b).timestamp()))
+    return out
+
+def energy_ids(S):
+    e = lambda p: (find(S, p) or {}).get('entity_id')
+    ids = {'grid': e(OE + 'current_total_consumption$'), 'grid_cost': e(OE + 'current_total_consumption_cost$'),
+           'gas': e(OG + 'current_total_consumption_kwh$'), 'gas_cost': e(OG + 'current_total_consumption_kwh_cost$')}
+    for k, p in SIG_TOTALS.items():
+        ids[k] = (first_of(S, p) or {}).get('entity_id')
+    return {k: v for k, v in ids.items() if v}
+
+def energy_stats(ids, start, period):
+    """{reading: {timestamp: amount in that hour or day}} from Home Assistant's long-term statistics."""
+    ws = HAWS()
+    try:
+        i = ws.send({'type': 'recorder/statistics_during_period', 'start_time': start.isoformat(), 'statistic_ids': list(ids.values()),
+                     'period': period, 'types': ['change'], 'units': {'energy': 'kWh'}})
+        m = ws.recv()
+        while m.get('id') != i:
+            m = ws.recv()
+    finally:
+        ws.close()
+    if not m.get('success', True):
+        raise ValueError(str(m.get('error'))[:200])
+    res = m.get('result') or {}
+    return {k: {r['start'] / 1000: max(0.0, r['change']) for r in res.get(e, []) if r.get('change') is not None} for k, e in ids.items()}
+
+def energy_rates(S, day):
+    """Remembers each day's prices, so days before a new deal keep the old ones."""
+    val = lambda p: (sensor(S, p) or {}).get('value')
+    r = [val(OE + 'current_rate$'), val(OE + 'current_standing_charge$'), val(OG + 'current_rate$'), val(OG + 'current_standing_charge$')]
+    K = ENERGY['keep']['rates']; days = sorted(K); last = K[days[-1]] if days else None
+    if any(v is not None for v in r):
+        r = [v if v is not None else (last[i] if last else None) for i, v in enumerate(r)]
+        if last != r:
+            K[day] = r; return True
+    return False
+
+def rate_on(day):
+    K = ENERGY['keep']['rates']; days = sorted(K)
+    if not days:
+        return [None] * 4
+    return K[max([d for d in days if d <= day] or days[:1])]
+
+def day_of(ts):
+    return datetime.datetime.fromtimestamp(ts, TZ).date().isoformat()
+
+def free_part(ts, spans):
+    return min(1.0, sum(max(0, min(ts + 3600, b) - max(ts, a)) for a, b in spans) / 3600)
+
+def energy_build(S, t=None):
+    """What the Energy page shows. Money includes the standing charges and leaves out free hours."""
+    t = t or time.time(); H, D, K = ENERGY['hours'], ENERGY['days'], ENERGY['keep']
+    today = day_of(t); yday = (datetime.date.fromisoformat(today) - datetime.timedelta(days=1)).isoformat()
+    spans = [tuple(x) for v in K['free'].values() for x in v]; solar = bool(D.get('used') or H.get('used'))
+    # Free hours, kept per day because the hourly figures are only read for the last few weeks.
+    seen = {}
+    for ts, k in H.get('grid', {}).items():
+        p = free_part(ts, spans)
+        if p:
+            d = day_of(ts); c = H.get('grid_cost', {}).get(ts); r = rate_on(d)[0]
+            c = c if c else k * (r or 0); f = seen.setdefault(d, [0, 0]); f[0] += k * p; f[1] += c * p
+    kept = dict(K['freed'])
+    for d, f in seen.items():
+        kept[d] = [round(f[0], 3), round(f[1], 4)]
+    days = {}
+    by = {k: {day_of(ts): v for ts, v in rows.items()} for k, rows in D.items()}
+    dates = sorted(set(by.get('grid', {})) | set(by.get('gas', {})))
+    first_c = {k: min(by[k]) if by.get(k) else None for k in ('grid_cost', 'gas_cost')}
+    for i, d in enumerate(dates):
+        if i == 0 and d != today:
+            continue                     # the day the readings began is only part of a day
+        r = rate_on(d); b, g = by.get('grid', {}).get(d, 0.0), by.get('gas', {}).get(d, 0.0)
+        cost = lambda k, kwh, rate: by[k][d] if first_c[k] and first_c[k] < d and d in by[k] else kwh * (rate or 0)
+        used = by.get('used', {}).get(d); fr = kept.get(d, [0, 0])
+        days[d] = {'d': d, 'e': used if used is not None else b, 'ec': max(0, cost('grid_cost', b, r[0]) - fr[1]) + (r[1] or 0), 'g': g, 'gc': cost('gas_cost', g, r[2]) + (r[3] or 0),
+                   'b': b, 'f': fr[0], 'fc': fr[1], 'made': by.get('made', {}).get(d), 'sold': by.get('sold', {}).get(d), 'sc': K['sold'].get(d)}
+    # Today, from the live totals. After midnight they can still be yesterday's, so check the date on them.
+    def live(p):
+        s = find(S, p)
+        try:
+            return num(s['state']) if s and local_dt(s['attributes'].get('last_reset')).date().isoformat() == today else None
+        except (ValueError, TypeError):
+            return None
+    r = rate_on(today); x = days.get(today) or {'d': today, 'e': 0, 'ec': r[1] or 0, 'g': 0, 'gc': r[3] or 0, 'b': 0, 'f': 0, 'fc': 0, 'made': None, 'sold': None, 'sc': None}
+    b, c = live(OE + 'current_accumulative_consumption$'), live(OE + 'current_accumulative_cost$')
+    if b is not None and b >= x['b'] - .05:
+        x['b'] = b; now_h = max(0, b - sum(v for ts, v in H.get('grid', {}).items() if day_of(ts) == today)); p = free_part(t - t % 3600, spans)
+        if p and now_h:
+            x['f'] += now_h; x['fc'] += now_h * (r[0] or 0)
+        if c is not None:
+            x['ec'] = max(r[1] or 0, c - x['fc'])
+        if not solar:
+            x['e'] = b
+    g, c = live(OG + 'current_accumulative_consumption_kwh$'), live(OG + 'current_accumulative_cost$')
+    if g is not None and g >= x['g'] - .05:
+        x['g'] = g; x['gc'] = c if c is not None else x['gc']
+    for k, f in (('used', 'e'), ('made', 'made'), ('sold', 'sold')):
+        v = in_kwh(first_of(S, SIG_TODAY[k])) if solar else None
+        if v is not None and v >= (x[f] or 0) - .05:
+            x[f] = v
+    sc = live(OX + 'current_accumulative_cost$')
+    if sc is not None:
+        x['sc'] = abs(sc); K['sold'][today] = round(abs(sc), 4)
+    days[today] = x
+    # The hours of today and yesterday. The hour being used now is what is left over from the live total.
+    key = 'used' if H.get('used') else 'grid'; hrs = {today: [None] * 24, yday: [0.0] * 24}; free = []; n = datetime.datetime.fromtimestamp(t, TZ)
+    for ts, v in H.get(key, {}).items():
+        d = day_of(ts)
+        if d in hrs:
+            h = datetime.datetime.fromtimestamp(ts, TZ).hour; hrs[d][h] = round((hrs[d][h] or 0) + v, 3)
+    done = sum(v or 0 for v in hrs[today]); hrs[today][n.hour] = round((hrs[today][n.hour] or 0) + max(0, x['e'] - done), 3)
+    for h in range(24):
+        if free_part(n.replace(hour=h, minute=0, second=0, microsecond=0).timestamp(), spans):
+            free.append(h)
+    part = n.minute / 60.0; so_far = sum(hrs[yday][:n.hour]) + hrs[yday][n.hour] * part
+    rnd = lambda o: {k: round(v, 3) if isinstance(v, float) else v for k, v in o.items()}
+    months = {}
+    for d in sorted(days):
+        m = months.setdefault(d[:7], {'d': d[:7], 'n': 0})
+        m['n'] += 1
+        for k, v in days[d].items():
+            if k != 'd' and v is not None:
+                m[k] = m.get(k, 0) + v
+    return {'days': [rnd(days[d]) for d in sorted(days)][-28:], 'months': [rnd(months[m]) for m in sorted(months)][-12:], 'hours': hrs[today], 'yhours': hrs[yday] if days.get(yday) else None,
+            'free': free, 'by_now': round(so_far, 2) if days.get(yday) else None, 'solar': solar, 'gas_at': (find(S, OG + 'current_total_consumption_kwh$') or {}).get('last_changed')}
+
+def energy_look(S, full):
+    """Reads the statistics. The last two days every five minutes, everything four times a day."""
+    try:
+        ids = energy_ids(S)
+        if 'grid' not in ids and 'used' not in ids:
+            return
+        K = ENERGY['keep']; mid = now().replace(hour=0, minute=0, second=0, microsecond=0); was = json.dumps(K, sort_keys=True)
+        energy_rates(S, mid.date().isoformat())
+        if full or not ENERGY['days']:
+            back = mid - datetime.timedelta(days=30); q = '?' + urllib.parse.urlencode({'start': back.isoformat(), 'end': (mid + datetime.timedelta(days=8)).isoformat()})
+            for e in [e for e in S if e.startswith('calendar.')]:
+                try: found = free_times(ha('GET', '/api/calendars/' + e + q))
+                except Exception: continue
+                for a, b in found:
+                    L = K['free'].setdefault(day_of(a), [])
+                    if [a, b] not in L: L.append([a, b])
+            ENERGY['days'] = energy_stats(ids, mid - datetime.timedelta(days=400), 'day'); ENERGY['hours'] = energy_stats(ids, back, 'hour'); ENERGY['full'] = time.time()
+        else:
+            y = mid - datetime.timedelta(days=1)
+            for box, period in (('days', 'day'), ('hours', 'hour')):
+                new = energy_stats(ids, y, period); old = ENERGY[box]
+                ENERGY[box] = {k: {**old.get(k, {}), **new.get(k, {})} for k in set(old) | set(new)}
+        v = energy_build(S)
+        for d in v['days']:
+            if d['f'] and d['d'] != mid.date().isoformat(): K['freed'][d['d']] = [d['f'], d['fc']]
+        if json.dumps(K, sort_keys=True) != was:
+            with open(ENERGY_FILE + '.tmp', 'w') as f: json.dump(K, f)
+            os.replace(ENERGY_FILE + '.tmp', ENERGY_FILE)
+        if v != ENERGY['view']:
+            ENERGY['view'] = v; changed()
+    except Exception as ex:
+        ENERGY['at'] = time.time() - 240; print('energy: %r' % ex, flush=True)
+    finally:
+        ENERGY['busy'] = False
 
 # ---------------------------------------------------------------- the timetable's current step, for Home
 
@@ -1181,17 +1386,8 @@ def build():
     agenda = [v for v in agenda if v['start'][:10] <= (today + datetime.timedelta(days=13)).isoformat() and (v['end'] or v['start'])[:10] >= today.isoformat()]
 
     # Energy (Octopus)
-    E = 'octopus_energy_electricity_'; G = 'octopus_energy_gas_'
-    elec = {k: sensor(S, '^sensor\\.' + E + '.*_' + k + '$') for k in ('current_rate', 'next_rate', 'previous_rate', 'current_standing_charge',
-            'current_accumulative_consumption', 'current_accumulative_cost', 'previous_accumulative_consumption', 'previous_accumulative_cost', 'current_demand')}
-    gas = {k: sensor(S, '^sensor\\.' + G + '.*_' + k + '$') for k in ('current_rate', 'current_standing_charge', 'current_accumulative_consumption_kwh',
-           'current_accumulative_cost', 'previous_accumulative_consumption_kwh', 'previous_accumulative_cost')}
-    rates = []
-    ev_rates = find(S, '^event\\.' + E + '.*_current_day_rates$')
-    if ev_rates:
-        for r in ev_rates['attributes'].get('rates', []) or []:
-            rates.append({'start': r.get('start'), 'end': r.get('end'), 'value': r.get('value_inc_vat')})
-    points = sensor(S, 'octoplus_points$')
+    elec = {k: sensor(S, OE + k + '$') for k in ('current_rate', 'current_accumulative_cost', 'current_accumulative_consumption', 'current_demand')}
+    gas = {k: sensor(S, OG + k + '$') for k in ('current_rate', 'current_accumulative_cost', 'current_accumulative_consumption_kwh')}
 
     # Solar forecast (Forecast.Solar), one entry per roof.
     roofs = []
@@ -1211,21 +1407,16 @@ def build():
              'now': round(sum((r['now'] or 0) for r in roofs)) if roofs else None}
 
     # Battery: appears automatically once a Sigenergy integration is added.
-    soc = sensor(S, '^sensor\\..*(sigen|battery).*(state_of_charge|_soc)$')
+    soc = first_of(S, sig('battery_state_of_charge', 'ess_soc')); soc = sensor(S, '^' + re.escape(soc['entity_id']) + '$') if soc else None
     battery = {'soc': soc} if soc else None
 
     # Live power for the house picture (kW). Sigenergy names are matched loosely;
-    # check them once the integration is added after the install.
-    def kw(pattern):
-        x = sensor(S, pattern)
-        if not x or x['value'] is None:
-            return None
-        v = x['value'] / 1000.0 if x['unit'] == 'W' else x['value']
-        return round(v, 2)
-    power = {'solar': kw(r'^sensor\..*sigen.*(pv|photovoltaic).*power$'),
-             'home': kw(r'^sensor\..*sigen.*(consumed|load|consumption).*power$'),
-             'battery': kw(r'^sensor\..*sigen.*(battery|ess).*(charge_discharge_)?power$'),
-             'grid': kw(r'^sensor\..*sigen.*grid.*(active_)?power$')}
+    # taken from its Home Assistant integration (battery: + charging, grid: + buying).
+    def kw(*names):
+        x = first_of(S, sig(*names)); v = num(x['state']) if x else None
+        return None if v is None else round(v / 1000.0 if x['attributes'].get('unit_of_measurement') == 'W' else v, 2)
+    power = {'solar': kw('pv_power', 'photovoltaic_power'), 'home': kw('consumed_power', 'load_power'),
+             'battery': kw('battery_power', 'ess_power'), 'grid': kw('grid_active_power', 'grid_sensor_active_power')}
     if all(v is None for v in power.values()):
         power = None
     house = [n for n in HOUSE_NAMES if os.path.isfile(os.path.join(HOUSE_DIR, n + '.jpg'))]
@@ -1248,7 +1439,7 @@ def build():
                    'hourly': WX.get('hourly', []), 'daily': WX.get('daily', [])}
 
     return {'ok': ok, 'error': err, 'updated': upd, 'now': now().isoformat(timespec='seconds'), 'rooms': room_list, 'lights_on': lights_on,
-            'media': media, 'bins': bins, 'calendars': cals, 'agenda': agenda, 'elec': elec, 'gas': gas, 'rates': rates, 'points': points,
+            'media': media, 'bins': bins, 'calendars': cals, 'agenda': agenda, 'elec': elec, 'gas': gas, 'energy': ENERGY['view'],
             'solar': solar, 'battery': battery, 'system': system, 'weather': weather, 'power': power, 'house': house, 'windows': CFG.get('windows') or [], 'every_room': STATE.get('every_room', []), 'night': dict(NIGHT, **(CFG.get('night') or {})), 'darts': darts, 'timetable': CFG.get('timetable_url') or '',
             'dinner': dinner_view(), 'echo_recent': ECHO_RECENT, 'played': PLAYED[:12], 'night_usual': dict(NIGHT, **(CFG.get('night') or {}))['usual'] or USUAL['watts'], 'night_auto': USUAL['watts'],
             'shopping': {'items': SHOP['items']} if SHOP['entity'] else None,
