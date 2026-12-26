@@ -64,8 +64,9 @@ STATE = {'states': {}, 'areas': {}, 'floors': {}, 'events': {}, 'weather': None,
          'updated': 0, 'version': 0}
 
 AREA_TPL = ("{% for d in ['light','media_player','scene','switch','climate','humidifier','fan','vacuum','sensor'] %}"
-            # Sensors only for the air fryer, which has nothing else to go by.
-            "{% for s in (states[d] if d != 'sensor' else states.sensor | selectattr('entity_id', 'search', 'air_?fryer') | list) %}"
+            # Of the sensors, only the air fryer's (it has nothing else to go by) and those for a room's temperature and humidity.
+            "{% for s in (states[d] if d != 'sensor' else (states.sensor | selectattr('entity_id', 'search', 'air_?fryer') | list) + "
+            "(states.sensor | rejectattr('entity_id', 'search', 'air_?fryer') | selectattr('attributes.device_class', 'defined') | selectattr('attributes.device_class', 'in', ['temperature', 'humidity']) | list)) %}"
             "{% set e = s.entity_id %}{% set a = area_id(e) %}{% set dv = device_id(e) %}"
             "{% set ls = (labels(e) + (labels(dv) if dv else []) + (labels(a) if a else [])) | map('label_name') | join('|') %}"
             "{{ e }}\t{{ area_name(e) or '' }}\t{{ (floor_name(a) if a else '') or '' }}\t{{ ls }}\n{% endfor %}{% endfor %}"
@@ -621,6 +622,24 @@ def place(e):
     """The floor something is on, from its room."""
     F = STATE.get('floors') or {}
     return F.get(STATE.get('areas', {}).get(e, ''), '') or F.get(e, '')
+
+def room_air(S):
+    """Temperature and humidity for each room with a sensor of its own. Appliances that only mention theirs are left out."""
+    A = STATE.get('areas') or {}; out = {}
+    for e in sorted(S):
+        if not e.startswith('sensor.') or not A.get(e) or re.search(r'air_?fryer|humidifier|processor|cpu|_set_|target|battery|phone', e):
+            continue
+        a = S[e].get('attributes') or {}; k = {'temperature': 't', 'humidity': 'h'}.get(a.get('device_class'))
+        if not k:
+            continue
+        r = out.setdefault(A[e], {'room': A[e], 't': None, 'h': None, 'floor': place(e), 'low': None}); v = num(S[e].get('state'))
+        if v is None or r[k] is not None:
+            continue
+        r[k] = round((v - 32) / 1.8 if a.get('unit_of_measurement') == '\u00b0F' else v, 1)
+        b = num((S.get(re.sub(r'_(temperature|humidity)(_\d+)?$', r'_battery\2', e)) or {}).get('state'))
+        if b is not None and b <= 15:
+            r['low'] = round(b)
+    return sorted(out.values(), key=lambda r: r['room'])
 
 def gear(S):
     """Heating, plugs, fans, dehumidifiers and vacuums. Empty until there are some, so Devices shows no empty boxes."""
@@ -1452,7 +1471,7 @@ def build():
             'solar': solar, 'battery': battery, 'system': system, 'weather': weather, 'power': power, 'house': house, 'windows': CFG.get('windows') or [], 'every_room': STATE.get('every_room', []), 'night': dict(NIGHT, **(CFG.get('night') or {})), 'darts': darts, 'timetable': CFG.get('timetable_url') or '',
             'dinner': dinner_view(), 'echo_recent': ECHO_RECENT, 'played': PLAYED[:12], 'night_usual': dict(NIGHT, **(CFG.get('night') or {}))['usual'] or USUAL['watts'], 'night_auto': USUAL['watts'],
             'shopping': {'items': SHOP['items']} if SHOP['entity'] else None,
-            'cameras': cameras(S), 'gear': gear(S), 'boys': TT['now'],
+            'cameras': cameras(S), 'gear': gear(S), 'air': room_air(S), 'boys': TT['now'],
             'fryer': {'baskets': sorted(FRYER['baskets'].values(), key=lambda b: b['n']), 'sync': FRYER['sync'], 'floor': next((f for f in (place(e) for e in S if 'air_fryer' in e or 'airfryer' in e) if f), ''), 'area': next((STATE['areas'][e] for e in S if re.search('air_?fryer', e) and STATE['areas'].get(e)), '')} if FRYER['seen'] else None,
             'echos': echos,
             'dart_day': {'visit': DARTS.get('visit', []), 'last': DARTS.get('last_visit'), 'visits': len(DARTS.get('visits', [])),
