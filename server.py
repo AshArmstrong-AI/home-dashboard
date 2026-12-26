@@ -287,6 +287,10 @@ def poll_loop():
                             out[kind] = ((r.get('service_response') or {}).get(wx[0], {}).get('forecast', []))[:n]
                         except Exception:
                             pass
+                    try:
+                        rain_fill(out)
+                    except Exception as ex:
+                        print('rain: %r' % ex, flush=True)
                     with LOCK: STATE['weather'] = out
                 last_wx = t; changed()
         except urllib.error.HTTPError as e:
@@ -296,6 +300,33 @@ def poll_loop():
         if not STATE['ok']:
             changed()
         POKE.wait(2)
+
+# ---------------------------------------------------------------- chance of rain
+
+RAIN = {'at': 0, 'hour': {}, 'day': {}}
+
+def rain_fill(out):
+    """Met.no says how much rain, never how likely. Open-Meteo gives the chance. It is asked with the place rounded to about a kilometre."""
+    if all(f.get('precipitation_probability') is not None for f in out['hourly'] + out['daily']):
+        return
+    if time.time() - RAIN['at'] > 1700:
+        try:
+            c = ha('GET', '/api/config')
+            q = urllib.parse.urlencode({'latitude': round(c['latitude'], 2), 'longitude': round(c['longitude'], 2), 'hourly': 'precipitation_probability', 'daily': 'precipitation_probability_max,precipitation_sum',
+                                        'timezone': str(TZ), 'forecast_days': 8})
+            with urllib.request.urlopen('https://api.open-meteo.com/v1/forecast?' + q, timeout=10) as r:
+                j = json.load(r)
+            RAIN.update(at=time.time(), hour=dict(zip(j['hourly']['time'], j['hourly']['precipitation_probability'])),
+                        day={d: (p, mm) for d, p, mm in zip(j['daily']['time'], j['daily']['precipitation_probability_max'], j['daily']['precipitation_sum'])})
+        except Exception as ex:
+            print('rain: %r' % ex, flush=True)       # the last answer still covers the coming days
+    for f in out['hourly']:
+        p = RAIN['hour'].get(local_dt(f['datetime']).strftime('%Y-%m-%dT%H:00'))
+        if f.get('precipitation_probability') is None and p is not None: f['precipitation_probability'] = round(p)
+    for f in out['daily']:
+        p, mm = RAIN['day'].get(local_dt(f['datetime']).date().isoformat(), (None, None))
+        if f.get('precipitation_probability') is None and p is not None: f['precipitation_probability'] = round(p)
+        if f.get('precipitation') is None and mm is not None: f['precipitation'] = mm
 
 # ---------------------------------------------------------------- shopping list
 
@@ -434,7 +465,21 @@ def energy_ids(S):
            'gas': e(OG + 'current_total_consumption_kwh$'), 'gas_cost': e(OG + 'current_total_consumption_kwh_cost$')}
     for k, p in SIG_TOTALS.items():
         ids[k] = (first_of(S, p) or {}).get('entity_id')
+    # Octopus's own record of each finished day. It can be filled back to before Home Assistant was set up, so it covers the time before ours starts.
+    for k, tail in (('grid', 'consumption'), ('grid_cost', 'cost'), ('gas', 'consumption_kwh'), ('gas_cost', 'cost')):
+        m = re.match(r'sensor\.octopus_energy_((?:electricity|gas)_.+)_current_total_consumption', ids.get(k) or '')
+        if m:
+            ids['old_' + k] = 'octopus_energy:%s_previous_accumulative_%s' % (m.group(1), tail)
     return {k: v for k, v in ids.items() if v}
+
+def energy_join(box, days):
+    """Our own readings, with Octopus's record for the days before the first whole day of ours. The empty days before a meter was running are left out."""
+    out = {}
+    began = [min(t for t, v in days['old_' + k].items() if v) for k in ('grid', 'gas') if any((days.get('old_' + k) or {}).values())]; began = day_of(min(began)) if began else None
+    for k in {k[4:] if k.startswith('old_') else k for k in box}:
+        mine = days.get(k) or {}; first = day_of(min(mine)) if mine else None; old = {t: v for t, v in (box.get('old_' + k) or {}).items() if began and day_of(t) >= began}; new = box.get(k) or {}
+        out[k] = {**{t: v for t, v in old.items() if first is None or day_of(t) <= first}, **{t: v for t, v in new.items() if not old or day_of(t) > first}}
+    return out
 
 def energy_stats(ids, start, period):
     """{reading: {timestamp: amount in that hour or day}} from Home Assistant's long-term statistics."""
@@ -480,7 +525,7 @@ def free_part(ts, spans):
 
 def energy_build(S, t=None):
     """What the Energy page shows. Money includes the standing charges and leaves out free hours."""
-    t = t or time.time(); H, D, K = ENERGY['hours'], ENERGY['days'], ENERGY['keep']
+    t = t or time.time(); H, D, K = energy_join(ENERGY['hours'], ENERGY['days']), energy_join(ENERGY['days'], ENERGY['days']), ENERGY['keep']
     today = day_of(t); yday = (datetime.date.fromisoformat(today) - datetime.timedelta(days=1)).isoformat()
     spans = [tuple(x) for v in K['free'].values() for x in v]; solar = bool(D.get('used') or H.get('used'))
     # Free hours, kept per day because the hourly figures are only read for the last few weeks.

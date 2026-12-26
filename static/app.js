@@ -715,18 +715,25 @@
     var now = Date.now(), B = f.baskets.filter(function (b) { return b.cooking && b.end; }), done = f.baskets.some(function (b) { return b.done_at && now - Date.parse(b.done_at) < 600000; });
     if (f.sync) B = B.slice(0, 1);
     var line = function (b) { var left = Math.round((Date.parse(b.end) - now) / 60000); return '<span class="fb"><i class="num">' + (left >= 1 ? left : '<1') + '</i><span>min left<br>' + (f.sync ? 'Both baskets' : 'Basket ' + b.n) + (b.set_temp ? ' \u00b7 ' + Math.round(b.set_temp) + '\u00b0' : '') + '</span></span>'; };
-    return '<div class="rt set hot' + (B.length ? ' cooking' : '') + '"><span class="rt-i">' + ic('fryer', 24) + '</span>' + (B.length ? '<span class="fbs">' + B.map(line).join('') + '</span>' : '') + '<b>Air fryer</b><span class="ls">' + (V.fryer.area ? esc(V.fryer.area) + ' \u00b7 ' + (B.length ? 'cooking' : done ? 'done' : 'off') : B.length ? 'Cooking' : done ? 'Finished' : 'Not cooking') + '</span></div>';
+    return '<div class="rt set hot' + (B.length ? ' cooking' : '') + '"><span class="rt-i">' + ic('fryer', 24) + '</span>' + (B.length ? '<span class="fbs">' + B.map(line).join('') + '</span>' : '') + '<b>Air fryer</b><span class="ls">' + (B.length ? 'Cooking' : done ? 'Finished' : 'Off') + '</span></div>';
   }
   function pgDevices() {
-    // Everything by where it is: each floor has its lights, then its appliances, then the rooms with no power.
+    // By floor, then by room: a room's lights and appliances sit together in one strip, headed by the room.
     var P = lightParts(), G = V.gear || [], f = V.fryer, cooking = f && f.baskets.some(function (b) { return b.cooking && b.end; }), F = [], html = '';
     var add = function (x) { if (F.indexOf(x || '') < 0) F.push(x || ''); };
     V.rooms.forEach(function (r) { add(r.floor); }); G.forEach(function (g) { add(g.floor); }); var bare = (V.air || []).concat((V.every_room || []).filter(function (n) { return wantsAir(n) && !airOf(n); }).map(function (n) { return { room: n, floor: (V.room_floors || {})[n] || '', t: null, h: null, low: null, wait: true }; })).filter(function (a) { return !V.rooms.some(function (r) { return r.name === a.room; }); }); bare.forEach(function (a) { add(a.floor); }); if (f) add(f.floor);
     F.sort(function (a, b) { return (a ? 0 : 1) - (b ? 0 : 1); });
     var known = F.some(Boolean);
     F.forEach(function (x) {
-      var here = function (r) { return (r.floor || '') === x; }, live = P.live.filter(here), gone = P.gone.filter(here), gear = G.filter(here).map(gearRow).join(''), fry = f && here(f) ? fryerTile() : '';
-      var on = live.filter(function (r) { return r.any_on; }), body = (cooking ? fry : '') + live.map(P.room).join('') + bare.filter(here).map(airTile).join('') + gear + (cooking ? '' : fry) + gone.map(P.none).join('');
+      var here = function (r) { return (r.floor || '') === x; }, live = P.live.filter(here), gone = P.gone.filter(here), empty = bare.filter(here), left = G.filter(here), fry = f && here(f) ? f.area || '-' : '';
+      // Takes what belongs to a room out of what is still to be placed.
+      var kin = function (name) { var L = left.filter(function (g) { return g.area === name; }).map(gearRow); left = left.filter(function (g) { return g.area !== name; }); if (fry === name) { L[cooking ? 'unshift' : 'push'](fryerTile()); fry = ''; } return L; };
+      var strip = function (head, L) { return L.length ? '<section class="lr multi' + kinCls(L.length, L) + '">' + head + '<div class="lts">' + L.join('') + '</div></section>' : head; };
+      var on = live.filter(function (r) { return r.any_on; }), one = [], some = [], put = function (h) { (/^<section class="lr multi/.test(h) ? some : one).push(h); };
+      live.forEach(function (r) { put(P.room(r, kin(r.name))); }); empty.forEach(function (r) { put(strip(airTile(r), kin(r.room))); });
+      var body = one.join('') + some.join(''), off = gone.map(function (r) { var L = kin(r.name); return L.length ? strip(roomTile(r), L) : P.none(r); }).join('');
+      left.map(function (g) { return g.area; }).concat(fry && fry !== '-' ? [fry] : []).filter(function (n, i, A) { return n && A.indexOf(n) === i; }).forEach(function (n) { body += strip(airTile({ room: n, wait: true }), kin(n)); });
+      body += left.map(gearRow).join('') + (fry ? fryerTile() : '') + off;
       if (!body) return;
       var note = [on.length ? on.length + ' room' + (on.length > 1 ? 's' : '') + ' lit' : '', gone.length ? gone.length + ' offline' : ''].filter(Boolean).join(' \u00b7 ');
       html += '<section class="dv' + (P.live.length + bare.length > 2 ? ' dn' : '') + '"><div class="floor-h"><h2>' + esc(x || (known ? 'Elsewhere' : 'Rooms')) + '</h2><span class="small">' + note + '</span>' +
@@ -737,17 +744,18 @@
     return P.top + html;
   }
   /* Lights: rooms you can use now as full tiles; rooms with no power as a compact set at the end. */
+  function kinCls(num, kin) { return (num > 1 ? ' kn' : ' duo') + (num > 2 ? ' n3' : '') + (kin.some(function (x) { return / cooking"/.test(x); }) ? ' hotg' : ''); }
   function lightParts() {
     var on = V.rooms.filter(function (r) { return r.any_on; }).length, sc = scene(), art = sc ? houseArt(sc) : '', o = skyBg(); if (sc) findWindows();
     var dead = function (r) { return r.lights.length && !r.any_on && r.lights.every(function (l) { return l.unavailable; }); };
     var live = V.rooms.filter(function (r) { return !dead(r); }), gone = V.rooms.filter(dead);
     o.body = art ? '<div class="hh-house"><span><img class="hf-art" src="' + art + '" alt="The house">' + winImgs(winLevel) + '</span></div>' : '';
     o.right = V.lights_on ? '<button class="btn pri" data-act="all_off">All off</button>' : '';
-    var room = function (r) {
-      var names = lightNames(r), many = r.lights.length > 1 && !asOne(r) && r.lights.some(function (l) { return !l.unavailable; });
-      return '<section class="lr' + (many ? ' multi' : '') + (r.scenes.length ? ' sc' : '') + (r.any_on ? ' lit' : '') + '">' + roomTile(r) + (many ? '<div class="lts">' + r.lights.map(function (l, li) {
+    var room = function (r, kin) {
+      kin = kin || []; var names = lightNames(r), split = r.lights.length > 1 && !asOne(r) && r.lights.some(function (l) { return !l.unavailable; }), many = split || kin.length, num = (split ? r.lights.length : 0) + kin.length;
+      return '<section class="lr' + (many ? ' multi' + kinCls(num, kin) : '') + (r.scenes.length ? ' sc' : '') + (r.any_on ? ' lit' : '') + '">' + roomTile(r) + (many ? '<div class="lts">' + (split ? r.lights : []).map(function (l, li) {
         var st = l.unavailable ? 'Offline' : l.on ? (l.dim ? l.brightness + '%' : 'On') : 'Off';
-        return '<button class="lt' + (l.on ? ' on' : '') + '" data-act="toggle" data-e="' + l.entity + '" aria-pressed="' + l.on + '"' + (l.unavailable ? ' disabled' : '') + (l.dim ? ' data-dim="' + (l.on ? l.brightness : 0) + '"' : '') + (l.on && l.dim ? ' style="--b:' + l.brightness + '%"' : '') + '><span class="ln">' + esc(names[li]) + '</span><span class="ls">' + st + '</span></button>'; }).join('') + '</div>' : '') +
+        return '<button class="lt' + (l.on ? ' on' : '') + '" data-act="toggle" data-e="' + l.entity + '" aria-pressed="' + l.on + '"' + (l.unavailable ? ' disabled' : '') + (l.dim ? ' data-dim="' + (l.on ? l.brightness : 0) + '"' : '') + (l.on && l.dim ? ' style="--b:' + l.brightness + '%"' : '') + '><span class="ln">' + esc(names[li]) + '</span><span class="ls">' + st + '</span></button>'; }).join('') + kin.join('') + '</div>' : '') +
         (r.scenes.length ? '<div class="scenes">' + r.scenes.map(function (x) { return '<button class="scene" data-act="scene" data-e="' + x.entity + '">' + esc(x.name) + '</button>'; }).join('') + '</div>' : '') + '</section>';
     };
     var none = function (r) { return '<div class="no-r"><span class="rt-i">' + ic(roomIcon(r.name), 21) + '</span><span><b>' + esc(r.name) + '</b><i>Offline</i></span>' + airTag(r.name) + '</div>'; };
@@ -1189,56 +1197,66 @@
     if (!hr.length) return '';
     var nowWet = wet(hr[0]), k = hr.findIndex(function (f) { return wet(f) !== nowWet; });
     var mins = hr.slice(0, 12).map(function (f) { return f.temperature; }), lo = Math.min.apply(null, mins);
-    var a = nowWet ? (k > 0 ? 'Wet until about ' + hTime(hr[k].datetime) + ', then drier.' : 'Wet for the next while.') : (k > 0 ? 'Dry until about ' + hTime(hr[k].datetime) + ', then rain.' : 'Staying dry.');
+    var a = nowWet ? (k > 0 ? 'Wet until about ' + hTime(hr[k].datetime) + ', then drier.' : 'Wet for the next while.') : (k > 0 ? 'Dry until about ' + hTime(hr[k].datetime) + ', then ' + rainWord(hr.slice(k, k + 4)) + '.' : 'Staying dry.');
     return a + ' Down to ' + Math.round(lo) + '° over the next 12 hours.';
   }
+  function rainWord(L) { var p = Math.max.apply(null, L.map(function (f) { return f.precipitation_probability == null ? 100 : f.precipitation_probability; })); return p >= 50 ? 'rain' : p >= 10 ? 'a ' + p + '% chance of rain' : 'maybe a little rain'; }
   function hTime(iso) { return String(new Date(iso).getHours()).padStart(2, '0') + ':00'; }
   function wxTips(w) {
     var tips = [], hr = (w.hourly || []).slice(0, 14), cold = Math.min.apply(null, hr.map(function (f) { return f.temperature; }).concat([w.temp]));
-    var rainy = hr.filter(function (f) { return (f.precipitation_probability || 0) >= 50; });
+    var rainy = hr.filter(function (f) { return (f.precipitation_probability || 0) >= 50 || f.precipitation_probability == null && (f.precipitation || 0) >= .3; });
     if (rainy.length) tips.push(['rainy', 'Umbrella and wellies', 'Rain likely around ' + hTime(rainy[0].datetime)]);
     if (cold <= 2) tips.push(['snowy', 'Frosty', 'Down to ' + Math.round(cold) + '°: scrape the car, hats and gloves']);
     else if (cold <= 8) tips.push(['cloudy', 'Warm coats', 'Only ' + Math.round(cold) + '° at its coldest']);
-    if ((w.gust || w.wind || 0) >= 40) tips.push(['windy', 'Windy', 'Gusts to ' + Math.round(w.gust || w.wind) + ' ' + (w.wind_unit || 'km/h') + ': bring in the bins and toys']);
+    if (windMph(w.gust || w.wind || 0, w.wind_unit) >= 25) tips.push(['windy', 'Windy', (w.gust ? 'Gusts to ' : 'Up to ') + Math.round(windMph(w.gust || w.wind, w.wind_unit)) + ' mph: bring in the bins and toys']);
     if ((w.uv || 0) >= 4) tips.push(['sunny', 'Sun cream', 'UV ' + Math.round(w.uv) + ' today']);
     if (!tips.length) tips.push(['partlycloudy', 'Nice and easy', 'No rain or cold to worry about']);
     return tips;
   }
+  function mm(v) { return v >= 10 ? Math.round(v) + ' mm' : v >= .1 ? (Math.round(v * 10) / 10) + ' mm' : ''; }
+  /* Two charts that share the same hours: the temperature, and under it the chance of rain on its own scale of 0 to 100%.
+     If only the amount of rain is known, that is drawn instead and the key says so. */
   function hourChart(hr) {
     if (!hr.length) return '';
-    var W = Math.max(300, (($('main') || {}).clientWidth || 722) - 34), H = 210, padT = 34, padB = 52, n = hr.length, step = W / n;
+    var tall = TALL.matches, W = Math.max(300, (($('main') || {}).clientWidth || 722) - 34), n = hr.length, step = W / n, T = tall ? 112 : 92, R = tall ? 78 : 62, y0 = 30, r0 = y0 + T + 34, base = r0 + R, H = base + 44;
     var t = hr.map(function (f) { return f.temperature; }), hi = Math.max.apply(null, t), lo = Math.min.apply(null, t), span = Math.max(4, hi - lo);
-    var y = function (v) { return padT + (1 - (v - lo) / span) * (H - padT - padB); };
-    var pts = hr.map(function (f, i) { return [step * i + step / 2, y(f.temperature)]; });
-    var line = pts.map(function (p, i) { return (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1); }).join(' ');
-    var area = line + ' L' + pts[n - 1][0] + ' ' + (H - padB) + ' L' + pts[0][0] + ' ' + (H - padB) + 'Z';
-    var bars = hr.map(function (f, i) { var pp = f.precipitation_probability || 0; return pp ? '<rect x="' + (step * i + step * .2) + '" y="' + (H - padB - pp / 100 * 60) + '" width="' + step * .6 + '" height="' + pp / 100 * 60 + '" rx="3" fill="rgba(90,169,255,.35)"/>' : ''; }).join('');
-    var labels = hr.map(function (f, i) {
-      return (i % 3 ? '' : '<text x="' + pts[i][0] + '" y="' + (pts[i][1] - 12) + '" class="ct">' + Math.round(f.temperature) + '°</text>') +
-        (i % 3 ? '' : '<text x="' + pts[i][0] + '" y="' + (H - 31) + '" class="cx">' + hTime(f.datetime).replace(':00', '') + '</text>') +
-        (i % 3 ? '' : '<text x="' + pts[i][0] + '" y="' + (H - 12) + '" class="cp">' + (f.precipitation_probability != null ? f.precipitation_probability + '%' : '') + '</text>');
-    }).join('');
-    return '<svg class="hchart" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Temperature and chance of rain, next 24 hours">' +
-      '<defs><linearGradient id="tg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F5B841" stop-opacity=".35"/><stop offset="1" stop-color="#F5B841" stop-opacity="0"/></linearGradient></defs>' +
-      bars + '<path d="' + area + '" fill="url(#tg)"/><path d="' + line + '" fill="none" stroke="#F5B841" stroke-width="3" stroke-linejoin="round"/>' + labels + '</svg>';
+    var x = function (i) { return +(step * i + step / 2).toFixed(1); }, ty = function (v) { return y0 + (1 - (v - lo) / span) * T; };
+    var path = function (f) { return hr.map(function (h, i) { return (i ? 'L' : 'M') + x(i) + ' ' + f(h).toFixed(1); }).join(' '); }, close = function (b) { return ' L' + x(n - 1) + ' ' + b + ' L' + x(0) + ' ' + b + 'Z'; };
+    var chance = rainKnown(hr), most = Math.max(2, Math.max.apply(null, hr.map(function (h) { return h.precipitation || 0; })));
+    var val = function (h) { return chance ? (h.precipitation_probability || 0) / 100 : (h.precipitation || 0) / most; };
+    var line = path(function (h) { return ty(h.temperature); }), rl = path(function (h) { return base - val(h) * R; }), labels = '';
+    for (var g = 0; g < n; g += 3) {
+      var G = hr.slice(g, g + 3), c = Math.min(n - 1, g + 1), v = Math.max.apply(null, G.map(val)), sum = G.reduce(function (s, h) { return s + (h.precipitation || 0); }, 0);
+      var up = Math.min.apply(null, G.map(function (h) { return ty(h.temperature); }));
+      labels += '<text x="' + x(c) + '" y="' + (up - 11).toFixed(1) + '" class="ct">' + Math.round(hr[c].temperature) + '\u00b0</text>' +
+        '<text x="' + x(c) + '" y="' + (base - v * R - 8).toFixed(1) + '" class="cp' + (v < .2 ? ' low' : '') + '">' + (chance ? Math.round(v * 100) + '%' : mm(sum)) + '</text>' +
+        '<text x="' + x(c) + '" y="' + (base + 19) + '" class="cx">' + hTime(hr[c].datetime) + '</text>' + (chance && mm(sum) ? '<text x="' + x(c) + '" y="' + (base + 37) + '" class="cm">' + mm(sum) + '</text>' : '');
+    }
+    var grad = function (id, col, o, a, b) { return '<linearGradient id="' + id + '" gradientUnits="userSpaceOnUse" x1="0" y1="' + a + '" x2="0" y2="' + b + '"><stop offset="0" stop-color="' + col + '" stop-opacity="' + o + '"/><stop offset="1" stop-color="' + col + '" stop-opacity=".04"/></linearGradient>'; };
+    return '<svg class="hchart" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Temperature and ' + (chance ? 'chance of rain' : 'rain') + ', next 24 hours"><defs>' + grad('tg', '#F5B841', .35, y0, y0 + T + 8) + grad('rg', '#5AB4FF', .7, r0, base) + '</defs>' +
+      '<path d="' + line + close(y0 + T + 8) + '" fill="url(#tg)"/><path d="' + line + '" fill="none" stroke="#F5B841" stroke-width="3" stroke-linejoin="round"/>' +
+      '<path d="M0 ' + base + 'H' + W + '" stroke="rgba(255,255,255,.16)"/>' + (chance ? '<path d="M0 ' + (base - R / 2) + 'H' + W + '" stroke="rgba(255,255,255,.09)" stroke-dasharray="3 5"/>' : '') +
+      '<path d="' + rl + close(base) + '" fill="url(#rg)"/><path d="' + rl + '" fill="none" stroke="#5AB4FF" stroke-width="3" stroke-linejoin="round"/>' + labels + '</svg>';
   }
+  function rainKnown(hr) { return hr.some(function (h) { return h.precipitation_probability != null; }); }
+  function windMph(v, u) { return v == null ? null : /km/i.test(u || 'km/h') ? v * .621371 : /m\/s/i.test(u) ? v * 2.23694 : v; }
   function pgWeather() {
     var w = V.weather, k = wxKind(w.state), nt = isNight(), d = w.daily || [], d0 = d[0] || {};
     var wo = skyBg(); wo.body = '<div class="wx-hero2"><div><b class="num">' + Math.round(w.temp) + '\u00b0</b><span>' + esc(wxText(w.state)) + '<br>' + (w.feels != null ? 'Feels like ' + Math.round(w.feels) + '\u00b0<br>' : '') + (d0.temperature != null ? 'High ' + Math.round(d0.temperature) + '\u00b0 \u00b7 low ' + Math.round(d0.templow) + '\u00b0' : '') + '</span></div>' + wxIcon(w.state, 170, nt) + '</div>';
     var html = '<button class="wx-x" data-go="home" aria-label="Back to Home">' + ic('close', 22) + '</button>' + pageTop('weather', esc(wxStory(w)), '', wo) + '<div class="wx-page">';
-    if (w.hourly && w.hourly.length) html += '<section class="card wx-hours"><div class="sec-h"><h2 class="lbl">Next 24 hours</h2><span class="small"><i class="key" style="background:#F5B841"></i>temperature <i class="key" style="background:rgba(90,169,255,.6)"></i>chance of rain</span></div>' +
-      '<div class="hicons">' + w.hourly.filter(function (f, i) { return !(i % 3); }).map(function (f) { var hh = new Date(f.datetime).getHours(); return '<span>' + wxIcon(f.condition, 34, hh < 7 || hh >= 17) + '</span>'; }).join('') + '</div>' + hourChart(w.hourly) + '</section>';
+    if (w.hourly && w.hourly.length) html += '<section class="card wx-hours"><div class="sec-h"><h2 class="lbl">Next 24 hours</h2><span class="small"><i class="key" style="background:#F5B841"></i>temperature <i class="key" style="background:#5AB4FF"></i>' + (rainKnown(w.hourly) ? 'chance of rain' : 'rain') + '</span></div>' +
+      '<div class="hicons">' + w.hourly.map(function (f, i, A) { if (i % 3) return ''; var G = A.slice(i, i + 3), f2 = G.reduce(function (b, h) { return (h.precipitation || 0) > (b.precipitation || 0) ? h : b; }, G[1] || f), hh = new Date(f2.datetime).getHours(); return '<span>' + wxIcon(f2.condition, 34, hh < 7 || hh >= 17) + '</span>'; }).join('') + '</div>' + hourChart(w.hourly) + '</section>';
     html += '<div class="wx-cols">';
     if (d.length) {
       html += '<section class="card"><div class="day7 hd"><span></span><span></span><span class="small">Rain</span><span class="small hi">High</span><span class="small lo">Low</span></div>' + d.map(function (x, i) {
         return '<div class="day7"><span class="dn">' + (i ? new Date(x.datetime).toLocaleDateString('en-GB', { weekday: 'short' }) : 'Today') + '</span>' + wxIcon(x.condition, 34, false) +
-          '<span class="rp">' + (x.precipitation_probability ? x.precipitation_probability + '%' : '–') + '</span><span class="num hi">' + Math.round(x.temperature) + '°</span><span class="num lo">' + Math.round(x.templow) + '°</span></div>';
+          '<span class="rp' + ((x.precipitation_probability || 0) < 20 && !((x.precipitation || 0) >= 1) ? ' low' : '') + '">' + (x.precipitation_probability != null ? '<b>' + x.precipitation_probability + '%</b>' : '') + (mm(x.precipitation || 0) ? '<i>' + mm(x.precipitation) + '</i>' : x.precipitation_probability == null ? 'Dry' : '') + '</span><span class="num hi">' + Math.round(x.temperature) + '°</span><span class="num lo">' + Math.round(x.templow) + '°</span></div>';
       }).join('') + '</section>';
     }
     var arrow = '<svg class="needle" width="52" height="52" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="29" fill="none" stroke="var(--line2)" stroke-width="2"/>' +
       '<text x="32" y="12" class="cn">N</text><g transform="rotate(' + ((w.bearing || 0) + 180) + ' 32 32)"><path d="M32 12l6 20h-12z" fill="#5AA9FF"/><path d="M32 52l-6-20h12z" fill="#2C333C"/></g></svg>';
     html += '<div class="wx-side">' + wxTips(w).slice(0, 2).map(function (t) { return '<div class="card tip">' + wxIcon(t[0], 40, false) + '<div><b>' + esc(t[1]) + '</b><div class="small">' + esc(t[2]) + '</div></div></div>'; }).join('') +
-      '<section class="card"><div class="wind">' + arrow + '<div><span class="lbl">Wind</span><div><span class="num" style="font-size:24px">' + (w.wind != null ? Math.round(w.wind) : '–') + '</span><span class="unit"> ' + esc(w.wind_unit || 'km/h') + '</span></div><div class="small">From the ' + (compass(w.bearing) || '–') + (w.gust ? ' · gusts ' + Math.round(w.gust) : '') + '</div></div></div></section>' +
+      '<section class="card"><div class="wind">' + arrow + '<div><span class="lbl">Wind</span><div><span class="num" style="font-size:24px">' + (w.wind != null ? Math.round(windMph(w.wind, w.wind_unit)) : '–') + '</span><span class="unit"> mph</span></div><div class="small">From the ' + (compass(w.bearing) || '–') + (w.gust ? ' · gusts ' + Math.round(windMph(w.gust, w.wind_unit)) : '') + '</div></div></div></section>' +
       '<section class="card"><div class="air">' +
       '<div>' + wxImgNamed('sunrise', 34) + '<span class="num">' + tHM(w.sunrise) + '</span><span class="small">sunrise</span></div>' +
       '<div>' + wxImgNamed('sunset', 34) + '<span class="num">' + tHM(w.sunset) + '</span><span class="small">sunset</span></div>' +
