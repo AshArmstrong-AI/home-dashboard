@@ -574,9 +574,9 @@
   }
   function tile(go, label, value, colour, sub) { return '<button class="card tile" data-go="' + go + '"><span class="lbl">' + label + '</span><span class="num big" style="color:' + colour + '">' + value + '</span><span class="small">' + (sub || '') + '</span></button>'; }
   function evRow(e) {
-    var when = e.allday ? 'All day' : hhmm(e.start);
+    var t0 = localISO(), on = e.start.slice(0, 10) < t0, when = on ? evWhen(e, t0) : e.allday ? 'All day' : hhmm(e.start);
     return '<div style="display:grid;grid-template-columns:4px 90px 1fr;gap:12px;align-items:center;padding:8px 0;border-top:1px solid var(--line)"><span style="width:4px;height:30px;border-radius:2px;background:' + e.colour + '"></span>' +
-      '<span class="small" style="color:var(--ink2)">' + dayName(e.start).replace('Tomorrow', 'Tmrw') + '<br>' + when + '</span><span class="ev-t"><span class="ev-n">' + esc(e.summary) + '</span><br><span class="small">' + esc(e.cal) + '</span></span></div>';
+      '<span class="small" style="color:var(--ink2)">' + (on ? 'Today' : dayName(e.start).replace('Tomorrow', 'Tmrw')) + '<br>' + when + '</span><span class="ev-t"><span class="ev-n">' + esc(e.summary) + '</span><br><span class="small">' + esc(e.cal) + '</span></span></div>';
   }
 
   function shortName(n, room) {
@@ -1237,12 +1237,14 @@
     if (!tips.length) tips.push(['partlycloudy', 'Nice and easy', 'No rain or cold to worry about']);
     return tips;
   }
-  function mm(v) { return v >= 10 ? Math.round(v) + ' mm' : v >= .15 ? (Math.round(v * 10) / 10) + ' mm' : ''; }
+  /* Always a figure, so a dry day reads "0 mm" and not as something missing. Under 1, UV keeps a decimal: most of the winter is 0 point something. */
+  function mm(v) { return v == null ? '\u2013' : (v >= 10 ? Math.round(v) : v < .05 ? 0 : Math.round(v * 10) / 10) + ' mm'; }
+  function uvN(v) { return v == null ? '\u2013' : v < .05 ? '0' : v < 1 ? v.toFixed(1) : String(Math.round(v)); }
   /* Two charts that share the same hours: the temperature, and under it the chance of rain on its own scale of 0 to 100%.
      If only the amount of rain is known, that is drawn instead and the key says so. */
   function hourChart(hr) {
     if (!hr.length) return '';
-    var tall = TALL.matches, W = Math.max(300, (($('main') || {}).clientWidth || 722) - 34), n = hr.length, step = W / n, T = tall ? 112 : 92, R = tall ? 78 : 62, y0 = 30, r0 = y0 + T + 34, base = r0 + R, H = base + 44;
+    var tall = TALL.matches, W = Math.max(300, (($('main') || {}).clientWidth || 722) - 34), n = hr.length, step = W / n, T = tall ? 112 : 92, R = tall ? 78 : 62, y0 = 30, r0 = y0 + T + 34, base = r0 + R, uvs = hr.some(function (h) { return h.uv_index != null; }), H = base + (uvs ? 66 : 46);
     var t = hr.map(function (f) { return f.temperature; }), hi = Math.max.apply(null, t), lo = Math.min.apply(null, t), span = Math.max(4, hi - lo);
     var x = function (i) { return +(step * i + step / 2).toFixed(1); }, ty = function (v) { return y0 + (1 - (v - lo) / span) * T; };
     var path = function (f) { return hr.map(function (h, i) { return (i ? 'L' : 'M') + x(i) + ' ' + f(h).toFixed(1); }).join(' '); }, close = function (b) { return ' L' + x(n - 1) + ' ' + b + ' L' + x(0) + ' ' + b + 'Z'; };
@@ -1254,7 +1256,8 @@
       var up = Math.min.apply(null, G.map(function (h) { return ty(h.temperature); }));
       labels += '<text x="' + x(c) + '" y="' + (up - 11).toFixed(1) + '" class="ct">' + Math.round(hr[c].temperature) + '\u00b0</text>' +
         '<text x="' + x(c) + '" y="' + (base - v * R - 8).toFixed(1) + '" class="cp' + (v < .2 ? ' low' : '') + '">' + (chance ? Math.round(v * 100) + '%' : mm(sum)) + '</text>' +
-        '<text x="' + x(c) + '" y="' + (base + 19) + '" class="cx">' + hTime(hr[c].datetime) + '</text>' + (chance && mm(sum) ? '<text x="' + x(c) + '" y="' + (base + 37) + '" class="cm">' + mm(sum) + '</text>' : '');
+        '<text x="' + x(c) + '" y="' + (base + 19) + '" class="cx">' + hTime(hr[c].datetime) + '</text>' + (chance ? '<text x="' + x(c) + '" y="' + (base + 38) + '" class="cm' + (sum < .05 ? ' low' : '') + '">' + mm(sum) + '</text>' : '') +
+        (uvs ? (function () { var u = Math.max.apply(null, G.map(function (h) { return h.uv_index || 0; })); return '<text x="' + x(c) + '" y="' + (base + 57) + '" class="cu' + (u < .05 ? ' low' : '') + '">UV ' + uvN(u) + '</text>'; })() : '');
     }
     var grad = function (id, col, o, a, b) { return '<linearGradient id="' + id + '" gradientUnits="userSpaceOnUse" x1="0" y1="' + a + '" x2="0" y2="' + b + '"><stop offset="0" stop-color="' + col + '" stop-opacity="' + o + '"/><stop offset="1" stop-color="' + col + '" stop-opacity=".04"/></linearGradient>'; };
     return '<svg class="hchart" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Temperature and ' + (chance ? 'chance of rain' : 'rain') + ', next 24 hours"><defs>' + grad('tg', '#F5B841', .35, y0, y0 + T + 8) + grad('rg', '#5AB4FF', .7, r0, base) + '</defs>' +
@@ -1272,9 +1275,10 @@
       '<div class="hicons">' + w.hourly.map(function (f, i, A) { if (i % 3) return ''; var G = A.slice(i, i + 3), f2 = G.reduce(function (b, h) { return (h.precipitation || 0) > (b.precipitation || 0) ? h : b; }, G[1] || f), hh = new Date(f2.datetime).getHours(); return '<span>' + wxIcon(f2.condition, 34, hh < 7 || hh >= 17) + '</span>'; }).join('') + '</div>' + hourChart(w.hourly) + '</section>';
     html += '<div class="wx-cols">';
     if (d.length) {
-      html += '<section class="card"><div class="day7 hd"><span></span><span></span><span class="small">Rain</span><span class="small hi">High</span><span class="small lo">Low</span></div>' + d.map(function (x, i) {
+      html += '<section class="card"><div class="day7 hd"><span></span><span></span><span class="small">Rain</span><span class="small"></span><span class="small">UV</span><span class="small hi">High</span><span class="small lo">Low</span></div>' + d.map(function (x, i) {
+        var pp = x.precipitation_probability, wet = (pp || 0) >= 20 || (x.precipitation || 0) >= 1;
         return '<div class="day7"><span class="dn">' + (i ? new Date(x.datetime).toLocaleDateString('en-GB', { weekday: 'short' }) : 'Today') + '</span>' + wxIcon(x.condition, 34, false) +
-          '<span class="rp' + ((x.precipitation_probability || 0) < 20 && !((x.precipitation || 0) >= 1) ? ' low' : '') + '">' + (x.precipitation_probability != null ? '<b>' + x.precipitation_probability + '%</b>' : '') + (mm(x.precipitation || 0) ? '<i>' + mm(x.precipitation) + '</i>' : x.precipitation_probability == null ? 'Dry' : '') + '</span><span class="num hi">' + Math.round(x.temperature) + '°</span><span class="num lo">' + Math.round(x.templow) + '°</span></div>';
+          '<span class="rp' + (wet ? '' : ' low') + '">' + (pp == null ? '\u2013' : pp + '%') + '</span><span class="rm' + (wet ? '' : ' low') + '">' + mm(x.precipitation) + '</span><span class="ru">' + uvN(x.uv_index) + '</span><span class="num hi">' + Math.round(x.temperature) + '\u00b0</span><span class="num lo">' + Math.round(x.templow) + '\u00b0</span></div>';
       }).join('') + '</section>';
     }
     var arrow = '<svg class="needle" width="52" height="52" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="29" fill="none" stroke="var(--line2)" stroke-width="2"/>' +
@@ -1285,7 +1289,7 @@
       '<div>' + wxImgNamed('sunrise', 34) + '<span class="num">' + tHM(w.sunrise) + '</span><span class="small">sunrise</span></div>' +
       '<div>' + wxImgNamed('sunset', 34) + '<span class="num">' + tHM(w.sunset) + '</span><span class="small">sunset</span></div>' +
       '<div>' + wxImgNamed('raindrops', 34) + '<span class="num">' + (w.humidity != null ? Math.round(w.humidity) + '%' : '–') + '</span><span class="small">humidity</span></div>' +
-      '<div>' + wxImgNamed('clear-day', 34) + '<span class="num">' + (w.uv != null ? Math.round(w.uv) : '–') + '</span><span class="small">' + (w.uv == null ? 'UV' : w.uv < 2.5 ? 'UV, low' : w.uv < 5.5 ? 'UV, medium' : w.uv < 7.5 ? 'UV, high' : 'UV, very high') + '</span></div>' +
+      '<div>' + wxImgNamed('clear-day', 34) + '<span class="num">' + uvN(w.uv) + '</span><span class="small">' + (w.uv == null ? 'UV' : w.uv < 2.5 ? 'UV, low' : w.uv < 5.5 ? 'UV, medium' : w.uv < 7.5 ? 'UV, high' : 'UV, very high') + '</span></div>' +
       '</div></section></div></div></div>';
     return html;
   }

@@ -317,7 +317,7 @@ def om_forecast(out):
         try:
             c = ha('GET', '/api/config')
             q = urllib.parse.urlencode({'latitude': round(c['latitude'], 2), 'longitude': round(c['longitude'], 2), 'timezone': str(TZ), 'forecast_days': 8,
-                                        'current': 'apparent_temperature,wind_gusts_10m', 'hourly': 'temperature_2m,weather_code,is_day,precipitation,precipitation_probability',
+                                        'current': 'apparent_temperature,wind_gusts_10m', 'hourly': 'temperature_2m,weather_code,is_day,precipitation,precipitation_probability,uv_index',
                                         'daily': 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,uv_index_max'})
             with urllib.request.urlopen('https://api.open-meteo.com/v1/forecast?' + q, timeout=10) as r:
                 OM.update(j=json.load(r), at=time.time())
@@ -328,9 +328,9 @@ def om_forecast(out):
         return
     H, D, n = j['hourly'], j['daily'], now(); hour, day = n.strftime('%Y-%m-%dT%H:00'), n.date().isoformat()
     iso = lambda t: datetime.datetime.fromisoformat(t).replace(tzinfo=TZ).isoformat(); whole = lambda v: None if v is None else round(v)
-    hours = [{'datetime': iso(t), 'condition': om_kind(H['weather_code'][i], not H['is_day'][i]), 'temperature': H['temperature_2m'][i], 'precipitation': H['precipitation'][i], 'precipitation_probability': whole(H['precipitation_probability'][i])}
+    hours = [{'datetime': iso(t), 'condition': om_kind(H['weather_code'][i], not H['is_day'][i]), 'temperature': H['temperature_2m'][i], 'precipitation': H['precipitation'][i], 'precipitation_probability': whole(H['precipitation_probability'][i]), 'uv_index': (H.get('uv_index') or {i: None})[i]}
              for i, t in enumerate(H['time']) if t >= hour and H['temperature_2m'][i] is not None and H['weather_code'][i] is not None][:24]
-    days = [{'datetime': iso(t + 'T12:00'), 'condition': om_kind(D['weather_code'][i]), 'temperature': D['temperature_2m_max'][i], 'templow': D['temperature_2m_min'][i], 'precipitation': D['precipitation_sum'][i], 'precipitation_probability': whole(D['precipitation_probability_max'][i])}
+    days = [{'datetime': iso(t + 'T12:00'), 'condition': om_kind(D['weather_code'][i]), 'temperature': D['temperature_2m_max'][i], 'templow': D['temperature_2m_min'][i], 'precipitation': D['precipitation_sum'][i], 'precipitation_probability': whole(D['precipitation_probability_max'][i]), 'uv_index': D['uv_index_max'][i]}
             for i, t in enumerate(D['time']) if t >= day and D['temperature_2m_max'][i] is not None and D['weather_code'][i] is not None][:7]
     if len(hours) > 11 and len(days) > 3:
         cur = j.get('current') or {}; fresh = time.time() - OM['at'] < 5400

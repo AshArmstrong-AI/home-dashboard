@@ -901,11 +901,11 @@ button.hf-tip { width: 100%; text-align: left; cursor: pointer; font: inherit; f
 .rt-a ~ .ls { max-width: calc(100% - 64px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 600px) { .wx-hero2 span { white-space: nowrap; } .wx-hero2 .wxi { width: 84px; height: 84px; margin-right: 0; } .ph-weather .wx-hero2 { margin-top: 30px; } .hotg .rt.cooking b { font-size: 14px; } .hotg .fbs { top: 34%; right: 14px; gap: 10px; } .hotg .fb i { font-size: 32px; } .hotg .fb { font-size: 12px; gap: 6px; } }
 @media (orientation: portrait) and (min-width: 600px) and (min-height: 1100px) {
-  .dn .tiles { gap: 9px; grid-auto-rows: 62px; } .dv.dn { gap: 9px; } .ph-lights { min-height: 395px; }
+  .dn .tiles { gap: 9px; grid-auto-rows: 62px; } .dv.dn { gap: 9px; } .ph-lights { min-height: 470px; } .ph-lights::after { height: 124px; }
   .dn .tiles > .lr.duo:not(.hotg) .lts { grid-template-columns: repeat(2, minmax(0, 1fr)); } .dn .tiles > .lr.duo:not(.hotg) .lts > :only-child { grid-column: 1; }
   .dn .tiles > .lr.hotg { grid-row: span 1; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
   .dn .lts .cooking { display: grid; grid-template-columns: 38px minmax(0, 1fr); column-gap: 10px; align-items: center; padding: 0 11px; } .hotg .fbs { gap: 14px; right: 14px; } .hotg .fb { font-size: 12px; gap: 7px; } .hotg .fb i { font-size: 32px; }
-  .day7 { padding: 6px 0; } .hchart .ct { font-size: 17px; } .hchart .cp { font-size: 16px; } .hchart .cx { font-size: 14px; } .hchart .cm { font-size: 13px; }
+  .day7 { padding: 4.5px 0; } .hchart .ct { font-size: 17px; } .hchart .cp { font-size: 16px; } .hchart .cx { font-size: 14px; } .hchart .cm { font-size: 13px; }
 }
 
 /* Electricity by the hour: a scale on the left and today's figure on each bar. */
@@ -916,9 +916,17 @@ button.hf-tip { width: 100%; text-align: left; cursor: pointer; font: inherit; f
 .no-r > span:nth-child(2) { min-width: 0; display: grid; } .no-r .rt-a b { font-size: 17px; }
 @media (orientation: portrait) and (min-width: 600px) and (min-height: 1100px) {
   #main[data-page="energy"] .en-hb { height: 98px; } #main[data-page="energy"] .ph-energy .hf-scene { width: 520px; }
-  #main[data-page="devices"] { display: flex; flex-direction: column; } #main[data-page="devices"] > .dv.dn { flex: var(--n, 1) 1 0; min-height: calc(var(--n, 1) * 72px + 34px); gap: 10px; margin-top: 4px; } #main[data-page="devices"] > :not(.dv) { flex: none; }
-  .dn .tiles { flex: 1 1 0; min-height: 0; grid-auto-rows: minmax(62px, 88px); gap: 10px; align-content: start; } .dn .tiles .rt b { font-size: 16.5px; } .dn .tiles .rt .ls { font-size: 14px; }
+  #main[data-page="devices"] { display: flex; flex-direction: column; } #main[data-page="devices"] > .dv.dn { flex: var(--n, 1) 1 0; min-height: calc(var(--n, 1) * 63px + 32px); max-height: calc(var(--n, 1) * 104px + 40px); gap: 10px; margin-top: 4px; } #main[data-page="devices"] > :not(.dv) { flex: none; }
+  .dn .tiles { flex: 1 1 0; min-height: 0; grid-auto-rows: minmax(53px, 94px); gap: 10px; align-content: start; } .dn .tiles .rt b { font-size: 16.5px; } .dn .tiles .rt .ls { font-size: 14px; }
 }
 
 /* A bin day that can be set by hand: the whole card opens the date picker. */
 .bin.set { position: relative; } .bin.set input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; border: 0; }
+
+/* Weather figures: chance, amount and UV each have their own column, and are always there. */
+.day7 { grid-template-columns: minmax(42px, 1fr) 34px 44px 54px 30px 36px 34px; gap: 7px; } .day7 .rp, .day7 .rm, .day7 .ru { display: block; text-align: right; font-size: 14px; white-space: nowrap; font-weight: 500; } .day7 .rm { color: #8CCBFF; font-size: 13px; } .day7 .ru { color: var(--solar); } .day7 .rm.low { color: #8793A3; } .day7.hd .small:nth-child(3) { text-align: right; }
+.hchart .cu { fill: var(--solar); font: 500 12px Inter, sans-serif; text-anchor: middle; } .hchart .cu.low, .hchart .cm.low { fill: #8793A3; }
+@media (min-width: 601px) { .wx-cols { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); } }
+@media (max-width: 600px) { .day7 { gap: 5px; grid-template-columns: minmax(40px, 1fr) 32px 42px 52px 28px 32px 30px; } .hchart .cm, .hchart .cu { font-size: 11px; } }
+@media (orientation: portrait) and (min-width: 600px) and (min-height: 1100px) { .hchart .cu { font-size: 13px; } }
+@media (orientation: portrait) and (min-width: 600px) and (min-height: 1100px) { .wx-cols { align-items: stretch; } .wx-side { gap: 8px; justify-content: space-between; } .wx-side .card { padding-block: 11px; } }
