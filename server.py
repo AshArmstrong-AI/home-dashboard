@@ -386,7 +386,7 @@ def quiet_night(rows):
 # ---------------------------------------------------------------- energy used: today by the hour, then days and months
 
 ENERGY_FILE = os.path.join(DATA_DIR, 'energy.json')
-ENERGY = {'at': 0, 'full': 0, 'hours': {}, 'days': {}, 'view': None, 'keep': {'rates': {}, 'free': {}, 'freed': {}, 'sold': {}}, 'busy': False}
+ENERGY = {'at': 0, 'full': 0, 'hours': {}, 'days': {}, 'view': None, 'keep': {'rates': {}, 'free': {}, 'freed': {}, 'sold': {}, 'saved': {}}, 'busy': False}
 try:
     with open(ENERGY_FILE) as f:
         ENERGY['keep'].update(json.load(f))
@@ -454,10 +454,13 @@ def energy_stats(ids, start, period):
 def energy_rates(S, day):
     """Remembers each day's prices, so days before a new deal keep the old ones."""
     val = lambda p: (sensor(S, p) or {}).get('value')
+    # Fifth: the price for most of the day. On a deal with cheap and dear hours that is the one to measure solar savings by.
+    ev = find(S, r'^event\.octopus_energy_electricity_.*(?<!_export)_current_day_rates$'); L = sorted(x['value_inc_vat'] for x in (ev['attributes'].get('rates') or [] if ev else []) if x.get('value_inc_vat') is not None)
     r = [val(OE + 'current_rate$'), val(OE + 'current_standing_charge$'), val(OG + 'current_rate$'), val(OG + 'current_standing_charge$')]
+    r.append(L[len(L) // 2] if L else r[0])
     K = ENERGY['keep']['rates']; days = sorted(K); last = K[days[-1]] if days else None
     if any(v is not None for v in r):
-        r = [v if v is not None else (last[i] if last else None) for i, v in enumerate(r)]
+        r = [v if v is not None else (last[i] if last and i < len(last) else None) for i, v in enumerate(r)]
         if last != r:
             K[day] = r; return True
     return False
@@ -465,8 +468,8 @@ def energy_rates(S, day):
 def rate_on(day):
     K = ENERGY['keep']['rates']; days = sorted(K)
     if not days:
-        return [None] * 4
-    return K[max([d for d in days if d <= day] or days[:1])]
+        return [None] * 5
+    return (K[max([d for d in days if d <= day] or days[:1])] + [None])[:5]
 
 def day_of(ts):
     return datetime.datetime.fromtimestamp(ts, TZ).date().isoformat()
@@ -529,6 +532,12 @@ def energy_build(S, t=None):
     if sc is not None:
         x['sc'] = abs(sc); K['sold'][today] = round(abs(sc), 4)
     days[today] = x
+    # What solar has saved: the same use at the usual price, less what was bought, plus what was sold.
+    for d, v in days.items():
+        if v['made'] is None and v['sold'] is None:
+            continue
+        q = rate_on(d); xr = (sensor(S, OX + 'current_rate$') or {}).get('value') or 0
+        K['saved'][d] = round(v['e'] * (q[4] or q[0] or 0) - v['fc'] - (v['ec'] - (q[1] or 0)) + (v['sc'] if v['sc'] is not None else (v['sold'] or 0) * xr), 4)
     # The hours of today and yesterday. The hour being used now is what is left over from the live total.
     key = 'used' if H.get('used') else 'grid'; hrs = {today: [None] * 24, yday: [0.0] * 24}; free = []; n = datetime.datetime.fromtimestamp(t, TZ)
     for ts, v in H.get(key, {}).items():
@@ -549,7 +558,7 @@ def energy_build(S, t=None):
             if k != 'd' and v is not None:
                 m[k] = m.get(k, 0) + v
     return {'days': [rnd(days[d]) for d in sorted(days)][-28:], 'months': [rnd(months[m]) for m in sorted(months)][-12:], 'hours': hrs[today], 'yhours': hrs[yday] if days.get(yday) else None,
-            'free': free, 'by_now': round(so_far, 2) if days.get(yday) else None, 'solar': solar, 'gas_at': (find(S, OG + 'current_total_consumption_kwh$') or {}).get('last_changed')}
+            'saved': round(sum(K['saved'].values()), 2), 'since': min(K['saved']) if K['saved'] else None, 'free': free, 'by_now': round(so_far, 2) if days.get(yday) else None, 'solar': solar, 'gas_at': (find(S, OG + 'current_total_consumption_kwh$') or {}).get('last_changed')}
 
 def energy_look(S, full):
     """Reads the statistics. The last two days every five minutes, everything four times a day."""
@@ -1439,7 +1448,7 @@ def build():
                    'hourly': WX.get('hourly', []), 'daily': WX.get('daily', [])}
 
     return {'ok': ok, 'error': err, 'updated': upd, 'now': now().isoformat(timespec='seconds'), 'rooms': room_list, 'lights_on': lights_on,
-            'media': media, 'bins': bins, 'calendars': cals, 'agenda': agenda, 'elec': elec, 'gas': gas, 'energy': ENERGY['view'],
+            'media': media, 'bins': bins, 'calendars': cals, 'agenda': agenda, 'elec': elec, 'gas': gas, 'energy': ENERGY['view'], 'payback': CFG.get('payback') or None,
             'solar': solar, 'battery': battery, 'system': system, 'weather': weather, 'power': power, 'house': house, 'windows': CFG.get('windows') or [], 'every_room': STATE.get('every_room', []), 'night': dict(NIGHT, **(CFG.get('night') or {})), 'darts': darts, 'timetable': CFG.get('timetable_url') or '',
             'dinner': dinner_view(), 'echo_recent': ECHO_RECENT, 'played': PLAYED[:12], 'night_usual': dict(NIGHT, **(CFG.get('night') or {}))['usual'] or USUAL['watts'], 'night_auto': USUAL['watts'],
             'shopping': {'items': SHOP['items']} if SHOP['entity'] else None,
@@ -2270,6 +2279,13 @@ class H(BaseHTTPRequestHandler):
             if isinstance(u, bool) or not isinstance(u, int) or not (u == 0 or 20 <= u <= 5000):
                 return self.send(400, {'error': 'Please give a number of watts'})
             CFG['night'] = {**{k: b[k] for k in ('on', 'from', 'to')}, 'usual': u}; save_conf(); changed()
+            return self.send(200, {'ok': True})
+        if p == '/api/payback':
+            # What the solar cost and what it should save. Kept with the settings, never in the code.
+            c, y = b.get('cost'), b.get('year')
+            if any(isinstance(v, bool) or not isinstance(v, (int, float)) or not 0 <= v <= 200000 for v in (c, y)):
+                return self.send(400, {'error': 'Please give two amounts in pounds'})
+            CFG['payback'] = {'cost': c, 'year': y} if c else None; save_conf(); changed()
             return self.send(200, {'ok': True})
         if p == '/api/house':
             name = b.get('name')

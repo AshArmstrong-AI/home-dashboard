@@ -1104,9 +1104,9 @@
 
     // Today: electricity, gas and the total, in kWh and pounds.
     var box = function (cls, icon, name, k, money, note) { return '<div class="en-b ' + cls + '"><span class="en-n">' + icon + name + '</span><b class="num">' + money + '</b><span class="en-k num">' + k + '</span>' + (note ? '<span class="small">' + note + '</span>' : '') + '</div>'; };
-    var yn = E.by_now, gasOld = E.gas_at && Date.now() - Date.parse(E.gas_at) > 6 * 36e5, diff = yn == null ? '' : Math.abs(t.e - yn) < .15 ? 'Same as this time yesterday' : kw1(Math.abs(t.e - yn)) + (t.e < yn ? ' less' : ' more') + ' than this time yesterday';
+    var yn = E.by_now, diff = yn == null ? '' : Math.abs(t.e - yn) < .15 ? 'Same as this time yesterday' : kw1(Math.abs(t.e - yn)) + (t.e < yn ? ' less' : ' more') + ' than this time yesterday';
     html += '<section class="en-t">' + box('el', ic('energy', 17), 'Electricity today', kw1(t.e) + ' kWh', gbp(t.ec), t.f > .05 ? kw1(t.f) + ' kWh was free' : diff) +
-      box('ga', ic('flame', 17), 'Gas today', kw1(t.g) + ' kWh', gbp(t.gc), gasOld ? 'Last changed ' + (agoDay(E.gas_at) === 'today' ? '' : agoDay(E.gas_at) + ' ') + 'at ' + hhmm(E.gas_at) : '') +
+      box('ga', ic('flame', 17), 'Gas today', kw1(t.g) + ' kWh', gbp(t.gc), t.g < .05 ? 'Updates once a day' : '') +
       (solar ? box('su', ic('solar', 17), 'Solar today', kw1(t.made) + ' kWh', t.sc != null ? '+' + gbp(t.sc) : kw1(t.sold) + ' kWh', t.sc != null ? kw1(t.sold) + ' kWh sold' : 'sold to the grid') : '') +
       box('to', '', 'Today so far', '', gbp(enCost(t)), 'With standing charges') + '</section>';
 
@@ -1142,12 +1142,26 @@
       (sum('made') ? '<div><span class="small"><i class="key" style="background:var(--solar)"></i>Solar</span><b class="num">' + kw1(sum('made')) + '<i>kWh</i></b><span class="small">' + kw1(sum('sold')) + ' sold' + (sum('sc') ? ' \u00b7 ' + gbp(sum('sc')) : '') + '</span></div>'
         : sum('f') > .05 ? '<div><span class="small"><i class="key" style="background:var(--batt)"></i>Free</span><b class="num">' + kw1(sum('f')) + '<i>kWh</i></b><span class="small">worth ' + gbp(sum('fc')) + '</span></div>' : '') + '</div></section>';
   }
-  /* What the roofs should make. Before the panels go in this is only a forecast. */
+  /* How much of the solar's cost has come back. Summer days save about twice as much as winter ones, so a year is judged by the time of year. */
+  var SEASON = [5.2, 6.8, 9, 10.3, 10.4, 10, 10.4, 10.4, 9.2, 7.9, 5.6, 4.8];
+  function payback() {
+    var p = V.payback, E = V.energy || {}; if (!p || !p.cost) return null;
+    var share = 0, saved = E.saved || 0, d = E.since ? new Date(E.since + 'T12:00') : null, end = new Date(), days = 0; end.setHours(12, 0, 0, 0);
+    for (; d && d <= end; d.setDate(d.getDate() + 1)) { share += SEASON[d.getMonth()] / 100 / new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate(); days++; }
+    var real = days >= 28 && saved > 0, year = real ? saved / share : p.year || 0;
+    return { cost: p.cost, saved: saved, year: year, real: real, started: !!E.since, years: year ? p.cost / year : null, left: year ? Math.max(0, p.cost - saved) / year : null, done: saved >= p.cost };
+  }
+  /* The forecast for the roofs, and how the panels are paying for themselves. */
   function enSun(so, t, solar) {
-    if (!so || !so.roofs.length) return '';
-    var pk = so.roofs[0].peak, cell = function (v, u, l) { return '<div><b class="num">' + v + (u ? '<i>' + u + '</i>' : '') + '</b><span>' + l + '</span></div>'; };
-    return '<section class="hs en-sun' + (solar ? '' : ' pre') + '">' + (solar ? cell(f1(so.remaining), 'kWh', 'Sun still to come') : cell(f1(so.today), 'kWh', 'Panels would make today')) + cell(f1(so.tomorrow), 'kWh', solar ? 'Forecast tomorrow' : 'And tomorrow') + (pk ? cell(new Date(pk).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }), '', 'Sunniest') : '') +
-      cell(so.roofs.map(function (r) { return f1(r.today); }).join(' \u00b7 '), '', so.roofs.map(function (r) { return esc(r.name.replace(/^Solar\s*/, '')); }).join(' \u00b7 ')) + '</section>';
+    var B = payback(), big = function (v) { return '\u00a3' + Math.round(v).toLocaleString('en-GB'); }, cell = function (v, u, l) { return '<div><b class="num">' + v + (u ? '<i>' + u + '</i>' : '') + '</b><span>' + l + '</span></div>'; };
+    if (!(so && so.roofs.length) && !B) return '';
+    var h = so && so.roofs.length ? (solar ? cell(f1(so.remaining), 'kWh', 'Sun still to come') : cell(f1(so.today), 'kWh', 'Panels would make today')) + cell(f1(so.tomorrow), 'kWh', solar ? 'Forecast tomorrow' : 'And tomorrow') : '';
+    if (B) {
+      var when = B.left != null && B.started && !B.done ? new Date(Date.now() + B.left * 365.25 * 864e5).toLocaleDateString('en-GB', { month: 'short', year: 'numeric' }) : '';
+      h += '<button class="en-pay" data-go="system"><b class="num">' + (B.done ? 'Paid for itself' : B.started ? big(B.saved) + '<i>back of ' + big(B.cost) + '</i>' : B.years ? 'About ' + B.years.toFixed(1) + ' years<i>to pay back ' + big(B.cost) + '</i>' : big(B.cost) + '<i>to pay back</i>') + '</b><u><i style="width:' + Math.min(100, Math.max(0, B.saved / B.cost * 100)) + '%"></i></u><span>' +
+        (B.done ? big(B.saved - B.cost) + ' ahead' : B.started ? (when ? (B.real ? 'Paid back around ' : 'Expected around ') + when + ' \u00b7 ' : '') + big(B.year) + ' a year' : B.year ? 'Saving about ' + big(B.year) + ' a year, once it is running' : 'Add what it should save in Settings') + '</span></button>';
+    } else h += '<button class="en-pay" data-go="system"><b class="num">Payback</b><span>Add what the solar cost in Settings</span></button>';
+    return '<section class="hs en-sun">' + h + '</section>';
   }
   function k1(v) { return v == null ? '–' : (Math.round(Math.abs(v) * 10) / 10).toFixed(1); }
   function stat(label, value, colour, sub) { return '<section class="card"><h2 class="lbl">' + label + '</h2><div class="num big" style="color:' + colour + '">' + value + '</div><div class="small">' + (sub || '') + '</div></section>'; }
@@ -1225,6 +1239,8 @@
       '<button class="sw blue' + (NIGHT.on ? ' on' : '') + '" data-act="night_on" aria-label="Overnight clock" aria-pressed="' + !!NIGHT.on + '"></button></div>' +
       '<div class="nt"><label>From <input type="time" data-act="night_from" value="' + esc(NIGHT.from) + '"></label><label>To <input type="time" data-act="night_to" value="' + esc(NIGHT.to) + '"></label><button class="btn" data-act="night_show">Show it now</button></div><div class="nt"><label>Usual use at night <input type="number" inputmode="numeric" min="0" max="5000" step="10" style="width:92px" data-act="night_usual" value="' + (NIGHT.usual == null ? 160 : NIGHT.usual) + '"> W</label><span class="small">The clock warns you well above this.' + (V.night_auto ? ' The last two weeks say ' + V.night_auto + ' W.' : '') + '</span></div>' +
       '<div class="small">Comes on after 2 minutes without a touch. Touch the screen to wake it. The doorbell wakes it too.</div><div class="small" id="nightwhy" style="margin-top:6px;color:var(--ink)">' + nightWhy() + '</div></section>';
+    var pb = V.payback || {};
+    html += '<section class="card"><h2 class="lbl">Solar payback</h2><div class="nt"><label>It cost \u00a3 <input type="number" inputmode="decimal" min="0" max="200000" style="width:112px" id="pbcost" data-act="payback" value="' + (pb.cost || '') + '"></label><label>Should save \u00a3 <input type="number" inputmode="decimal" min="0" max="200000" style="width:104px" id="pbyear" data-act="payback" value="' + (pb.year || '') + '"> a year</label></div><div class="small">Shown on the Energy page. After four weeks of solar it uses your real savings instead of the estimate.</div></section>';
     if (V.system.length) html += '<section class="card"><h2 class="lbl">Ad blocking (AdGuard)</h2>' + V.system.map(function (s) {
       return '<div class="light" style="grid-template-columns:1fr auto"><span class="nm">' + esc(s.name) + '</span><button class="sw blue' + (s.on ? ' on' : '') + '" data-act="toggle" data-e="' + s.entity + '" aria-label="' + esc(s.name) + '" aria-pressed="' + s.on + '"></button></div>'; }).join('') + '</section>';
     return html;
@@ -1680,6 +1696,7 @@
     if (t.dataset.act === 'brightness') act({ entity: t.dataset.e, action: 'brightness', value: +t.value });
     if (t.dataset.act === 'room_brightness') act({ action: 'room_brightness', entities: t.dataset.ents.split(','), value: +t.value });
     if (t.dataset.act === 'volume') act({ entity: t.dataset.e, action: 'volume', value: Math.round(+t.value * (+t.dataset.cap || 100) / 100) });
+    if (t.dataset.act === 'payback') { var pn = { cost: +$('pbcost').value || 0, year: +$('pbyear').value || 0 }; V.payback = pn; fetch('/api/payback', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(pn) }).then(function (r) { if (!r.ok) throw 0; toast('Saved'); }).catch(function () { toast('That did not save. Please try again.'); }); }
     if (t.dataset.act === 'night_from') nightSave({ from: t.value });
     if (t.dataset.act === 'night_to') nightSave({ to: t.value });
     if (t.dataset.act === 'night_usual') { var nu = Math.round(+t.value); if (nu === 0 || nu >= 20 && nu <= 5000) nightSave({ usual: nu }); else toast('Please give a number of watts, or 0 to work it out'); }
