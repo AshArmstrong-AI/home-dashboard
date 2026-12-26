@@ -1,7 +1,7 @@
 /* Fonts are kept here, so the screen looks right even when the internet is down. */
 @font-face { font-family: Inter; src: url(/static/fonts/inter.woff2) format('woff2'); font-weight: 100 900; font-display: swap; }
 @font-face { font-family: 'Space Grotesk'; src: url(/static/fonts/space-grotesk.woff2) format('woff2'); font-weight: 300 700; font-display: swap; }
-:root { color-scheme: dark;
+:root { color-scheme: dark; --stand: #B7A5EA;
   --bg: #07090C; --card: #12161C; --card2: #0F1318; --line: #1F252D; --line2: #2C333C; --sel: #1A2029;
   --ink: #E6EAF0; --ink2: #C9D1DB; --mute: #A0AAB8; --dim: #828C9A;
   --solar: #F5B841; --batt: #4FD18B; --grid: #5AA9FF; --warm: #FF9F5A; --bad: #FF8A65;
@@ -942,3 +942,10 @@ button.hf-tip { width: 100%; text-align: left; cursor: pointer; font: inherit; f
   #main[data-page="energy"] { gap: 10px; } #main[data-page="energy"] > * { flex: none; } #main[data-page="energy"] > .en-c { flex: 1 1 0; min-height: 260px; padding-block: 14px 8px; } #main[data-page="energy"] .en-3, #main[data-page="energy"] .en-7 { min-height: 0; }
   .ph-energy { height: 470px; } .ph-energy .hf-scene { position: absolute; left: 53%; top: 118px; width: 700px; max-width: none; margin: 0; transform: translateX(-50%); } .ph-energy .ph-t { margin-top: auto; padding-bottom: 4px; z-index: 2; } .en-b { padding: 11px 15px; }
 }
+
+/* Standing charges have their own colour, apart from what was used. */
+.en-7 .bx .s { background: var(--stand); color: #1D1238; } .en-7 .bx i:first-of-type { border-radius: 10px 10px 4px 4px !important; } .en-7 .tt small { display: block; font: 600 14px 'Space Grotesk', sans-serif; line-height: 17px; color: #FFB680; } .en-7 .tt:has(small) { line-height: 22px; padding-bottom: 3px; }
+.en-7 .s b { font-size: 15px; } .en-7.year .s b { font-size: 14px; } .en-7.month .s b { font-size: 18px; } .en-b.to .small { white-space: nowrap; } .en-b.to .key { margin: 0 6px 0 0; }
+.en-li .br .s { background: var(--stand); } .en-li .l2 { grid-template-columns: 1.25fr 1.25fr auto; gap: 8px; font-size: 14px; } .en-li .l2 .s { color: #CDBFF3; } .en-li u { margin-left: 3px; }
+@media (max-width: 600px) { .en-lg .key { margin: 0 5px 0 11px; } }
+.en-t:has(.su) .to .small { white-space: normal; line-height: 1.3; }

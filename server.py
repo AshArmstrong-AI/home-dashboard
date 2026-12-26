@@ -586,6 +586,8 @@ def energy_build(S, t=None):
     if sc is not None:
         x['sc'] = abs(sc); K['sold'][today] = round(abs(sc), 4)
     days[today] = x
+    for d, v in days.items():
+        q = rate_on(d); v['st'] = min((q[1] or 0) + (q[3] or 0), v['ec'] + v['gc']); v['eu'] = max(0, v['ec'] - (q[1] or 0)); v['gu'] = max(0, v['gc'] - (q[3] or 0))      # the standing charges, and the rest
     # What solar has saved: the same use at the usual price, less what was bought, plus what was sold.
     for d, v in days.items():
         if v['made'] is None and v['sold'] is None:
