@@ -431,6 +431,8 @@
     };
     var lead = function (pts, cx, cy, col) { return '<polyline points="' + pts + '" fill="none" stroke="rgba(230,234,240,.4)" stroke-width="1.5"/><circle cx="' + cx + '" cy="' + cy + '" r="9" fill="' + col + '"/>'; };
     var html = '<div class="hf-scene">' + (art ? '<img class="hf-art" src="' + art + '" alt="The house">' + winImgs(winLevel) : '') + '<svg viewBox="0 0 1080 542" aria-hidden="true">';
+    // On the wall the words sit over the foot of the house, so the grid's figure is higher up and the battery's further in.
+    var gy = TALL.matches ? 362 : 460, bx = TALL.matches ? 1010 : 1044;
     if (P) {
       var dir = function (v, up, down) { return (v || 0) > 0.05 ? up : (v || 0) < -0.05 ? down : 'Idle'; }, soc = V.battery && V.battery.soc.value;
       html += '<g transform="translate(0,-130) scale(1.2)">' + act.map(function (a) {
@@ -438,11 +440,11 @@
         return '<path d="' + f[0] + '" fill="none" stroke="' + f[1] + '" stroke-width="2" stroke-opacity=".3"/><path d="' + f[0] + '" class="fl" stroke="' + f[1] + '"/>';
       }).join('') + '</g>' +
         (full ? lead('371,194 371,120 190,120 190,98', 371, 194, '#F5B841') + lead('783,252 960,252 960,410', 783, 252, '#4FD18B') : '') +
-        lead('639,151 639,98', 639, 151, '#E6EAF0') + lead('222,246 110,246 110,410', 222, 246, '#5AA9FF') + '<g class="scene-lbl">' +
+        lead('639,151 639,98', 639, 151, '#E6EAF0') + lead('222,246 110,246 110,' + (gy - 50), 222, 246, '#5AA9FF') + '<g class="scene-lbl">' +
         tag(36, 52, false, '#F5B841', 'Solar', full ? k(P.solar) : '', soon) +
         tag(600, 52, false, '#E6EAF0', 'House', k(P.home)) +
-        tag(1044, 460, true, '#4FD18B', full ? 'Battery \u00b7 ' + dir(P.battery, 'Charging', 'Powering the house') : 'Battery', full ? (soc != null ? Math.round(soc) + '%' : k(P.battery)) : '', soon) +
-        tag(36, 460, false, '#5AA9FF', 'Grid \u00b7 ' + dir(P.grid, 'Buying', 'Selling'), k(P.grid)) + '</g>';
+        tag(bx, 460, true, '#4FD18B', full ? 'Battery \u00b7 ' + dir(P.battery, 'Charging', 'Powering the house') : 'Battery', full ? (soc != null ? Math.round(soc) + '%' : k(P.battery)) : '', soon) +
+        tag(36, gy, false, '#5AA9FF', 'Grid \u00b7 ' + dir(P.grid, 'Buying', 'Selling'), k(P.grid)) + '</g>';
     }
     return html + '</svg></div>';
   }
@@ -1114,8 +1116,8 @@
   }
 
   /* Energy: what is being used, what has been used, and once the panels are in, what they make and sell. */
-  var enPick = null, enSet = { unit: 'gbp', span: 'week' };
-  try { enSet = Object.assign(enSet, JSON.parse(localStorage.getItem('energyview') || '{}')); } catch (e) {}
+  var enPick = null, enSet = { span: 'today' };
+  try { enSet = Object.assign(enSet, JSON.parse(localStorage.getItem('energyspan') || '{}')); } catch (e) {}
   function gbp(v) { return v == null ? '\u2013' : (v < -.004 ? '\u2212' : '') + '\u00a3' + Math.abs(v).toFixed(2); }
   function kw1(v) { return v == null ? '\u2013' : v >= 99.95 ? String(Math.round(v)) : v.toFixed(1); }
   function enCost(d) { return d ? (d.ec || 0) + (d.gc || 0) - (d.sc || 0) : 0; }
@@ -1136,75 +1138,51 @@
     if (left) html += '<button class="hf-tip" data-act="windows">' + ic('lights', 18) + (left === WINS.length ? '<b>Match the windows to your rooms</b><span>So each one lights up with its room.</span>' : '<b>' + left + ' window' + (left > 1 ? 's' : '') + ' still to match</b><span>Tap to pick the room' + (left > 1 ? 's' : '') + '.</span>') + '</button>';
     if (!E || !t) return html + enSun(so, null, false) + '<div class="empty">' + (V.ok ? 'Reading what you have used\u2026' : '') + '</div>';
 
-    // Today: electricity, gas and the total, in kWh and pounds.
-    var box = function (cls, icon, name, k, money, note) { return '<div class="en-b ' + cls + '"><span class="en-n">' + icon + name + '</span><b class="num">' + money + '</b><span class="en-k num">' + k + '</span>' + (note ? '<span class="small">' + note + '</span>' : '') + '</div>'; };
-    var yn = E.by_usual, diff = yn == null ? '' : Math.abs(t.e - yn) < .25 ? 'About average for this time' : kw1(Math.abs(t.e - yn)) + ' kWh ' + (t.e < yn ? 'below' : 'above') + ' average';
-    html += '<section class="en-t">' + box('el', ic('energy', 17), 'Electricity today', kw1(t.e) + ' kWh', gbp(t.ec), t.f > .05 ? kw1(t.f) + ' kWh was free' : diff) +
-      box('ga', ic('flame', 17), 'Gas today', kw1(t.g) + ' kWh', gbp(t.gc), t.g < .05 ? 'None used yet today' : '') +
-      (solar ? box('su', ic('solar', 17), 'Solar today', kw1(t.made) + ' kWh', t.sc != null ? '+' + gbp(t.sc) : kw1(t.sold) + ' kWh', t.sc != null ? kw1(t.sold) + ' kWh sold' : 'sold to the grid') : '') +
-      box('to', '', 'Today so far', '', gbp(enCost(t)), 'With standing charges') + '</section>';
-
-    // Today by the hour, with yesterday behind.
-    html += enHours(E);
-    html += enHistory(E) + enSun(so, t, solar);
-    return html;
+    // One choice of time drives everything below it: the big figures, then one large chart.
+    var sp = enSet.span, C = enCols(E, sp), pick = sp === 'today' ? null : C.filter(function (c) { return c.id === enPick; })[0], S = sp === 'today' ? t : pick || enAdd(C);
+    var name = sp === 'today' ? 'Today so far' : pick ? pick.full : sp === 'week' ? 'Last 7 days' : sp === 'month' ? 'Last 4 weeks' : 'Since ' + C[0].full.split(' ')[0];
+    var days = Math.max(1, pick ? pick.n : C.reduce(function (n, c) { return n + c.n; }, 0)), aday = function (v) { return sp === 'today' || days < 2 ? '' : gbp(v / days) + ' a day'; };
+    var box = function (cls, icon, label, k, money, note) { return '<div class="en-b ' + cls + '"><span class="en-n">' + icon + label + '</span><b class="num">' + money + '</b><span class="en-k num">' + k + '</span><span class="small">' + (note || '') + '</span></div>'; };
+    var kwh = function (v) { return (v >= 99.95 ? Math.round(v).toLocaleString('en-GB') : (v || 0).toFixed(1)) + ' kWh'; }, big = function (v) { return Math.abs(v) >= 1000 ? '\u00a3' + Math.round(v).toLocaleString('en-GB') : gbp(v); };
+    var yn = E.by_usual, diff = yn == null ? '' : Math.abs(t.e - yn) < .25 ? 'About average so far' : kw1(Math.abs(t.e - yn)) + ' kWh ' + (t.e < yn ? 'below' : 'above') + ' average';
+    html += '<div class="en-seg wide">' + [['today', 'Today'], ['week', '7 days'], ['month', '4 weeks'], ['year', 'Year']].map(function (x) { return '<button data-act="en_span" data-v="' + x[0] + '" aria-pressed="' + (sp === x[0]) + '"' + (sp === x[0] ? ' class="on"' : '') + '>' + x[1] + '</button>'; }).join('') + '</div>';
+    html += '<section class="en-t">' + box('to', '', name, '', big((S.ec || 0) + (S.gc || 0) - (S.sc || 0)), sp === 'today' ? 'With standing charges' : aday((S.ec || 0) + (S.gc || 0) - (S.sc || 0)) || 'With standing charges') +
+      box('el', ic('energy', 17), 'Electricity', kwh(S.e), big(S.ec || 0), S.f > .05 ? kw1(S.f) + ' kWh of it free' : sp === 'today' ? diff : aday(S.ec)) +
+      box('ga', ic('flame', 17), 'Gas', kwh(S.g), big(S.gc || 0), sp === 'today' && S.g < .05 ? 'None used yet today' : aday(S.gc)) +
+      (solar ? box('su', ic('solar', 17), 'Solar', kwh(S.made), S.sc != null ? '+' + big(S.sc) : kwh(S.sold), S.sc != null ? kw1(S.sold || 0) + ' kWh sold' : 'sold to the grid') : '') + '</section>';
+    return html + (sp === 'today' ? enToday3(E) : enBars(C, sp, pick)) + enSun(so, t, solar);
   }
-  /* Each hour of today beside the average for that hour. The wall has both figures under every hour; a phone has them for the hour that is tapped. */
-  var enHour = null;
-  function enHours(E) {
-    var H = E.hours, A = E.usual, now = new Date().getHours(), fr = E.free || [], top = Math.max.apply(null, H.concat(A || []).map(function (v) { return v || 0; })) || 1, p = enHour == null ? now : enHour;
-    var one = function (v) { return v >= 9.95 ? String(Math.round(v)) : v.toFixed(1); }, hh = function (h) { return ('0' + h).slice(-2) + ':00'; };
-    var row = function (cls, name, L, f) { return '<div class="en-hr ' + cls + '"><b>' + name + '</b>' + L.map(function (v, i) { return '<span' + (i === now ? ' class="now"' : '') + '>' + f(v, i) + '</span>'; }).join('') + '</div>'; };
-    return '<section class="card en-h"><div class="sec-h"><h2>Electricity by the hour<small>kWh</small></h2><span class="small"><i class="key" style="background:var(--grid)"></i>Today' + (A ? ' <i class="key" style="background:#6C7887"></i>Average, last 4 weeks' : '') + (fr.length ? ' <i class="key" style="background:var(--batt)"></i>Free' : '') + '</span></div>' +
-      (SMALL.matches ? '<div class="en-hl"><b>' + hh(p) + (p === now ? ' so far' : '') + '</b><span class="t">' + (H[p] == null && p !== now ? '\u2013' : one(H[p] || 0)) + ' today</span>' + (A ? '<span>' + one(A[p]) + ' average</span>' : '') + '</div>' : '') +
-      '<div class="en-hr en-hb">' + (SMALL.matches ? '' : '<b></b>') + H.map(function (v, i) {
-        return '<button data-act="en_hour" data-v="' + i + '" class="' + (i === now ? 'now' : '') + (SMALL.matches && i === p ? ' sel' : '') + '" aria-label="' + hh(i) + ', ' + one(v || 0) + ' kWh today' + (A ? ', ' + one(A[i]) + ' average' : '') + '"><i class="' + (fr.indexOf(i) >= 0 ? 'fr' : '') + '" style="height:' + (v || 0) / top * 100 + '%"></i>' + (A ? '<u style="height:' + A[i] / top * 100 + '%"></u>' : '') + '</button>';
-      }).join('') + '</div>' + (SMALL.matches ? '<div class="axis"><span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>24:00</span></div>' :
-        row('ho', 'Hour', H, function (v, i) { return ('0' + i).slice(-2); }) + row('td', 'Today', H, function (v) { return v == null ? '' : one(v); }) + (A ? row('av', 'Average', A, function (v) { return one(v); }) : '')) + '</section>';
+  function enAdd(L) { var o = { n: 0 }; L.forEach(function (d) { o.n += d.n || 0; ['e', 'ec', 'g', 'gc', 'made', 'sold', 'sc', 'f', 'fc'].forEach(function (k) { if (d[k] != null) o[k] = (o[k] || 0) + d[k]; }); }); return o; }
+  /* The columns of the chart: a day, a week or a month each. */
+  function enCols(E, sp) {
+    var day = function (iso, o) { return new Date((iso.length < 8 ? iso + '-01' : iso) + 'T12:00').toLocaleDateString('en-GB', o); }, today = localISO();
+    if (sp === 'year') return E.months.map(function (m) { return Object.assign({}, m, { id: m.d, name: day(m.d, { month: 'short' }), full: day(m.d, { month: 'long', year: 'numeric' }), now: today.indexOf(m.d) === 0 }); });
+    var D = E.days.slice(sp === 'week' ? -7 : -28).map(function (d) { return Object.assign({ n: 1 }, d); });
+    if (sp !== 'month') return D.map(function (d) { return Object.assign(d, { id: d.d, name: d.d === today ? 'Today' : day(d.d, { weekday: 'short' }), full: d.d === today ? 'Today so far' : day(d.d, { weekday: 'short', day: 'numeric', month: 'short' }), now: d.d === today }); });
+    var W = [], z; for (z = D.length; z > 0; z -= 7) { var L = D.slice(Math.max(0, z - 7), z), a = day(L[0].d, { day: 'numeric', month: 'short' }), b = day(L[L.length - 1].d, { day: 'numeric', month: 'short' }); if (a.split(' ')[1] === b.split(' ')[1]) a = a.split(' ')[0]; W.unshift(Object.assign(enAdd(L), { id: L[0].d, name: a + '\u2013' + b, full: a + '\u2013' + b, now: z === D.length })); }
+    return W;
   }
-  /* The last week, four weeks or year, as bars in pounds or kWh. Tap one for its figures. */
-  function enHistory(E) {
-    var sp = enSet.span, m = enSet.unit === 'gbp', today = localISO(), slots = { week: 7, month: 28, year: 12 }[sp], have = {}, all12 = [];
-    (sp === 'year' ? E.months : E.days).forEach(function (d) { have[d.d] = d; });
-    for (var n = slots - 1; n >= 0; n--) { var q = new Date(); q.setHours(12, 0, 0, 0); if (sp === 'year') q.setMonth(q.getMonth() - n, 1); else q.setDate(q.getDate() - n); var iso = q.getFullYear() + '-' + ('0' + (q.getMonth() + 1)).slice(-2) + (sp === 'year' ? '' : '-' + ('0' + q.getDate()).slice(-2)); all12.push(have[iso] || { d: iso, none: true }); }
-    var L = all12.filter(function (d) { return !d.none; });
-    var el = function (d) { return m ? d.ec || 0 : d.e || 0; }, ga = function (d) { return m ? d.gc || 0 : d.g || 0; };
-    var top = Math.max.apply(null, L.map(function (d) { return el(d) + ga(d); })) || 1;
-    var dt = function (d) { return new Date(d.length < 8 ? d + '-01T12:00' : d + 'T12:00'); };
-    var nm = function (d) { return sp === 'year' ? dt(d.d).toLocaleDateString('en-GB', { month: 'short' }) : sp === 'week' ? (d.d === today ? 'Today' : dt(d.d).toLocaleDateString('en-GB', { weekday: 'short' })) : (dt(d.d).getDay() === 1 ? dt(d.d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : ''); };
-    var fmt = function (v) { return m ? (sp === 'year' ? '\u00a3' + Math.round(v) : gbp(v)) : String(Math.round(v)); };
-    var tab = function (act, v, on, label) { return '<button data-act="' + act + '" data-v="' + v + '"' + (on ? ' class="on" aria-pressed="true"' : ' aria-pressed="false"') + '>' + label + '</button>'; };
-    var h = '<section class="card en-w"><div class="sec-h"><div class="en-seg">' + tab('en_span', 'week', sp === 'week', '7 days') + tab('en_span', 'month', sp === 'month', '4 weeks') + tab('en_span', 'year', sp === 'year', 'Year') + '</div><div class="en-seg">' + tab('en_unit', 'gbp', m, '\u00a3') + tab('en_unit', 'kwh', !m, 'kWh') + '</div></div>';
-    var pick = L.filter(function (d) { return d.d === enPick; })[0];
-    h += '<div class="en-wb ' + sp + '" style="grid-template-columns:repeat(' + slots + ',minmax(0,1fr))">' + all12.map(function (d) {
-      if (d.none) return '<span class="gap"><span class="en-v"></span><span class="en-s"><i></i></span><em>' + nm(d) + '</em></span>';
-      var a = el(d), g = ga(d), s = a + g;
-      return '<button data-act="en_pick" data-v="' + d.d + '" class="' + (d === pick ? 'sel' : '') + (d.d === today || sp === 'year' && today.indexOf(d.d) === 0 ? ' now' : '') + '" aria-label="' + (sp === 'year' ? nm(d) : dayName(d.d)) + ', ' + fmt(s) + (m ? '' : ' kWh') + '"><span class="en-v num">' + (sp === 'month' ? '' : fmt(s)) + '</span><span class="en-s"><i class="g" style="height:' + g / top * 100 + '%"></i><i class="e" style="height:' + a / top * 100 + '%"></i></span><em>' + nm(d) + '</em></button>';
-    }).join('') + '</div>';
-    return h + enTable(sp, all12, L, pick, nm, dt) + '</section>';
+  /* Today in blocks of three hours, each beside what is average for it, with the figure on every bar. */
+  function enToday3(E) {
+    var A = E.usual, now = new Date().getHours(), B = [], fr = E.free || [];
+    for (var h = 0; h < 24; h += 3) { var s = function (L) { return (L || []).slice(h, h + 3).reduce(function (x, v) { return x + (v || 0); }, 0); }; B.push({ h: h, t: s(E.hours), a: A ? s(A) : null, on: h <= now, now: now >= h && now < h + 3, free: [h, h + 1, h + 2].every(function (x) { return fr.indexOf(x) >= 0; }) }); }
+    var top = Math.max.apply(null, B.map(function (b) { return Math.max(b.t, b.a || 0); })) || 1, one = function (v) { return v >= 9.95 ? String(Math.round(v)) : v.toFixed(1); }, two = function (x) { return ('0' + x % 24).slice(-2); };
+    return '<section class="card en-c"><div class="sec-h"><h2>Electricity through the day<small>kWh</small></h2><span class="en-lg"><i class="key" style="background:var(--grid)"></i>Today' + (A ? '<i class="key" style="background:#6C7887"></i>Average' : '') + '</span></div><div class="en-3">' + B.map(function (b) {
+      return '<div class="' + (b.now ? 'now' : '') + '" aria-label="' + two(b.h) + ' to ' + two(b.h + 3) + ': ' + (b.on ? one(b.t) + ' kWh today' : 'still to come') + (A ? ', average ' + one(b.a) : '') + '"><span class="pl">' + (b.on ? '<i class="t' + (b.free ? ' fr' : '') + '" style="height:' + b.t / top * 100 + '%"><b>' + one(b.t) + '</b></i>' : '<i class="t"></i>') + (A ? '<i class="a" style="height:' + b.a / top * 100 + '%"><b>' + one(b.a) + '</b></i>' : '') + '</span><em>' + two(b.h) + '\u2013' + two(b.h + 3) + '</em></div>';
+    }).join('') + '</div></section>';
   }
-  /* The kWh and the pounds behind the bars, lined up under them, with the whole period at the end. Four weeks are added up week by week.
-     A phone is too narrow for that, so there each day, week or month is a line of its own. */
-  function enTable(sp, slots, L, pick, nm, dt) {
-    var add = function (D) { var o = { n: 0 }; D.forEach(function (d) { if (d.none) return; o.n++; ['e', 'ec', 'g', 'gc', 'made', 'sold', 'sc', 'f', 'fc'].forEach(function (k) { o[k] = (o[k] || 0) + (d[k] || 0); }); }); o.all = (o.ec || 0) + (o.gc || 0) - (o.sc || 0); return o; };
-    var day = function (d) { return dt(d.d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }); }, C = [], whole = add(L), big = sp === 'year';
-    if (sp === 'month') for (var w = 0; w < 4; w++) { var W = slots.slice(w * 7, w * 7 + 7), a0 = day(W[0]), a1 = day(W[6]); C.push(Object.assign(add(W), { name: (a0.split(' ')[1] === a1.split(' ')[1] ? a0.split(' ')[0] : a0) + '\u2013' + a1, sel: W.indexOf(pick) >= 0 })); }
-    else slots.forEach(function (d) { C.push(Object.assign(add([d]), { name: nm(d), sel: d === pick })); });
-    var k = function (v) { return v == null ? '\u2013' : big ? String(Math.round(v)) : v >= 99.5 ? Math.round(v).toLocaleString('en-GB') : v.toFixed(1); }, p = function (v, all) { return v == null ? '\u2013' : big || all && v >= 100 ? '\u00a3' + Math.round(v).toLocaleString('en-GB') : gbp(v); };
-    var R = [['el', 'Electricity', 'kWh', 'e', k], ['el', '', '\u00a3', 'ec', p], ['ga', 'Gas', 'kWh', 'g', k], ['ga', '', '\u00a3', 'gc', p]];
-    if (whole.made || whole.sold) R.push(['su', 'Solar made', 'kWh', 'made', k], ['su', 'Sold', '\u00a3', 'sc', p]);
-    R.push(['to', 'Total', '\u00a3', 'all', p]);
-    var val = function (o, r) { return o.n ? r[4](o[r[3]]) : '\u2013'; }, out;
-    if (SMALL.matches) {
-      var P = R.filter(function (r) { return r[0] !== 'su'; });
-      out = '<table class="en-tb"><thead><tr><th></th><th colspan="2" class="el">Electricity</th><th colspan="2" class="ga">Gas</th><th class="to">Total</th></tr><tr class="un"><th></th><th>kWh</th><th>\u00a3</th><th>kWh</th><th>\u00a3</th><th>\u00a3</th></tr></thead><tbody>' + C.slice().reverse().concat([Object.assign(whole, { name: 'Total', tot: 1 })]).map(function (o) { return '<tr class="' + (o.tot ? 'tot' : o.sel ? 'sel' : '') + '"><th>' + o.name + '</th>' + P.map(function (r) { return '<td class="' + r[0] + '">' + val(o, r) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table>' +
-        (whole.made ? '<p class="en-nt">Solar made ' + k(whole.made) + ' kWh' + (whole.sc ? ', and ' + p(whole.sc) + ' came back from selling' : '') + '.</p>' : '');
-    } else {
-      out = '<div class="en-tg ' + sp + '" role="table" style="grid-template-columns:var(--lb) repeat(' + slots.length + ',minmax(0,1fr)) var(--tt)">' + (sp === 'month' ? '<span class="lb"></span>' + C.map(function (o) { return '<span class="wk4">' + o.name + '</span>'; }).join('') + '<span class="tt hd">4 weeks</span>' : '') +
-        R.map(function (r) { return '<span class="lb ' + r[0] + '"><b>' + r[1] + '</b><i>' + r[2] + '</i></span>' + C.map(function (o) { return '<span class="' + r[0] + (sp === 'month' ? ' wk4' : '') + (o.sel ? ' sel' : '') + '">' + val(o, r) + '</span>'; }).join('') + '<span class="tt ' + r[0] + '">' + r[4](whole[r[3]], 1) + '</span>'; }).join('') + '</div>';
-    }
-    var one = pick && sp === 'month' ? dayName(pick.d, true) + ': ' + k(pick.e) + ' kWh electricity ' + gbp(pick.ec) + ', ' + k(pick.g) + ' kWh gas ' + gbp(pick.gc) + '.' : '';
-    return out + (one || whole.f > .05 && !whole.made ? '<p class="en-nt">' + (one || k(whole.f) + ' kWh of the electricity was free, worth ' + gbp(whole.fc) + '.') + '</p>' : '');
+  /* What each day, week or month cost, with the pounds and the kWh written on the bars. A phone lists them instead, newest first. Tap one for its own figures. */
+  function enBars(C, sp, pick) {
+    var all = function (c) { return (c.ec || 0) + (c.gc || 0); }, top = Math.max.apply(null, C.map(all)) || 1, yr = sp === 'year', big = sp !== 'week', p = function (v) { return big ? '\u00a3' + Math.round(v || 0) : gbp(v || 0); }, k = function (v) { return Math.round(v || 0).toLocaleString('en-GB'); };
+    var head = '<div class="sec-h"><h2>' + (yr ? 'Each month' : sp === 'month' ? 'Each week' : 'Each day') + '</h2><span class="en-lg"><i class="key" style="background:var(--grid)"></i>Electricity<i class="key" style="background:var(--warm)"></i>Gas</span></div>';
+    var btn = function (c, body, cls) { return '<button data-act="en_pick" data-v="' + c.id + '" class="' + cls + (c === pick ? ' sel' : '') + (c.now ? ' now' : '') + '" aria-label="' + c.full + ': electricity ' + k(c.e) + ' kWh, ' + gbp(c.ec) + '; gas ' + k(c.g) + ' kWh, ' + gbp(c.gc) + '">' + body + '</button>'; };
+    if (SMALL.matches) return '<section class="card en-c">' + head + '<div class="en-li' + (pick ? ' some' : '') + '">' + C.slice().reverse().map(function (c) {
+      return btn(c, '<span class="l1"><b>' + (sp === 'week' ? c.full.replace(' so far', '') : yr ? c.full.split(' ')[0] : c.full) + '</b><b class="num">' + p(all(c)) + '</b></span><span class="br"><i class="e" style="width:' + (c.ec || 0) / top * 100 + '%"></i><i class="g" style="width:' + (c.gc || 0) / top * 100 + '%"></i></span><span class="l2"><span class="e">' + p(c.ec) + ' <u>' + k(c.e) + ' kWh</u></span><span class="g">' + p(c.gc) + ' <u>' + k(c.g) + ' kWh</u></span></span>', 'r');
+    }).join('') + '</div></section>';
+    var seg = function (cls, m, u) { return '<i class="' + cls + '" style="flex:' + Math.max(.0001, m || 0) + ' 1 0"><span><b>' + p(m) + '</b><small>' + (yr ? Math.round(u || 0) : k(u)) + ' <u>kWh</u></small></span></i>'; };
+    return '<section class="card en-c">' + head + '<div class="en-7 ' + sp + (pick ? ' some' : '') + '" style="grid-template-columns:repeat(' + C.length + ',minmax(0,1fr))">' + C.map(function (c) {
+      return btn(c, '<span class="ar"><span class="bx" style="height:' + all(c) / top * 100 + '%"><b class="tt num">' + p(all(c)) + '</b>' + seg('g', c.gc, c.g) + seg('e', c.ec, c.e) + '</span></span><em>' + c.name + '</em>', 'c');
+    }).join('') + '</div></section>';
   }
   /* How much of the solar's cost has come back. Summer days save about twice as much as winter ones, so a year is judged by the time of year. */
   var SEASON = [5.2, 6.8, 9, 10.3, 10.4, 10, 10.4, 10.4, 9.2, 7.9, 5.6, 4.8];
@@ -1729,8 +1707,7 @@
     else if (a === 'shop_open') shopOpen();
     else if (a === 'shop_tick') { var dn = b.classList.toggle('done'); b.setAttribute('aria-checked', dn); act({ action: 'shop_tick', uid: b.dataset.u, done: dn }); }
     else if (a === 'windows') winSetup();
-    else if (a === 'en_span' || a === 'en_unit') { enSet[a.slice(3)] = b.dataset.v; enPick = null; try { localStorage.setItem('energyview', JSON.stringify(enSet)); } catch (x) {} draw(); }
-    else if (a === 'en_hour') { enHour = enHour === +b.dataset.v ? null : +b.dataset.v; draw(); }
+    else if (a === 'en_span') { enSet[a.slice(3)] = b.dataset.v; enPick = null; try { localStorage.setItem('energyspan', JSON.stringify(enSet)); } catch (x) {} draw(); }
     else if (a === 'en_pick') { enPick = enPick === b.dataset.v ? null : b.dataset.v; draw(); }
     else if (a === 'night_on') nightSave({ on: !NIGHT.on });
     else if (a === 'night_show') { nightShow = true; nightTick(); }
