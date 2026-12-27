@@ -969,3 +969,7 @@ button.hf-tip { width: 100%; text-align: left; cursor: pointer; font: inherit; f
 @media (orientation: portrait) and (min-width: 600px) and (min-height: 1100px) { .dn .tiles .n3:not(.hotg) .lts .rt:not(.cooking) { column-gap: 7px; padding: 4px 8px; } .dn .tiles .n3:not(.hotg) .lts .rt:not(.cooking) b { font-size: 15px; letter-spacing: -.02em; } }
 @media (max-width: 599px) { .rt.nolight .rt-a ~ .ls { max-width: none; } }
 @media (max-width: 380px) { .dv .tiles > .rt.air b { font-size: 15.5px; letter-spacing: -.02em; } }
+/* The wall: pages run right to the edges of the screen, so the sky and the glow round a lit tile are not cut off at the padding. */
+@media (orientation: portrait) and (min-width: 601px) and (max-width: 899px) and (max-aspect-ratio: 7/10) {
+  #app:has(#main[data-full]) { padding-top: 0; } #main[data-full] { margin: 0 -14px; padding: 0 14px 4px; }
+}
