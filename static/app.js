@@ -58,7 +58,7 @@
   function pages() {
     var b = V.bins[0], bin = b && b.days != null && b.days <= 1 ? (b.days === 0 ? 'bins today' : 'bins tmrw') : '';
     var p = [['home', 'Home', '']]; if (V.dinner && (V.dinner.near || page === 'dinner')) p.push(['dinner', 'Dinner', cT(V.dinner.serve)]);
-    p.push(['devices', 'Devices', V.lights_on ? V.lights_on + ' on' : 'all off'], ['media', 'Media', mediaVal()]);
+    p.push(['devices', 'Devices', V.lights_on ? lightsOn() + ' on' : 'all off'], ['media', 'Media', mediaVal()]);
     if (V.media.some(function (x) { return x.cat === 'game'; }) || (V.darts || []).length) p.push(['gaming', 'Gaming', V.media.some(function (x) { return x.cat === 'game' && isOn(x); }) ? 'on' : '']);
     if (V.cameras && V.cameras.length) p.push(['cameras', 'Cameras', '']);
     p.push(['energy', 'Energy', gbp(spentToday())], ['calendar', 'Calendar', bin || (todayCount() ? todayCount() + ' today' : '')]);
@@ -596,6 +596,8 @@
     var w = r.lights.map(function (l) { return shortName(l.name, r.name).split(' '); });
     return w.length > 2 && w.every(function (x) { return x.length > 1 && x[x.length - 1] === w[0][w[0].length - 1] && !/^\d+$/.test(x[x.length - 1]); });
   }
+  // Lights as you would count them: pendants used as one light are one, however many bulbs are lit.
+  function lightsOn() { return V.rooms.reduce(function (n, r) { return n + (asOne(r) ? (r.any_on ? 1 : 0) : r.on); }, 0); }
   function lightNames(r) {
     var n = r.lights.map(function (l) { return shortName(l.name, r.name); });
     if (!SMALL.matches || n.length < 3) return n;
@@ -795,7 +797,7 @@
         (r.scenes.length ? '<div class="scenes">' + r.scenes.map(function (x) { return '<button class="scene" data-act="scene" data-e="' + x.entity + '">' + esc(x.name) + '</button>'; }).join('') + '</div>' : '') + '</section>';
     };
     var none = function (r) { return '<div class="no-r"><span class="rt-i">' + ic(roomIcon(r.name), 21) + '</span><span><b>' + esc(r.name) + '</b><i>Offline</i></span>' + airTag(r.name).replace('<i>No sensor</i>', '') + '</div>'; };
-    return { live: live, gone: gone, room: room, none: none, top: pageTop('lights', V.lights_on ? '<em>' + V.lights_on + ' light' + (V.lights_on > 1 ? 's' : '') + '</em> on in ' + on + ' room' + (on > 1 ? 's' : '') : 'All lights are off', (function () { var t = (V.air || []).map(function (a) { return a.t; }).filter(function (v) { return v != null; }), lo = Math.min.apply(null, t), hi = Math.max.apply(null, t); return t.length > 1 ? 'Rooms are ' + lo.toFixed(1) + '\u00b0 to ' + hi.toFixed(1) + '\u00b0' : live.length ? 'Tap to switch, slide to dim' : ''; })(), o) + (V.rooms.length ? '' : '<div class="empty">No lights found in Home Assistant yet.</div>') };
+    return { live: live, gone: gone, room: room, none: none, top: pageTop('lights', V.lights_on ? '<em>' + lightsOn() + ' light' + (lightsOn() > 1 ? 's' : '') + '</em> on in ' + on + ' room' + (on > 1 ? 's' : '') : 'All lights are off', (function () { var t = (V.air || []).map(function (a) { return a.t; }).filter(function (v) { return v != null; }), lo = Math.min.apply(null, t), hi = Math.max.apply(null, t); return t.length > 1 ? 'Rooms are ' + lo.toFixed(1) + '\u00b0 to ' + hi.toFixed(1) + '\u00b0' : live.length ? 'Tap to switch, slide to dim' : ''; })(), o) + (V.rooms.length ? '' : '<div class="empty">No lights found in Home Assistant yet.</div>') };
   }
 
   var mediaSel = null;
