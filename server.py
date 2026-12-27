@@ -84,7 +84,7 @@ ALEXA_TPL = ("{% set ns = namespace(d=[]) %}{% for e in integration_entities('al
              "#AMP\t{{ e }}\t{{ state_attr(e, 'friendly_name') or '' }}\n{% endif %}{% endfor %}"
              "{% for e in integration_entities('alexa_devices') %}{% if e.startswith('media_player.') %}#ADMP\t{{ e }}\n{% endif %}{% endfor %}"
              # Lights hidden behind a group ("Hide members"), so the group is shown as one light.
-             "{% for s in states.light if is_hidden_entity(s.entity_id) %}#HIDE\t{{ s.entity_id }}\n{% endfor %}"
+             "{% for d in ['light', 'switch'] %}{% for s in states[d] if is_hidden_entity(s.entity_id) %}#HIDE\t{{ s.entity_id }}\n{% endfor %}{% endfor %}"
              # The Alexa shopping list, from whichever Alexa integration has one.
              "{% for i in ['alexa_devices', 'alexa_media'] %}{% for e in integration_entities(i) %}{% if e.startswith('todo.') and 'shopping' in e %}#SHOP\t{{ e }}\n{% endif %}{% endfor %}{% endfor %}"
              # Spotify itself, which knows what is playing even when the Echo does not say.
@@ -747,6 +747,8 @@ def gear(S):
             continue
         if d == 'fan' and 'humidifier.' + e.split('.')[1] in S:
             continue        # one dehumidifier that Home Assistant also lists as a fan
+        if e in (STATE.get('hidden') or ()):
+            continue        # hidden in Home Assistant, such as the plug this screen itself runs from
         st = S[e].get('state')
         out.append({'entity': e, 'kind': 'plug' if d == 'switch' else d, 'name': a.get('friendly_name') or e, 'area': STATE.get('areas', {}).get(e, ''), 'floor': place(e), 'on': st not in ('off', 'unavailable', 'unknown', 'docked', 'idle', None),
                     'state': st, 'offline': st in ('unavailable', None), 'target': a.get('temperature') if d == 'climate' else a.get('humidity') if d == 'humidifier' else None,
