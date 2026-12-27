@@ -952,3 +952,13 @@ button.hf-tip { width: 100%; text-align: left; cursor: pointer; font: inherit; f
 .en-li .br .s { background: var(--stand); } .en-li .l2 { grid-template-columns: 1.25fr 1.25fr auto; gap: 8px; font-size: 14px; } .en-li .l2 .s { color: #CDBFF3; } .en-li u { margin-left: 3px; }
 @media (max-width: 600px) { .en-lg .key { margin: 0 5px 0 11px; } }
 .en-t:has(.su) .to .small { white-space: normal; line-height: 1.3; }
+
+/* Washing machine and dishwasher while they run: blue fills across as the wash goes on. */
+.dv .rt.mach { background: #1B4260; box-shadow: 0 10px 36px rgba(60,140,200,.18); } .dv .rt.mach::before { background: #2A70A6; } .dv .rt.mach b, .dv .rt.mach .ls { color: #fff; } .dv .rt.mach .rt-i { background: rgba(4,18,30,.7); color: #9AD2FF; }
+/* The air fryer cooking with both machines beside it on the wall: they share the row under it, name and time on one line. */
+@media (orientation: portrait) and (min-width: 600px) and (min-height: 1100px) {
+  .dn .tiles .lr.multi.n3.hotg .lts { grid-template-columns: repeat(2, minmax(0, 1fr)); } .dn .tiles .n3.hotg .lts .cooking { grid-column: 1 / -1; }
+  .dn .tiles .n3.hotg .lts .rt:not(.cooking) { display: flex; flex-direction: row; justify-content: flex-start; align-items: center; gap: 8px; padding: 0 10px; } .dn .tiles .n3.hotg .lts .rt:not(.cooking) .rt-i { width: 24px; height: 24px; } .dn .tiles .n3.hotg .lts .rt:not(.cooking) .rt-i svg { width: 15px; height: 15px; }
+  .dn .tiles .n3.hotg .lts .rt:not(.cooking) b { align-self: center; font-size: 13.5px; flex: none; } .dn .tiles .n3.hotg .lts .rt:not(.cooking) .ls { align-self: center; margin-left: auto; font-size: 13px; white-space: nowrap; }
+  .dn .tiles .n3.hotg .cooking b { font-size: 14px; line-height: 1.15; } .dn .tiles .n3.hotg .cooking .ls { font-size: 12px; line-height: 1.15; } .dn .tiles .n3.hotg .cooking .rt-i { width: 28px; height: 28px; } .dn .tiles .n3.hotg .fb i { font-size: 27px; } .dn .tiles .n3.hotg .fb { font-size: 11.5px; line-height: 1.2; }
+}

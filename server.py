@@ -706,6 +706,35 @@ def room_air(S):
             r['low'] = round(b)
     return sorted(out.values(), key=lambda r: r['room'])
 
+# Machines with nothing smart about them: someone taps Start on the dashboard, and they count down from their usual length in minutes.
+MACHINES = {'washer': ('Washing machine', 50), 'dishwasher': ('Dishwasher', 150)}
+MACHINE_ROOM = 'Kitchen'
+MACHINE_FILE = os.path.join(DATA_DIR, 'machines.json')      # kept on disk, so a restart does not lose the count
+try:
+    with open(MACHINE_FILE) as f:
+        RUNNING = {k: float(v) for k, v in json.load(f).items() if k in MACHINES}
+except (OSError, ValueError, TypeError, AttributeError):
+    RUNNING = {}
+MACHINE_LOCK = threading.Lock()
+
+def machine_set(k, start):
+    """Start a machine's countdown, or clear it. Starting one that is already going (tapped on two screens) changes nothing."""
+    with MACHINE_LOCK:
+        t = time.time()
+        if start and k in RUNNING and t < RUNNING[k] + MACHINES[k][1] * 60:
+            return
+        if start: RUNNING[k] = t
+        else: RUNNING.pop(k, None)
+        with open(MACHINE_FILE + '.tmp', 'w') as f:
+            json.dump(RUNNING, f)
+        os.replace(MACHINE_FILE + '.tmp', MACHINE_FILE)
+    changed()
+
+def machines():
+    fl = (STATE.get('floors') or {}).get(MACHINE_ROOM, '')
+    room = MACHINE_ROOM if MACHINE_ROOM in (STATE.get('every_room') or []) else ''
+    return [{'entity': k, 'kind': 'machine', 'name': n, 'area': room, 'floor': fl if room else '', 'mins': m, 'end': round(RUNNING[k] + m * 60) if k in RUNNING else None} for k, (n, m) in MACHINES.items()]
+
 WASHING = 'input_boolean.washing'
 AIRER = re.compile(r'airer|clothes|dryer', re.I)
 
@@ -1543,7 +1572,7 @@ def build():
             'solar': solar, 'battery': battery, 'system': system, 'weather': weather, 'power': power, 'house': house, 'house_v': house_v, 'windows': CFG.get('windows') or [], 'every_room': STATE.get('every_room', []), 'room_floors': {r: (STATE.get('floors') or {}).get(r, '') for r in STATE.get('every_room', [])}, 'night': dict(NIGHT, **(CFG.get('night') or {})), 'darts': darts, 'timetable': CFG.get('timetable_url') or '',
             'dinner': dinner_view(), 'echo_recent': ECHO_RECENT, 'played': PLAYED[:12], 'night_usual': dict(NIGHT, **(CFG.get('night') or {}))['usual'] or USUAL['watts'], 'night_auto': USUAL['watts'],
             'shopping': {'items': SHOP['items']} if SHOP['entity'] else None,
-            'cameras': cameras(S), 'gear': gear(S), 'air': room_air(S), 'boys': TT['now'],
+            'cameras': cameras(S), 'gear': gear(S) + machines(), 'air': room_air(S), 'boys': TT['now'],
             'fryer': {'baskets': sorted(FRYER['baskets'].values(), key=lambda b: b['n']), 'sync': FRYER['sync'], 'floor': next((f for f in (place(e) for e in S if 'air_fryer' in e or 'airfryer' in e) if f), ''), 'area': next((STATE['areas'][e] for e in S if re.search('air_?fryer', e) and STATE['areas'].get(e)), '')} if FRYER['seen'] else None,
             'echos': echos,
             'dart_day': {'visit': DARTS.get('visit', []), 'last': DARTS.get('last_visit'), 'visits': len(DARTS.get('visits', [])),
@@ -2092,6 +2121,10 @@ def do_action(b):
             raise ValueError('Nothing to add')
         r = call('todo', 'add_item', {'entity_id': SHOP['entity'], 'item': text}); SHOP['stale'] = True; POKE.set()
         return r
+    if act in ('machine_start', 'machine_clear'):
+        if e not in MACHINES:
+            raise ValueError('unknown machine')
+        return machine_set(e, act == 'machine_start')
     if act == 'all_lights_off':
         return call('light', 'turn_off', {'entity_id': 'all'})
     if act == 'room':

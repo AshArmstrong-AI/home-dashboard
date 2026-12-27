@@ -22,6 +22,7 @@
     weather: 'M7 18h10a4 4 0 0 0 .5-7.97A6 6 0 0 0 6.1 11.5 3.5 3.5 0 0 0 7 18z',
     system: 'M3 12h4l3-8 4 16 3-8h4',
     power: 'M12 3v9M6.3 6.3a8 8 0 1 0 11.4 0',
+    washer: 'M5 3h14v18H5zM5 7.5h14M8 5.2h1M16 5.2h.5M12 18a3.8 3.8 0 1 0 0-7.6 3.8 3.8 0 0 0 0 7.6M8.6 14.6c1.2-1 2.2 1 3.4 0s2.200-1 3.400 0', dishes: 'M5 3h14v18H5zM5 7.500h14M8 5.200h1M14.500 5.200h2M8 18.500h8M9.500 18.500a2.500 3.800 0 0 1 0-7.500M12.300 18.500a2.500 3.800 0 0 1 0-7.500M15.100 18.500a2.500 3.800 0 0 1 0-7.500',
     shirt: 'M8 4l-5 3 2 4 2-1v10h10V10l2 1 2-4-5-3a4 4 0 0 1-8 0z', sofa: 'M5 11V8a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v3M3 13a2 2 0 0 1 4 0v2h10v-2a2 2 0 0 1 4 0v5H3zM6 18v2M18 18v2', pan: 'M12 3v5M6 14a6 6 0 0 1 12 0zM10 14a2 2 0 0 0 4 0', door: 'M6 21V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17M3 21h18M14.5 12h.01', stairs: 'M3 20h5v-4h4v-4h4V8h5', bed: 'M3 19V6M3 16h18v3M21 16v-3a3 3 0 0 0-3-3h-8v6M6.5 12.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3z', desk: 'M3 9h18M5 9v11M19 9v11M14 9v5h5M8 5h6v4H8z', shower: 'M4 12h16v2a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM6 12V6a2 2 0 0 1 4 0M7 19l-1 2M17 19l1 2', bulb: 'M9 18h6M10 21h4M12 3a6 6 0 0 0-3.8 10.6c.7.6 1.1 1.4 1.3 2.4h5c.2-1 .6-1.8 1.3-2.4A6 6 0 0 0 12 3z', plug: 'M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4', drop: 'M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.500 6-11 6-11z', heat: 'M10 13.500V5a2 2 0 0 1 4 0v8.500a4 4 0 1 1-4 0zM12 10v6', fan: 'M12 12a2 2 0 1 0 0-.01M12 10c-2-5 1-7 3-6s2 4-1.500 6.500M14 12.500c5-1.500 6.500 1.500 5.300 3.300s-4 1.200-6-2.300M10.500 13.500c-3.500 4-6.500 2.500-6.800.300s2-3.800 6.300-2.800', robot: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8.500a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM6 15h12', fryer: 'M7 3h10a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM5 10h14M10 14h4v3h-4zM9 6.500h6', again: 'M20 11a8 8 0 1 0-2.3 6.3M20 5v6h-6', keep: 'M6 4h12v17l-6-4.5L6 21z', save: 'M12 4v11M7 11l5 5 5-5M5 20h14', cameras: 'M4 8h11a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1zM16 11.5l5-2.5v7l-5-2.5', bell: 'M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5h4', search: 'M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5 20 20', close: 'M6 6l12 12M18 6 6 18', flame: 'M12 3c1 3 5 5 5 10a5 5 0 0 1-10 0c0-2 1-3.5 2-4.5 0 2 1 3 2 3 0-3-1-5 1-8.5z', check: 'M5 12.5l4.5 4.5L19 7.5', play: 'M7 5l12 7-12 7z', prev: 'M6 5v14M18 5L8 12l10 7z', next: 'M18 5v14M6 5l10 7-10 7z',
     volup: 'M4 9h4l5-4v14l-5-4H4zM17 9v6M14 12h6', voldn: 'M4 9h4l5-4v14l-5-4H4zM15 12h5', mute: 'M4 9h4l5-4v14l-5-4H4zM16 9l5 6M21 9l-5 6', shuffle: 'M3 7h4l10 10h4M3 17h4l3-3M14 10l3-3h4M18 4l3 3-3 3M18 14l3 3-3 3', repeat: 'M4 12V9a3 3 0 0 1 3-3h13M17 3l3 3-3 3M20 12v3a3 3 0 0 1-3 3H4M7 21l-3-3 3-3', moon: 'M20 14.5A8.5 8.5 0 1 1 9.5 4 7 7 0 0 0 20 14.5z', radio: 'M4 9h16v11H4zM7 9l10-5M8.5 14.5m-2 0a2 2 0 1 0 4 0a2 2 0 1 0-4 0M14 13h3M14 16h3',
     more: 'M5 12h.01M12 12h.01M19 12h.01', pause: 'M8 5v14M16 5v14', dinner: 'M12 7a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM12 10a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM3 5v5a1.5 1.5 0 0 0 3 0V5M4.5 11.5V21M21 5c-2 1-2.5 4-2.5 7H21V5zM21 12v9', timetable: 'M4 5h16v15H4zM4 9h16M9 13h2M9 16h2M13 13h4M13 16h4M8 3v4M16 3v4', darts: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10zM12 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2zM14 10l7-7M18 3h3v3', game: 'M6 9h12a4 4 0 0 1 3.9 4.9l-.8 3.4a2.3 2.3 0 0 1-4 1L15 16H9l-2.1 2.3a2.3 2.3 0 0 1-4-1l-.8-3.4A4 4 0 0 1 6 9zM8 11v4M6 13h4M15.5 12.5h.01M17.5 14.5h.01', music: 'M9 18V5l12-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM21 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z',
@@ -646,7 +647,33 @@
       return { kind: 'tv', entity: m.entity, name: n, area: m.area || '', floor: (V.room_floors || {})[m.area] || '', on: on, app: on && m.app && m.app !== 'Home screen' ? m.app : '' };
     });
   }
+  /* The washing machine and dishwasher: tap when one starts, and it counts down from its usual length. */
+  function machine(g) {
+    var now = Date.now() / 1000, left = g.end ? Math.min(g.mins, Math.ceil((g.end - now) / 60)) : 0, h = Math.floor(left / 60), at = g.end ? new Date(g.end * 1000) : null;
+    return { left: left, on: !!g.end && g.end > now, done: !!g.end && g.end <= now && now - g.end < 43200, at: at ? String(at.getHours()).padStart(2, '0') + ':' + String(at.getMinutes()).padStart(2, '0') : '',
+      text: h ? h + 'h' + (left % 60 ? ' ' + left % 60 + 'm' : '') + ' left' : left + ' min left' };
+  }
+  function machineRow(g) {
+    var m = machine(g), st = m.on ? m.text : m.done ? 'Finished ' + m.at : 'Tap to start', b = m.on ? Math.round(100 - m.left / g.mins * 100) : m.done ? 100 : 0;
+    return '<button class="rt cool' + (m.on ? ' mach' : m.done ? ' on' : '') + '" style="--b:' + b + '%" data-act="machine" data-e="' + g.entity + '" aria-label="' + esc(g.name + ', ' + st) + '"><span class="rt-i">' + ic(g.entity === 'washer' ? 'washer' : 'dishes', 24) + '</span><b>' + (g.entity === 'washer' ? 'Washer' : esc(g.name)) + '</b><span class="ls">' + st + '</span></button>';
+  }
+  function machineTap(e) {
+    var g = (V.gear || []).find(function (x) { return x.kind === 'machine' && x.entity === e; }); if (!g) return;
+    var m = machine(g), go = function (a, say) { act({ action: a, entity: e }).then(function (ok) { if (ok) toast(say); }); }, o = $('ask'); if (o) o.remove();
+    if (!m.on && !m.done) return go('machine_start', g.name + ' started');
+    var el = document.createElement('div'), t = setTimeout(function () { el.remove(); }, 30000); el.className = 'ask-wrap'; el.id = 'ask';
+    el.innerHTML = '<div class="card ask" role="dialog" aria-label="' + esc(g.name) + '"><div class="ask-h"><b>' + esc(g.name) + (m.on ? ': ' + m.text : ' finished') + '</b><button class="ib" data-x aria-label="Close">' + ic('close', 20) + '</button></div>' +
+      '<p class="ask-p">' + (m.on ? 'It should finish at about ' + m.at + '.' : 'It should have finished at about ' + m.at + '.') + '</p><div class="ask-2">' +
+      (m.on ? '<button class="btn" data-m="machine_clear">Cancel it</button><button class="btn pri" data-x>Keep counting</button>' : '<button class="btn" data-m="machine_start">Start again</button><button class="btn pri" data-m="machine_clear">It is emptied</button>') + '</div></div>';
+    el.onclick = function (ev) {
+      var b = ev.target.closest('[data-m]');
+      if (b) go(b.dataset.m, b.dataset.m === 'machine_start' ? g.name + ' started' : m.on ? 'Countdown cancelled' : g.name + ' emptied'); else if (ev.target !== el && !ev.target.closest('[data-x]')) return;
+      clearTimeout(t); el.remove();
+    };
+    document.body.appendChild(el);
+  }
   function gearRow(g) {
+    if (g.kind === 'machine') return machineRow(g);
     if (g.kind === 'tv') return '<button class="rt cool' + (g.on ? ' on' : '') + '" style="--b:' + (g.on ? 100 : 0) + '%" data-go="media" aria-label="' + esc(g.name + (g.on ? ' is on' : ' is off') + '. Open Media') + '"><span class="rt-i">' + ic('media', 24) + '</span><b>' + esc(g.name) + '</b><span class="ls">' + (g.on ? esc(g.app || 'On') : 'Off') + '</span></button>';
     var cur = g.current != null ? Math.round(g.current * 10) / 10 + (g.kind === 'climate' ? '\u00b0' : '%') : '', icon = '<span class="rt-i">' + ic(GEAR[g.kind] || 'plug', 24) + '</span>';
     var st = g.offline ? 'Offline' : g.kind === 'climate' ? (cur ? cur + ' now' : esc(g.state)) : g.on ? (g.kind === 'vacuum' ? esc(g.state) : 'On') : g.kind === 'vacuum' ? esc(g.state) : 'Off';
@@ -1790,6 +1817,7 @@
     else if (a === 'echo_ask') echoAsk();
     else if (a === 'airer') airerAsk(b.dataset.e);
     else if (a === 'wash') washAsk();
+    else if (a === 'machine') machineTap(b.dataset.e);
     else if (a === 'din') { var dd = b.dataset, dm = dd.m === undefined ? {} : { mins: +dd.m }; if (dd.sure && !confirm(dd.sure)) return; act(Object.assign({ action: 'dinner_' + dd.do, id: dd.id || '', label: dd.label || '', on: dd.on === '1' }, dm)); }
     else if (a === 'din_all') { dinAll[b.dataset.id] = !dinAll[b.dataset.id]; draw(); }
     else if (a === 'din_chime') { var co = !chimeOn(); try { localStorage.setItem('dinchime', co ? '1' : '0'); } catch (e) {} if (co) chime(false); draw(); }
