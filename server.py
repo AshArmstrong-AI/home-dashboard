@@ -751,13 +751,16 @@ def gear(S):
         out.append({'entity': e, 'kind': 'plug' if d == 'switch' else d, 'name': a.get('friendly_name') or e, 'area': STATE.get('areas', {}).get(e, ''), 'floor': place(e), 'on': st not in ('off', 'unavailable', 'unknown', 'docked', 'idle', None),
                     'state': st, 'offline': st in ('unavailable', None), 'target': a.get('temperature') if d == 'climate' else a.get('humidity') if d == 'humidifier' else None,
                     'current': a.get('current_temperature') if d == 'climate' else a.get('current_humidity') if d == 'humidifier' else None})
-    # With a Washing switch in Home Assistant, that takes the airer's place: on when clothes go up, off when they come down.
+    # The airer and the dehumidifier are devices. Whether washing is up is a status of its own, kept by a switch in Home Assistant.
     w = S.get(WASHING)
-    for g in out if w else []:
-        if g['kind'] == 'plug' and AIRER.search(g['name']):
-            since = parse_ts(S[g['entity']].get('last_changed') or '') if g['on'] else None
-            g.update(kind='wash', since=round(since.timestamp()) if since else None, airer=g['entity'], heat=g['on'], entity=WASHING, name='Washing', on=w.get('state') == 'on', state=w.get('state'),
-                     drying=any(x['kind'] == 'humidifier' and x['area'] == g['area'] and x['on'] for x in out))
+    airer = next((g for g in out if g['kind'] == 'plug' and AIRER.search(g['name'])), None)
+    if airer:
+        since = parse_ts(S[airer['entity']].get('last_changed') or '') if airer['on'] else None
+        airer.update(kind='airer', name='Airer', since=round(since.timestamp()) if since else None)
+        if w:
+            out.insert(out.index(min((g for g in out if g['area'] == airer['area']), key=out.index)),
+                       {'entity': WASHING, 'kind': 'wash', 'name': 'Washing', 'area': airer['area'], 'floor': airer['floor'], 'on': w.get('state') == 'on', 'state': w.get('state'), 'offline': airer['offline'], 'airer': airer['entity'], 'heat': airer['on'],
+                        'drying': any(x['kind'] == 'humidifier' and x['area'] == airer['area'] and x['on'] for x in out)})
     return out
 
 # ---------------------------------------------------------------- building the view
@@ -2173,13 +2176,8 @@ def do_action(b):
             if link:
                 return call('media_player', 'play_media', {'entity_id': e, 'media_content_type': 'url', 'media_content_id': link})
             return call('media_player', 'play_media', {'entity_id': e, 'media_content_type': 'app', 'media_content_id': app})
-    if e == WASHING and e in S and act in ('wash_up', 'wash_down', 'wash_more'):
-        if act != 'wash_more':
-            return call('input_boolean', 'turn_on' if act == 'wash_up' else 'turn_off', {'entity_id': e})
-        airer = next((g['airer'] for g in gear(S) if g['kind'] == 'wash'), None)
-        if not airer:
-            raise ValueError('not allowed')
-        return call('switch', 'turn_on', {'entity_id': airer})
+    if e == WASHING and e in S and act in ('wash_up', 'wash_down'):
+        return call('input_boolean', 'turn_on' if act == 'wash_up' else 'turn_off', {'entity_id': e})
     outlet = d == 'switch' and ((S.get(e) or {}).get('attributes') or {}).get('device_class') == 'outlet'
     if act == 'toggle' and (outlet or d in ('fan', 'humidifier') and e in S):
         return call(d, 'toggle', {'entity_id': e})
