@@ -1419,7 +1419,7 @@ def build():
         m = next((q for q in media if q['entity'] == was['media']), None)
         if m and not was['group']:
             m.update({k: x.get(k) or '' for k in ('state', 'title', 'artist', 'album', 'picture')})
-            m.update(entity=x.get('amp') or was['media'], volume=x.get('volume'), muted=bool(x.get('muted')), echo=True,
+            m.update(entity=x.get('amp') or was['media'], volume=x.get('volume'), muted=bool(x.get('muted')), vol_to=x.get('vol_to') or '', echo=True,
                      name=x['name'] + (' \u00b7 ' + x['area'] if x.get('area') else ''))
 
     # Consoles: remember the last game, so the card has something to show when it's off.
@@ -1603,8 +1603,12 @@ def echo_list(S):
     where = sp['attributes'].get('source') or ''
     x = next((q for q in one if plain(q['name']) == plain(where)), None)
     here = x is not None; x = x or one[0]; vol = x.get('volume'); name = x['name']; area = x['area']
+    speaker = next((e for e in (x.get('amp'), x['media'], x.get('own')) if e and S.get(e, {}).get('state') not in (None, 'unavailable') and S[e]['attributes'].get('volume_level') is not None), '') if here else ''
     x.update(echo_state(sp), amp=sp['entity_id'], spotify=True)
-    if x.get('volume') is None:
+    if speaker:
+        # The speaker's own volume and mute. Spotify hears of a change made on the Echo late, sometimes refuses one, and cannot mute.
+        a = S[speaker]['attributes']; x.update(vol_to=speaker, volume=round(a['volume_level'] * 100), muted=bool(a.get('is_volume_muted')))
+    elif x.get('volume') is None:
         x['volume'] = vol
     x.update(name=name if here else (where or 'Spotify'), area=area if here else '')
     return out

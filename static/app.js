@@ -839,9 +839,9 @@
       (on ? '<div class="np-ctrls"><button class="ib lg" data-act="m_previous" data-e="' + m.entity + '" aria-label="Previous">' + ic('prev', 24) + '</button>' +
         '<button class="ib xl" data-act="m_play_pause" data-e="' + m.entity + '" aria-label="Play or pause">' + ic(playing ? 'pause' : 'play', 30) + '</button>' +
         '<button class="ib lg" data-act="m_next" data-e="' + m.entity + '" aria-label="Next">' + ic('next', 24) + '</button></div>' +
-        (m.volume != null ? '<div class="np-vol"><button class="ib' + (m.muted ? ' on' : '') + '" data-act="m_mute" data-v="' + (m.muted ? 0 : 1) + '" data-e="' + m.entity + '" aria-label="Mute">' + ic('mute') + '</button>' +
-          '<input type="range" class="blue" min="0" max="100" value="' + m.volume + '" style="--p:' + m.volume + '%" data-act="volume" data-e="' + m.entity + '" aria-label="Volume"><span class="num">' + m.volume + '</span></div>'
-          : '<div class="np-vol"><button class="ib" data-act="m_volume_down" data-e="' + m.entity + '" aria-label="Volume down">' + ic('voldn') + '</button><button class="ib" data-act="m_volume_up" data-e="' + m.entity + '" aria-label="Volume up">' + ic('volup') + '</button></div>')
+        (m.volume != null ? '<div class="np-vol"><button class="ib' + (m.muted ? ' on' : '') + '" data-act="m_mute" data-v="' + (m.muted ? 0 : 1) + '" data-e="' + (m.vol_to || m.entity) + '" aria-label="Mute">' + ic('mute') + '</button>' +
+          '<input type="range" class="blue" min="0" max="100" value="' + m.volume + '" style="--p:' + m.volume + '%" data-act="volume" data-e="' + (m.vol_to || m.entity) + '" aria-label="Volume"><span class="num">' + m.volume + '</span></div>'
+          : '<div class="np-vol"><button class="ib" data-act="m_volume_down" data-e="' + (m.vol_to || m.entity) + '" aria-label="Volume down">' + ic('voldn') + '</button><button class="ib" data-act="m_volume_up" data-e="' + (m.vol_to || m.entity) + '" aria-label="Volume up">' + ic('volup') + '</button></div>')
         : '<button class="btn pri" data-act="m_toggle" data-e="' + m.entity + '" style="align-self:flex-start;margin-top:8px">Turn on</button>') +
       '</div></div></section>';
   }
@@ -856,13 +856,13 @@
     return '<div class="mc-ctrls' + (extra ? ' ex' : '') + '">' + (extra ? extra[0] : '') + '<button class="ib' + (big ? ' lg' : '') + '" data-act="m_previous" data-e="' + m.entity + '" aria-label="Previous">' + ic('prev', 22) + '</button>' +
       '<button class="ib xl" data-act="m_play_pause" data-e="' + m.entity + '" aria-label="Play or pause">' + ic(playing ? 'pause' : 'play', 26) + '</button>' +
       '<button class="ib' + (big ? ' lg' : '') + '" data-act="m_next" data-e="' + m.entity + '" aria-label="Next">' + ic('next', 22) + '</button>' + (extra ? extra[1] + '<span class="mc-br"></span>' : '') +
-      (m.volume != null ? '<button class="ib' + (m.muted ? ' on' : '') + '" data-act="m_mute" data-v="' + (m.muted ? 0 : 1) + '" data-e="' + m.entity + '" aria-label="Mute">' + ic('mute') + '</button>' +
+      (m.volume != null ? '<button class="ib' + (m.muted ? ' on' : '') + '" data-act="m_mute" data-v="' + (m.muted ? 0 : 1) + '" data-e="' + (m.vol_to || m.entity) + '" aria-label="Mute">' + ic('mute') + '</button>' +
         (function () {
           // The TV's own scale tops out at 25 here (20 is normal): the slider covers 0 to 25, shown as a percentage of that.
           var cap = m.cat === 'video' ? TV_VOL_MAX : 100, pct = Math.min(100, Math.round(m.volume / cap * 100));
-          return '<input type="range" class="blue" min="0" max="100" value="' + pct + '" style="--p:' + pct + '%" data-act="volume" data-cap="' + cap + '" data-e="' + m.entity + '" aria-label="Volume"><span class="num vol">' + pct + '%</span>';
+          return '<input type="range" class="blue" min="0" max="100" value="' + pct + '" style="--p:' + pct + '%" data-act="volume" data-cap="' + cap + '" data-e="' + (m.vol_to || m.entity) + '" aria-label="Volume"><span class="num vol">' + pct + '%</span>';
         })()
-        : '<button class="ib" data-act="m_volume_down" data-e="' + m.entity + '" aria-label="Volume down">' + ic('voldn') + '</button><button class="ib" data-act="m_volume_up" data-e="' + m.entity + '" aria-label="Volume up">' + ic('volup') + '</button>') + '</div>';
+        : '<button class="ib" data-act="m_volume_down" data-e="' + (m.vol_to || m.entity) + '" aria-label="Volume down">' + ic('voldn') + '</button><button class="ib" data-act="m_volume_up" data-e="' + (m.vol_to || m.entity) + '" aria-label="Volume up">' + ic('volup') + '</button>') + '</div>';
   }
   function playerCard(m, kind, opts) {
     var on = isOn(m), appTile = !m.picture && m.app && m.app !== 'Home screen';
@@ -978,7 +978,7 @@
       '<div class="mc-main">' + (pick || '<div class="np-dev"><span class="small">' + esc(x.name) + (x.area && !x.group ? ' \u00b7 ' + esc(x.area) : '') + '</span></div>') +
       '<div class="mc-title">' + esc(music ? songName(x.title) : playing ? 'Playing' : 'Pick something to play') + '</div>' +
       (music && x.artist ? '<div class="np-sub">' + esc(x.artist) + '</div>' : '') + (music && x.album && x.album !== x.title ? '<div class="np-from">From ' + esc(x.album) + '</div>' : '') + (music ? wave(playing, 36) : '') +
-      (x.amp ? ctrlRow({ entity: x.amp, state: x.state, volume: x.volume, muted: x.muted, cat: 'music' }, false, amp ? [tog('shuffle', x.shuffle, 'shuffle', 'Shuffle'), tog('repeat', x.repeat && x.repeat !== 'off', 'repeat', 'Repeat')] : null) :
+      (x.amp ? ctrlRow({ entity: x.amp, vol_to: x.vol_to, state: x.state, volume: x.volume, muted: x.muted, cat: 'music' }, false, amp ? [tog('shuffle', x.shuffle, 'shuffle', 'Shuffle'), tog('repeat', x.repeat && x.repeat !== 'off', 'repeat', 'Repeat')] : null) :
       '<div class="mc-ctrls">' + (playing ? say('pause', 'pause', 'Pause') : say('resume', 'play', 'Play')) + say('next', 'next', 'Next') +
       say('volume down', 'voldn', 'Volume down') + say('volume up', 'volup', 'Volume up') + '</div>') + '</div></div>';
     // What to do next with whatever is on.
