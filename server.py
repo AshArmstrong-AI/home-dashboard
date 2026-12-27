@@ -1365,7 +1365,7 @@ def build():
             continue
         r = rooms.setdefault(area, {'name': area, 'grouped': False, 'lights': [], 'scenes': []})
         modes = a.get('supported_color_modes') or []
-        item = {'entity': e, 'name': a.get('friendly_name', e), 'on': s['state'] == 'on', 'unavailable': s['state'] == 'unavailable',
+        item = {'entity': e, 'name': a.get('friendly_name', e), 'extra': bool(re.search('backlight', a.get('friendly_name', e), re.I)), 'on': s['state'] == 'on', 'unavailable': s['state'] == 'unavailable',
                 'dim': any(m not in ('onoff',) for m in modes), 'brightness': round((a.get('brightness') or 0) / 2.55)}
         if e in pairs:
             each = [S[m] for m in pairs[e]]; lit = [m for m in each if m['state'] == 'on']

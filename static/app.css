@@ -967,3 +967,4 @@ button.hf-tip { width: 100%; text-align: left; cursor: pointer; font: inherit; f
 /* Whether washing is up: a status beside the devices, so it is an outline rather than a filled tile. */
 .dv .rt.stat { background: none; box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.14); } .dv .rt.stat::before { display: none; } .dv .rt.stat .rt-i { background: none; } .dv .rt.stat.up { box-shadow: inset 0 0 0 1.5px #4FD18B; } .dv .rt.stat.up .rt-i, .dv .rt.stat.up .ls { color: #6FE8AC; } .dv .rt.stat.wait { box-shadow: inset 0 0 0 1.5px #F5B841; } .dv .rt.stat.wait .rt-i, .dv .rt.stat.wait .ls { color: #F5B841; }
 @media (orientation: portrait) and (min-width: 600px) and (min-height: 1100px) { .dn .tiles .n3:not(.hotg) .lts .rt:not(.cooking) { column-gap: 7px; padding: 4px 8px; } .dn .tiles .n3:not(.hotg) .lts .rt:not(.cooking) b { font-size: 15px; letter-spacing: -.02em; } }
+@media (max-width: 599px) { .rt.nolight .rt-a ~ .ls { max-width: none; } }

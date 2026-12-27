@@ -535,7 +535,14 @@
     return '<span class="rt-a num"><b>' + (a.t == null ? '\u2013' : a.t.toFixed(1)) + '\u00b0</b>' + (a.h == null ? '' : '<i' + (a.h >= 70 ? ' class="wet"' : '') + '>' + ic('drop', 12) + Math.round(a.h) + '%</i>') + '</span>';
   }
   function airTile(a) { return '<div class="rt set air">' + '<span class="rt-i">' + ic(roomIcon(a.room), 24) + '</span>' + airTag(a.room) + '<b>' + esc(a.room) + '</b><span class="ls">' + (a.low != null ? 'Battery ' + a.low + '%' : a.h >= 70 ? 'Damp' : a.wait ? '' : 'Sensor') + '</span></div>'; }
+  /* A backlight is an extra beside the room's own light. The room's tile is the main light only; until that is smart, the tile just says so. */
+  function mainOf(r) {
+    var M = r.lights.filter(function (l) { return !l.extra; }); if (M.length === r.lights.length) return r;
+    return Object.assign({}, r, { lights: M, entities: M.map(function (l) { return l.entity; }), any_on: M.some(function (l) { return l.on; }), none: !M.length });
+  }
   function roomTile(r) {
+      r = mainOf(r);
+      if (r.none) return '<div class="rt set nolight"><span class="rt-i">' + ic(roomIcon(r.name), 24) + '</span>' + airTag(r.name) + '<b>' + esc(r.name) + '</b><span class="ls">Not smart yet</span></div>';
       var L = r.lights.filter(function (l) { return !l.unavailable; }), dm = L.filter(function (l) { return l.dim; }), lit = dm.filter(function (l) { return l.on; });
       var b = lit.length ? Math.round(lit.reduce(function (t, l) { return t + l.brightness; }, 0) / lit.length) : 0, off = r.lights.length && !L.length;
       return '<button class="rt' + (r.any_on ? ' on' : '') + '" data-act="room" data-on="' + (r.any_on ? 0 : 1) + '" data-ents="' + esc(r.entities.join(',')) + '" aria-pressed="' + !!r.any_on + '"' + (off ? ' disabled' : '') +
@@ -861,8 +868,9 @@
     o.body = art ? '<div class="hh-house"><span><img class="hf-art" src="' + art + '" alt="The house">' + winImgs(winLevel) + '</span></div>' : '';
     o.right = V.lights_on ? '<button class="btn pri" data-act="all_off">All off</button>' : '';
     var room = function (r, kin) {
-      kin = kin || []; var names = lightNames(r), split = r.lights.length > 1 && !asOne(r) && r.lights.some(function (l) { return !l.unavailable; }), many = split || kin.length, num = (split ? r.lights.length : 0) + kin.length;
-      return '<section class="lr' + (many ? ' multi' + kinCls(num, kin) : '') + (r.scenes.length ? ' sc' : '') + (r.any_on ? ' lit' : '') + '">' + roomTile(r) + (many ? '<div class="lts">' + (split ? r.lights : []).map(function (l, li) {
+      kin = kin || []; var all = lightNames(r), mn = mainOf(r), apart = mn.lights.length > 1 && !asOne(mn) && mn.lights.some(function (l) { return !l.unavailable; });
+      var subs = r.lights.filter(function (l) { return l.extra || apart; }), names = subs.map(function (l) { return all[r.lights.indexOf(l)]; }), split = subs.length, many = split || kin.length, num = split + kin.length;
+      return '<section class="lr' + (many ? ' multi' + kinCls(num, kin) : '') + (r.scenes.length ? ' sc' : '') + (r.any_on ? ' lit' : '') + '">' + roomTile(r) + (many ? '<div class="lts">' + subs.map(function (l, li) {
         var st = l.unavailable ? 'Offline' : l.on ? (l.dim ? l.brightness + '%' : 'On') : 'Off';
         return '<button class="lt' + (l.on ? ' on' : '') + '" data-act="toggle" data-e="' + l.entity + '" aria-pressed="' + l.on + '"' + (l.unavailable ? ' disabled' : '') + (l.dim ? ' data-dim="' + (l.on ? l.brightness : 0) + '"' : '') + (l.on && l.dim ? ' style="--b:' + l.brightness + '%"' : '') + '><span class="ln">' + esc(names[li]) + '</span><span class="ls">' + st + '</span></button>'; }).join('') + kin.join('') + '</div>' : '') +
         (r.scenes.length ? '<div class="scenes">' + r.scenes.map(function (x) { return '<button class="scene" data-act="scene" data-e="' + x.entity + '">' + esc(x.name) + '</button>'; }).join('') + '</div>' : '') + '</section>';
