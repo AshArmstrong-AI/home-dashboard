@@ -962,3 +962,4 @@ button.hf-tip { width: 100%; text-align: left; cursor: pointer; font: inherit; f
   .dn .tiles .n3.hotg .lts .rt:not(.cooking) b { align-self: center; font-size: 13.5px; flex: none; } .dn .tiles .n3.hotg .lts .rt:not(.cooking) .ls { align-self: center; margin-left: auto; font-size: 13px; white-space: nowrap; }
   .dn .tiles .n3.hotg .cooking b { font-size: 14px; line-height: 1.15; } .dn .tiles .n3.hotg .cooking .ls { font-size: 12px; line-height: 1.15; } .dn .tiles .n3.hotg .cooking .rt-i { width: 28px; height: 28px; } .dn .tiles .n3.hotg .fb i { font-size: 27px; } .dn .tiles .n3.hotg .fb { font-size: 11.5px; line-height: 1.2; }
 }
+.ask-2 .btn.wide { grid-column: 1 / -1; } .ask-2:has(.wide) { grid-template-columns: 1fr 1fr; }

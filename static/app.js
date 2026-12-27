@@ -659,15 +659,17 @@
   }
   function machineTap(e) {
     var g = (V.gear || []).find(function (x) { return x.kind === 'machine' && x.entity === e; }); if (!g) return;
+    var dry = e === 'washer' && (V.gear || []).find(function (x) { return x.kind === 'wash' && !x.offline; });
     var m = machine(g), go = function (a, say) { act({ action: a, entity: e }).then(function (ok) { if (ok) toast(say); }); }, o = $('ask'); if (o) o.remove();
     if (!m.on && !m.done) return go('machine_start', g.name + ' started');
     var el = document.createElement('div'), t = setTimeout(function () { el.remove(); }, 30000); el.className = 'ask-wrap'; el.id = 'ask';
     el.innerHTML = '<div class="card ask" role="dialog" aria-label="' + esc(g.name) + '"><div class="ask-h"><b>' + esc(g.name) + (m.on ? ': ' + m.text : ' finished') + '</b><button class="ib" data-x aria-label="Close">' + ic('close', 20) + '</button></div>' +
-      '<p class="ask-p">' + (m.on ? 'It should finish at about ' + m.at + '.' : 'It should have finished at about ' + m.at + '.') + '</p><div class="ask-2">' +
-      (m.on ? '<button class="btn" data-m="machine_clear">Cancel it</button><button class="btn pri" data-x>Keep counting</button>' : '<button class="btn" data-m="machine_start">Start again</button><button class="btn pri" data-m="machine_clear">It is emptied</button>') + '</div></div>';
+      '<p class="ask-p">' + (m.on ? 'It should finish at about ' + m.at + '.' : 'It should have finished at about ' + m.at + '.' + (dry ? dry.heat ? ' The airer is already on, so this load joins it.' : ' Drying turns on the airer and dehumidifier.' : '')) + '</p><div class="ask-2">' +
+      (m.on ? '<button class="btn" data-m="machine_clear">Cancel it</button><button class="btn pri" data-x>Keep counting</button>' : dry ? '<button class="btn pri wide" data-m="machine_dry">Emptied, ' + (dry.heat ? 'keep' : 'start') + ' drying</button><button class="btn" data-m="machine_start">Start again</button><button class="btn" data-m="machine_clear">Emptied, no drying</button>'
+        : '<button class="btn" data-m="machine_start">Start again</button><button class="btn pri" data-m="machine_clear">It is emptied</button>') + '</div></div>';
     el.onclick = function (ev) {
       var b = ev.target.closest('[data-m]');
-      if (b) go(b.dataset.m, b.dataset.m === 'machine_start' ? g.name + ' started' : m.on ? 'Countdown cancelled' : g.name + ' emptied'); else if (ev.target !== el && !ev.target.closest('[data-x]')) return;
+      if (b) go(b.dataset.m, b.dataset.m === 'machine_start' ? g.name + ' started' : b.dataset.m === 'machine_dry' ? (dry.heat ? 'Added to the drying' : 'Drying started') : m.on ? 'Countdown cancelled' : g.name + ' emptied'); else if (ev.target !== el && !ev.target.closest('[data-x]')) return;
       clearTimeout(t); el.remove();
     };
     document.body.appendChild(el);

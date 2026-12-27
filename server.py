@@ -2125,6 +2125,15 @@ def do_action(b):
         if e not in MACHINES:
             raise ValueError('unknown machine')
         return machine_set(e, act == 'machine_start')
+    if act == 'machine_dry' and e == 'washer':
+        # Emptied and going on the airer. Marking the washing as up starts the airer, and the dehumidifier with it (Home Assistant does both).
+        # With an earlier load still up, the airer is started by itself, unless it is already going.
+        g = next((g for g in gear(S) if g['kind'] == 'wash'), None)
+        if not g or g['offline']:
+            raise ValueError('The airer is offline')
+        if not g['on']: call('input_boolean', 'turn_on', {'entity_id': WASHING})
+        elif not g['heat']: call('switch', 'turn_on', {'entity_id': g['airer']})
+        return machine_set(e, False)        # only once Home Assistant has taken it
     if act == 'all_lights_off':
         return call('light', 'turn_off', {'entity_id': 'all'})
     if act == 'room':
