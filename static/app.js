@@ -534,7 +534,7 @@
     if (a.t == null && a.h == null) return '<span class="rt-a off">No reading</span>';
     return '<span class="rt-a num"><b>' + (a.t == null ? '\u2013' : a.t.toFixed(1)) + '\u00b0</b>' + (a.h == null ? '' : '<i' + (a.h >= 70 ? ' class="wet"' : '') + '>' + ic('drop', 12) + Math.round(a.h) + '%</i>') + '</span>';
   }
-  function airTile(a) { return '<div class="rt set air">' + '<span class="rt-i">' + ic(roomIcon(a.room), 24) + '</span>' + airTag(a.room) + '<b>' + esc(a.room) + '</b><span class="ls">' + (a.low != null ? 'Battery ' + a.low + '%' : a.h >= 70 ? 'Damp' : a.wait ? '' : 'Sensor') + '</span></div>'; }
+  function airTile(a) { return '<div class="rt set air">' + '<span class="rt-i">' + ic(roomIcon(a.room), 24) + '</span>' + airTag(a.room) + '<b>' + esc(a.room) + '</b><span class="ls">' + (a.low != null ? 'Battery ' + a.low + '%' : a.h >= 70 ? 'Damp' : a.wait ? wantsAir(a.room) ? '' : 'Not smart yet' : 'Sensor') + '</span></div>'; }
   /* A backlight is an extra beside the room's own light. The room's tile is the main light only; until that is smart, the tile just says so. */
   function mainOf(r) {
     var M = r.lights.filter(function (l) { return !l.extra; }); if (M.length === r.lights.length) return r;
@@ -837,7 +837,7 @@
     // By floor, then by room: a room's lights and appliances sit together in one strip, headed by the room.
     var P = lightParts(), G = tvGear().concat(V.gear || []), f = V.fryer, cooking = f && f.baskets.some(function (b) { return b.cooking && b.end; }), F = [], html = '';
     var add = function (x) { if (F.indexOf(x || '') < 0) F.push(x || ''); };
-    V.rooms.forEach(function (r) { add(r.floor); }); G.forEach(function (g) { add(g.floor); }); var bare = (V.air || []).concat((V.every_room || []).filter(function (n) { return wantsAir(n) && !airOf(n); }).map(function (n) { return { room: n, floor: (V.room_floors || {})[n] || '', t: null, h: null, low: null, wait: true }; })).filter(function (a) { return !V.rooms.some(function (r) { return r.name === a.room; }); }); bare.forEach(function (a) { add(a.floor); }); if (f) add(f.floor);
+    V.rooms.forEach(function (r) { add(r.floor); }); G.forEach(function (g) { add(g.floor); }); var bare = (V.air || []).concat((V.every_room || []).filter(function (n) { return (wantsAir(n) || /landing|hall/i.test(n)) && !airOf(n); }).map(function (n) { return { room: n, floor: (V.room_floors || {})[n] || '', t: null, h: null, low: null, wait: true }; })).filter(function (a) { return !V.rooms.some(function (r) { return r.name === a.room; }); }); bare.forEach(function (a) { add(a.floor); }); if (f) add(f.floor);
     F.sort(function (a, b) { return (a ? 0 : 1) - (b ? 0 : 1); });
     var known = F.some(Boolean);
     F.forEach(function (x) {
@@ -872,7 +872,7 @@
       var subs = r.lights.filter(function (l) { return l.extra || apart; }), names = subs.map(function (l) { return all[r.lights.indexOf(l)]; }), split = subs.length, many = split || kin.length, num = split + kin.length;
       return '<section class="lr' + (many ? ' multi' + kinCls(num, kin) : '') + (r.scenes.length ? ' sc' : '') + (r.any_on ? ' lit' : '') + '">' + roomTile(r) + (many ? '<div class="lts">' + subs.map(function (l, li) {
         var st = l.unavailable ? 'Offline' : l.on ? (l.dim ? l.brightness + '%' : 'On') : 'Off';
-        return '<button class="lt' + (l.on ? ' on' : '') + '" data-act="toggle" data-e="' + l.entity + '" aria-pressed="' + l.on + '"' + (l.unavailable ? ' disabled' : '') + (l.dim ? ' data-dim="' + (l.on ? l.brightness : 0) + '"' : '') + (l.on && l.dim ? ' style="--b:' + l.brightness + '%"' : '') + '><span class="ln">' + esc(names[li]) + '</span><span class="ls">' + st + '</span></button>'; }).join('') + kin.join('') + '</div>' : '') +
+        return '<button class="rt sub' + (l.on ? ' on' : '') + (l.unavailable ? ' gone' : '') + '" data-act="toggle" data-e="' + l.entity + '" aria-pressed="' + l.on + '"' + (l.unavailable ? ' disabled' : '') + (l.dim ? ' data-dim="' + (l.on ? l.brightness : 0) + '"' : '') + ' style="--b:' + (l.on ? l.dim ? l.brightness : 100 : 0) + '%"><span class="rt-i">' + ic('bulb', 24) + '</span><b>' + esc(names[li]) + '</b><span class="ls">' + st + '</span></button>'; }).join('') + kin.join('') + '</div>' : '') +
         (r.scenes.length ? '<div class="scenes">' + r.scenes.map(function (x) { return '<button class="scene" data-act="scene" data-e="' + x.entity + '">' + esc(x.name) + '</button>'; }).join('') + '</div>' : '') + '</section>';
     };
     var none = function (r) { return '<div class="no-r"><span class="rt-i">' + ic(roomIcon(r.name), 21) + '</span><span><b>' + esc(r.name) + '</b><i>Offline</i></span>' + airTag(r.name).replace('<i>No sensor</i>', '') + '</div>'; };
