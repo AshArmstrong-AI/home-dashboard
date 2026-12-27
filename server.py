@@ -1419,6 +1419,7 @@ def build():
         m = next((q for q in media if q['entity'] == was['media']), None)
         if m and not was['group']:
             m.update({k: x.get(k) or '' for k in ('state', 'title', 'artist', 'album', 'picture')})
+            m.update({k: x.get(k) for k in ('duration', 'position', 'position_at')})
             m.update(entity=x.get('amp') or was['media'], volume=x.get('volume'), muted=bool(x.get('muted')), vol_to=x.get('vol_to') or '', echo=True,
                      name=x['name'] + (' \u00b7 ' + x['area'] if x.get('area') else ''))
 
@@ -1588,7 +1589,10 @@ def echo_state(st, own=None, media=''):
         quiet, began = parse_ts(own.get('last_changed') or ''), parse_ts(st.get('last_changed') or '')
         if quiet and began and quiet.timestamp() > max(began.timestamp(), SONG.get(media, (0, 0))[1]) + 5:
             return {'state': 'idle', 'title': '', 'artist': '', 'picture': '', 'volume': round(a['volume_level'] * 100) if a.get('volume_level') is not None else None, 'muted': bool(a.get('is_volume_muted'))}
-    return {'state': state, 'album': a.get('media_album_name') or '', 'shuffle': a.get('shuffle'), 'repeat': a.get('repeat'), 'title': a.get('media_title') or '', 'artist': a.get('media_artist') or '',
+    # How far through the song it is. Alexa Media Player does not say, but the other Alexa integration does.
+    t = a if a.get('media_duration') else (own or {}).get('attributes', {}) if (own or {}).get('state') == state else {}
+    return {'duration': t.get('media_duration') or None, 'position': t.get('media_position'), 'position_at': t.get('media_position_updated_at') or '',
+            'state': state, 'album': a.get('media_album_name') or '', 'shuffle': a.get('shuffle'), 'repeat': a.get('repeat'), 'title': a.get('media_title') or '', 'artist': a.get('media_artist') or '',
             'picture': a.get('entity_picture') or '', 'volume': round(a['volume_level'] * 100) if a.get('volume_level') is not None else None,
             'muted': bool(a.get('is_volume_muted')), 'source_app': a.get('source') or a.get('media_content_provider') or ''}
 

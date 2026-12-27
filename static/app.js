@@ -565,7 +565,7 @@
       '<div class="hm-top"><span class="art hm-art' + (!pic && m.app ? ' app' : '') + '"' + (pic ? ' style="background-image:url(\'' + esc(pic) + '\')"' : colour ? ' style="background:linear-gradient(150deg,rgba(0,0,0,.28),rgba(0,0,0,.6)),' + colour + '"' : '') + '>' +
       (pic ? '' : m.app && m.app !== 'Home screen' ? '<span class="app-name">' + esc(m.app) + '</span>' : ic(m.cat === 'music' ? 'music' : m.cat === 'game' ? 'game' : 'media', 34)) + '</span>' +
       '<span class="mt"><span class="small">' + esc(m.name) + '</span><b>' + esc(on ? (m.title && m.cat === 'music' ? songName(m.title) : m.title || m.app || 'On') : 'Off') + '</b><span class="small">' + esc(on ? [m.artist, m.title && m.app !== m.title ? m.app : ''].filter(Boolean).join(' · ') : 'Tap to open Media') + '</span></span></div>' +
-      (m.cat === 'music' && on && m.title ? wave(m.state === 'playing', 28) : '') +
+      (m.cat === 'music' && on && m.title ? wave(m, 34) : '') +
       (on ? '<div class="hm-ctrls"><button class="ib" data-act="m_previous" data-e="' + m.entity + '" aria-label="Previous">' + ic('prev') + '</button><button class="ib xl" data-act="m_play_pause" data-e="' + m.entity + '" aria-label="Play or pause">' + ic(m.state === 'playing' ? 'pause' : 'play', 24) + '</button><button class="ib" data-act="m_next" data-e="' + m.entity + '" aria-label="Next">' + ic('next') + '</button>' + (m.echo ? '' : '<button class="ib" data-act="m_toggle" data-e="' + m.entity + '" aria-label="Power">' + ic('power') + '</button>') + '</div>'
         : '<div class="hm-ctrls"><button class="btn pri" data-act="m_toggle" data-e="' + m.entity + '">Turn on</button></div>') + '</div>';
   }
@@ -941,10 +941,23 @@
     };
     setTimeout(function () { $('askq').focus(); }, 50);
   }
-  /* Moving bars for music that is playing. Decoration: they do not follow the sound, as nothing reports it. */
-  function wave(on, n) {
-    var h = '', i; for (i = 0; i < n; i++) { var a = Math.abs(Math.sin(i * 1.7) * .55 + Math.sin(i * .63 + 1) * .45), m = .35 + .65 * Math.sin(Math.PI * (i + .5) / n); h += '<i style="--h:' + Math.max(.14, a * m).toFixed(2) + ';--t:' + (.7 + (i * 37 % 60) / 100).toFixed(2) + 's;--d:-' + (i * 53 % 90 / 100).toFixed(2) + 's"></i>'; }
-    return '<div class="wave' + (on ? ' on' : '') + '" aria-hidden="true">' + h + '</div>';
+  /* The song as a waveform that fills as it plays, with the time gone and the length either side. Its shape is drawn from the
+     song's name, so a song always looks the same; nothing reports the real sound. */
+  function songAt(d) { return Math.max(0, Math.min(+d.len, +d.pos + (d.on ? (Date.now() - Date.parse(d.at)) / 1000 : 0))); }
+  function wave(m, n) {
+    var on = m.state === 'playing', len = +m.duration || 0, seed = 7, t = String(m.title || ''), h = '', i, v = [], top = 0;
+    for (i = 0; i < t.length; i++) seed = (seed * 31 + t.charCodeAt(i)) >>> 0;
+    var rnd = function () { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }, a = rnd() * 6, b = rnd() * 6, c = 2 + rnd() * 2;
+    for (i = 0; i < n; i++) { var x = i / (n - 1), e = Math.min(1, .35 + x * 7, .3 + (1 - x) * 6); v.push(e * (.5 + .16 * Math.sin(x * 6.28 * c + a) + .12 * Math.sin(x * 6.28 * c * 2.3 + b) + (rnd() - .5) * .5)); top = Math.max(top, v[i]); }
+    var known = len > 0 && m.position != null && (!on || m.position_at), d = { len: len, pos: m.position, at: m.position_at, on: on }, now = known ? songAt(d) : 0, cut = known ? Math.floor(now / len * n) : n;
+    for (i = 0; i < n; i++) h += '<i class="' + (i < cut ? 'p' : i === cut ? 'p c' : '') + '" style="--h:' + Math.max(.16, v[i] / top).toFixed(2) + ';--t:' + (.8 + (i * 37 % 60) / 100).toFixed(2) + 's;--d:-' + (i * 53 % 90 / 100).toFixed(2) + 's"></i>';
+    return '<div class="wave-r"' + (known ? ' data-len="' + len + '" data-pos="' + m.position + '" data-at="' + esc(m.position_at || '') + '"' + (on ? ' data-on="1"' : '') : '') + ' aria-hidden="true">' + (known ? '<span class="num wt">' + mmss(now) + '</span>' : '') + '<div class="wave' + (on ? ' on' : '') + '">' + h + '</div>' + (known ? '<span class="num wt">' + mmss(len) + '</span>' : '') + '</div>';
+  }
+  function waveTick() {
+    document.querySelectorAll('.wave-r[data-on]').forEach(function (el) {
+      var now = songAt(el.dataset), bars = el.querySelectorAll('i'), cut = Math.floor(now / el.dataset.len * bars.length); el.firstElementChild.textContent = mmss(now);
+      bars.forEach(function (b, i) { var k = i < cut ? 'p' : i === cut ? 'p c' : ''; if (b.className !== k) b.className = k; });
+    });
   }
   /* The strongest colour in the artwork, for the bars. Some web addresses do not let their pixels be read; those keep the usual green. */
   var TINT = {};
@@ -977,7 +990,7 @@
       '<div class="art mc-art"' + (art && music ? ' style="background-image:url(\'' + esc(art) + '\')"' : ' style="background:linear-gradient(150deg,rgba(0,0,0,.28),rgba(0,0,0,.6)),#1DB954"') + '>' + (art && music ? '' : ic('music', 44)) + '</div>' +
       '<div class="mc-main">' + (pick || '<div class="np-dev"><span class="small">' + esc(x.name) + (x.area && !x.group ? ' \u00b7 ' + esc(x.area) : '') + '</span></div>') +
       '<div class="mc-title">' + esc(music ? songName(x.title) : playing ? 'Playing' : 'Pick something to play') + '</div>' +
-      (music && x.artist ? '<div class="np-sub">' + esc(x.artist) + '</div>' : '') + (music && x.album && x.album !== x.title ? '<div class="np-from">From ' + esc(x.album) + '</div>' : '') + (music ? wave(playing, 36) : '') +
+      (music && x.artist ? '<div class="np-sub">' + esc(x.artist) + '</div>' : '') + (music && x.album && x.album !== x.title ? '<div class="np-from">From ' + esc(x.album) + '</div>' : '') + (music ? wave(x, 48) : '') +
       (x.amp ? ctrlRow({ entity: x.amp, vol_to: x.vol_to, state: x.state, volume: x.volume, muted: x.muted, cat: 'music' }, false, amp ? [tog('shuffle', x.shuffle, 'shuffle', 'Shuffle'), tog('repeat', x.repeat && x.repeat !== 'off', 'repeat', 'Repeat')] : null) :
       '<div class="mc-ctrls">' + (playing ? say('pause', 'pause', 'Pause') : say('resume', 'play', 'Play')) + say('next', 'next', 'Next') +
       say('volume down', 'voldn', 'Volume down') + say('volume up', 'volup', 'Volume up') + '</div>') + '</div></div>';
@@ -1787,7 +1800,7 @@
   tick(); setInterval(tick, 1000); nightTick(); setInterval(nightTick, 1000);
   load();
   // Countdowns, greetings and "now" markers move on with the clock.
-  setInterval(dinTick, 1000);
+  setInterval(dinTick, 1000); setInterval(waveTick, 1000);
   setInterval(function () { var m = new Date().getMinutes(); if (m !== lastMin) { lastMin = m; if (V) paint(); } }, 1000);
   setInterval(function () { if (V && page === 'cameras' && !live && !document.hidden && V.cameras.some(function (c) { return !c.recorded && !c.snap; })) paint(); }, 10000);
   /* Pick up a new version after the nightly update without anyone touching the screen. */
