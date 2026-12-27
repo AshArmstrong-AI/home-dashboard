@@ -607,7 +607,16 @@
   /* Devices: what is running first, then lights, then heating and plugs once there are any. */
   var GEAR = { wash: 'shirt', climate: 'heat', plug: 'plug', humidifier: 'drop', fan: 'fan', vacuum: 'robot' };
   function onFor(at) { var m = Math.max(1, Math.round((Date.now() / 1000 - at) / 60)); return m < 60 ? m + 'm' : Math.floor(m / 60) + 'h' + (m % 60 ? ' ' + m % 60 + 'm' : ''); }
+  /* The TV, in its room's strip: on (and which app) or off. A tap opens Media, so a brush of the wall never turns it off.
+     Switched off, it leaves the network and Home Assistant calls it unavailable: that is simply off. */
+  function tvGear() {
+    return V.media.filter(function (m) { return m.cat === 'video'; }).map(function (m) {
+      var n = String(m.name || 'TV'), on = isOn(m); if (m.area && n.toLowerCase().indexOf(m.area.toLowerCase() + ' ') === 0) n = n.slice(m.area.length + 1);
+      return { kind: 'tv', entity: m.entity, name: n, area: m.area || '', floor: (V.room_floors || {})[m.area] || '', on: on, app: on && m.app && m.app !== 'Home screen' ? m.app : '' };
+    });
+  }
   function gearRow(g) {
+    if (g.kind === 'tv') return '<button class="rt cool' + (g.on ? ' on' : '') + '" style="--b:' + (g.on ? 100 : 0) + '%" data-go="media" aria-label="' + esc(g.name + (g.on ? ' is on' : ' is off') + '. Open Media') + '"><span class="rt-i">' + ic('media', 24) + '</span><b>' + esc(g.name) + '</b><span class="ls">' + (g.on ? esc(g.app || 'On') : 'Off') + '</span></button>';
     var cur = g.current != null ? Math.round(g.current * 10) / 10 + (g.kind === 'climate' ? '\u00b0' : '%') : '', icon = '<span class="rt-i">' + ic(GEAR[g.kind] || 'plug', 24) + '</span>';
     var st = g.offline ? 'Offline' : g.kind === 'climate' ? (cur ? cur + ' now' : esc(g.state)) : g.on ? (g.kind === 'vacuum' ? esc(g.state) : 'On') : g.kind === 'vacuum' ? esc(g.state) : 'Off';
     // Something that heats washing asks first, so a stray tap does not start it. Turning it off is one tap.
@@ -757,7 +766,7 @@
   function singles(h) { var t = document.createElement('div'); t.innerHTML = h; return [].filter.call(t.children, function (c) { return !c.classList.contains('multi'); }).length; }
   function pgDevices() {
     // By floor, then by room: a room's lights and appliances sit together in one strip, headed by the room.
-    var P = lightParts(), G = V.gear || [], f = V.fryer, cooking = f && f.baskets.some(function (b) { return b.cooking && b.end; }), F = [], html = '';
+    var P = lightParts(), G = tvGear().concat(V.gear || []), f = V.fryer, cooking = f && f.baskets.some(function (b) { return b.cooking && b.end; }), F = [], html = '';
     var add = function (x) { if (F.indexOf(x || '') < 0) F.push(x || ''); };
     V.rooms.forEach(function (r) { add(r.floor); }); G.forEach(function (g) { add(g.floor); }); var bare = (V.air || []).concat((V.every_room || []).filter(function (n) { return wantsAir(n) && !airOf(n); }).map(function (n) { return { room: n, floor: (V.room_floors || {})[n] || '', t: null, h: null, low: null, wait: true }; })).filter(function (a) { return !V.rooms.some(function (r) { return r.name === a.room; }); }); bare.forEach(function (a) { add(a.floor); }); if (f) add(f.floor);
     F.sort(function (a, b) { return (a ? 0 : 1) - (b ? 0 : 1); });
