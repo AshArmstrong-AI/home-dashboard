@@ -594,8 +594,14 @@
     tmp.innerHTML = L.length ? L.map(shopRow).join('') : '<div class="empty">Nothing on the list. You can also say \u201cAlexa, add milk to the shopping list\u201d.</div>';
     morphKids(box, tmp);
   }
+  /* The main TV (the server puts the living room's first), unless it is off and another one is in use. */
+  function pickTv() {
+    var tvs = V.media.filter(function (x) { return x.cat === 'video'; }), main = tvs[0] || null;
+    if (main) main = tvs.find(function (x) { return x.area === main.area && x.remote; }) || main;
+    return main && !isOn(main) && tvs.find(active) || main;
+  }
   function homeMedia(np) {
-    var tv = V.media.find(function (x) { return x.cat === 'video' && x.remote; }) || V.media.find(function (x) { return x.cat === 'video'; });
+    var tv = pickTv();
     var m = np || tv;
     if (!m) return '<button class="card hmedia" data-go="media"><span class="lbl">Media</span><span class="mt"><b>Nothing on</b></span></button>';
     var on = isOn(m), colour = (APPS_WATCH.concat(APPS_LISTEN).find(function (a) { return a[1] === m.app; }) || [])[2];
@@ -1141,16 +1147,16 @@
   function pgMedia() {
     var by = function (c) { return V.media.filter(function (x) { return x.cat === c; }); };
     var tvs = by('video'), music = by('music');
-    var tv = tvs.find(function (x) { return x.remote; }) || tvs[0] || null;
+    var tv = pickTv(), more = tvs.filter(function (x) { return x !== tv && x.area !== (tv || {}).area && active(x); });
     if (!V.media.length) return pageTop('media', 'Nothing here yet', '') + '<div class="empty">No TVs, speakers or consoles found yet.</div>';
     // Watch: the TV, with the four apps underneath
     var tvc = tv && isOn(tv) ? (APPS_WATCH.concat(APPS_LISTEN).find(function (a) { return a[1] === tv.app; }) || [0, 0, '#2B4A6B'])[2] : '#1B222C', html = pageTop('media', mediaVal() ? mediaVal().replace(/ now$/, '') : 'Nothing playing', '',
       { css: 'background:linear-gradient(160deg,rgba(7,9,12,.42),rgba(7,9,12,.66)),' + tvc, bg: tv && isOn(tv) && tv.picture ? '<img class="blur" src="' + esc(picUrl(tv.picture)) + '" alt="">' : '', body: '' }).replace(/<div class="ph-t">.*?<\/div><\/div><\/section>/, '');
     if (!tv) html += '</section>'; else html += playerCard(tv, 'video', {}) +
-      '<div class="apps four">' + APPS_WATCH.map(function (a) {
+      (tv.adb ? '' : '<div class="apps four">' + APPS_WATCH.map(function (a) {
         var cur = isOn(tv) && tv.app === a[1];
         return '<button class="appt' + (cur ? ' cur' : '') + '" style="--c:' + a[2] + '"' + (cur ? ' disabled' : ' data-act="' + (isOn(tv) ? 'm_launch' : 'm_toggle') + '" data-e="' + tv.entity + '" data-app="' + a[0] + '"') + '><span>' + esc(a[1]) + '</span>' + (cur ? '<i class="small">On now</i>' : '') + '</button>';
-      }).join('') + '</div></section>' + notConnected();
+      }).join('') + '</div>') + '</section>' + more.map(devCard).join('') + notConnected();
     // Listen: Spotify (or YouTube Music) playing on the TV, or any speaker Home Assistant knows
     var musicOnTv = tv && isOn(tv) && (tv.app === 'Spotify' || tv.app === 'YouTube Music');
     var speaker = music.find(active) || music.find(isOn) || music[0];
@@ -1163,7 +1169,7 @@
     else if (speaker) html += playerCard(speaker, 'music', {});
     else html += '<div class="mcard empty-m"><div class="art mc-art" style="background:linear-gradient(150deg,rgba(0,0,0,.28),rgba(0,0,0,.6)),#1DB954">' + ic('music', 44) + '</div>' +
       '<div class="mc-main"><div class="mc-title">Nothing playing</div><div class="np-sub">Put Spotify on the TV, then pick music from your phone.</div>' +
-      (tv ? '<button class="btn pri" data-act="' + (isOn(tv) ? 'm_launch' : 'm_toggle') + '" data-e="' + tv.entity + '" data-app="com.spotify.tv.android" style="align-self:flex-start">Open Spotify on the TV</button>' : '') + '</div></div>';
+      (tv && !tv.adb ? '<button class="btn pri" data-act="' + (isOn(tv) ? 'm_launch' : 'm_toggle') + '" data-e="' + tv.entity + '" data-app="com.spotify.tv.android" style="align-self:flex-start">Open Spotify on the TV</button>' : '') + '</div></div>';
     html += '</section>';
     return html;
   }

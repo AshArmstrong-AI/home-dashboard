@@ -794,7 +794,7 @@ BIN_COLOURS = [('food', '#7A5233'), ('garden', '#6B4E2E'), ('recycl', '#8E959E')
 # Android/Google TV only reports the app's package name: show the app's real name.
 APP_NAMES = {
     'com.amazon.amazonvideo.livingroom': 'Prime Video', 'com.netflix.ninja': 'Netflix', 'com.disney.disneyplus': 'Disney+',
-    'com.google.android.youtube.tv': 'YouTube', 'com.google.android.youtube.tvkids': 'YouTube Kids', 'bbc.iplayer.android': 'BBC iPlayer',
+    'com.google.android.youtube.tv': 'YouTube', 'com.google.android.youtube.tvkids': 'YouTube Kids', 'bbc.iplayer.android': 'BBC iPlayer', 'uk.co.bbc.iplayer': 'BBC iPlayer',
     'air.ITVMobilePlayer': 'ITVX', 'com.itv.hub': 'ITVX', 'com.channel4.ondemand': 'Channel 4', 'com.spotify.tv.android': 'Spotify',
     'com.plexapp.android': 'Plex', 'com.apple.atve.androidtv.appletv': 'Apple TV', 'com.nowtv.nowtv': 'NOW', 'com.bskyb.nowtv': 'NOW',
     'uk.co.uktv.dave': 'U', 'com.google.android.apps.youtube.music': 'YouTube Music', 'com.amazon.avod.thirdpartyclient': 'Prime Video',
@@ -808,7 +808,7 @@ APP_LINKS = {
 LAUNCHERS = ('launcher', 'tvlauncher', 'launcherx', 'settings', 'screensaver', 'backdrop')
 
 def app_label(x):
-    x = (x or '').strip()
+    x = (x or '').strip().replace(' (FireTV)', '')
     if not x or '.' not in x or ' ' in x:
         return x
     if x in APP_NAMES:
@@ -1419,9 +1419,10 @@ def build():
               'video' if ('app_id' in a or re.search(r'\btv\b|_tv|television|chromecast|fire|roku|apple_tv|shield', nm)) else 'music'
         media.append({'entity': e, 'name': a.get('friendly_name', e), 'state': s['state'], 'area': A.get(e, ''), 'remote': 'app_id' in a, 'cat': cat,
                       'title': title, 'artist': a.get('media_artist') or a.get('media_series_title') or '',
-                      'volume': round((a.get('volume_level') or 0) * 100) if a.get('volume_level') is not None else None,
+                      'volume': round((a.get('volume_level') or 0) * 100) if a.get('volume_level') is not None and 'adb_response' not in a else None,  # a stick's own level says nothing about the TV's
                       'muted': bool(a.get('is_volume_muted')), 'source': a.get('source'), 'sources': (a.get('source_list') or [])[:30],
-                      'picture': a.get('entity_picture') or '', 'app': app, 'album': a.get('media_album_name') or '',
+                      # A Fire TV's picture is a screenshot, black in most apps: the app's name says more.
+                      'adb': 'adb_response' in a, 'picture': '' if 'adb_response' in a else a.get('entity_picture') or '', 'app': app, 'album': a.get('media_album_name') or '',
                       'kind': a.get('media_content_type') or '', 'duration': a.get('media_duration'), 'position': a.get('media_position'),
                       'position_at': a.get('media_position_updated_at'), 'features': a.get('supported_features') or 0})
 
@@ -1445,7 +1446,8 @@ def build():
         ctl['info_entity'] = info['entity']
         merged[merged.index(a)] = ctl
         by_name[k] = ctl
-    media = merged
+    # The living room's TV is the main one, so any other TV comes after it.
+    media = sorted(merged, key=lambda m: m['cat'] == 'video' and not re.search(r'living|lounge', m['area'], re.I))
 
     # The Echos say one thing everywhere: Home and the menu use the same details as the Media page.
     echos = echo_list(S)
