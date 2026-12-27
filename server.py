@@ -757,7 +757,6 @@ def sensor(states, pattern):
 SOLAR_COST = 17345      # what the panels and battery cost, in pounds, for the payback on the Energy page
 # Your bins: recycling is grey, rubbish is green.
 BIN_COLOURS = [('food', '#7A5233'), ('garden', '#6B4E2E'), ('recycl', '#8E959E'), ('glass', '#4FD1C5'), ('rubbish', '#2F7A47'), ('refuse', '#2F7A47'), ('general', '#2F7A47')]
-# Bins that are not tracked (food waste goes out every week anyway; no garden bin).
 # Android/Google TV only reports the app's package name: show the app's real name.
 APP_NAMES = {
     'com.amazon.amazonvideo.livingroom': 'Prime Video', 'com.netflix.ninja': 'Netflix', 'com.disney.disneyplus': 'Disney+',
@@ -789,7 +788,6 @@ def app_label(x):
 SKIP_CALS = re.compile(os.environ.get('HOMEDASH_SKIP_CALENDARS', 'kingswood'), re.I)
 # Scenes not shown on the dashboard (Harry's room has no nightlight).
 SKIP_SCENES = re.compile(os.environ.get('HOMEDASH_SKIP_SCENES', 'nightlight'), re.I)
-SKIP_BINS = re.compile(os.environ.get('HOMEDASH_SKIP_BINS', 'food|garden'), re.I)
 CAL_COLOURS = ['#5AA9FF', '#FF9F5A', '#4FD18B', '#C792EA', '#F5B841', '#FF8A9A']
 
 def ev_date(v):
@@ -1292,28 +1290,20 @@ def save_darts():
     except OSError:
         pass
 
-def bin_days(S):
-    """Days set by hand: Home Assistant's own date boxes ("Recycling day", "Rubbish day") if they are there, else the ones kept here."""
-    out = dict(CFG.get('bin_dates') or {})
+def bin_days(S, today):
+    """Rubbish and recycling days, from Home Assistant's own date boxes ("Rubbish day", "Recycling day"). Home Assistant moves each one on after its collection."""
+    bins = []
     for e, st in S.items():
-        m = re.match(r'input_datetime\.(\w+)_day$', e)
-        if m and re.match(r'\d{4}-\d\d-\d\d$', st.get('state') or ''): out[m.group(1).replace('_', ' ').capitalize()] = st['state']
-    return out
-
-def bin_guess(bins, names, today, days=None):
-    """The council gives only the next date it has. Rubbish and recycling take turns, a week apart, so a missing one is a week after the other. It is marked as a guess.
-    A date set by hand on the Calendar page is used in place of the guess, until the council gives one or the day has passed."""
-    for n, d in (days or {}).items():
-        d = datetime.date.fromisoformat(d)
-        if n in names and d >= today and not any(b['name'] == n for b in bins):
-            bins.append({'name': n, 'date': d.isoformat(), 'days': (d - today).days, 'mine': True})
-    pair = [n for n in names if re.search('recycl|rubbish|refuse|general', n, re.I)]
-    known = [b for b in bins if b['name'] in pair]
-    if any(b.get('mine') for b in known):
-        return          # a day moved for a holiday says nothing about the week after
-    if len(pair) == 2 and len(known) == 1:
-        d = datetime.date.fromisoformat(known[0]['date']) + datetime.timedelta(days=7)
-        bins.append({'name': next(n for n in pair if n != known[0]['name']), 'date': d.isoformat(), 'days': (d - today).days, 'guess': True})
+        m = re.match(r'input_datetime\.(\w+)_day$', e); name = m and m.group(1).replace('_', ' ').capitalize()
+        if not m or not re.search('recycl|rubbish|refuse', name, re.I):
+            continue
+        try:
+            d = datetime.date.fromisoformat((st.get('state') or '')[:10])
+        except ValueError:
+            continue
+        if d >= today:
+            bins.append({'name': name, 'date': d.isoformat(), 'days': (d - today).days, 'mine': True, 'colour': next((c for k, c in BIN_COLOURS if k in name.lower()), '#9AA4B2')})
+    return sorted(bins, key=lambda b: b['days'])
 
 def build():
     with LOCK:
@@ -1467,35 +1457,12 @@ def build():
             darts.append({'entity': e, 'name': tidy_name(st['attributes'].get('friendly_name', e)), 'state': st['state'],
                           'unit': st['attributes'].get('unit_of_measurement', '')})
 
-    # Bins: from the waste collection calendar, else its sensors.
-    bins = []
-    bincal = next((e for e in S if e.startswith('calendar.') and 'waste' in e), None)
-    seen = set()
-    for ev in sorted(EV.get(bincal, []) if bincal else [], key=lambda v: ev_date(v.get('start'))):
-        d = ev_date(ev.get('start'))[:10]; name = ev.get('summary', 'Bin')
-        try:
-            dd = datetime.date.fromisoformat(d)
-        except ValueError:
-            continue
-        if dd < today or name in seen or SKIP_BINS.search(name):
-            continue
-        seen.add(name)
-        bins.append({'name': name, 'date': d, 'days': (dd - today).days})
-    mine = bin_days(S)
-    if bins or mine:
-        bin_guess(bins, [tidy_name(st['attributes'].get('friendly_name', e)).replace('Waste Collection Schedule ', '') for e, st in S.items() if e.startswith('sensor.waste_collection_schedule_') and not SKIP_BINS.search(e)], today, mine)
-    if not bins:
-        for e, s in S.items():
-            if e.startswith('sensor.waste_collection_schedule_') and not SKIP_BINS.search(e):
-                bins.append({'name': tidy_name(s['attributes'].get('friendly_name', e)).replace('Waste Collection Schedule ', ''), 'date': '', 'days': None, 'text': s['state']})
-    for b in bins:
-        b['colour'] = next((c for k, c in BIN_COLOURS if k in b['name'].lower()), '#9AA4B2')
-    bins.sort(key=lambda b: (b['days'] is None, b['days'] or 0))
+    bins = bin_days(S, today)
 
     # Calendars
     cals = []; i = 0
     for e in sorted(S):
-        if not e.startswith('calendar.') or 'octopus' in e or e == bincal:
+        if not e.startswith('calendar.') or 'octopus' in e:
             continue
         name = tidy_name(S[e]['attributes'].get('friendly_name', e))
         if SKIP_CALS.search(e + ' ' + name):
@@ -2409,7 +2376,7 @@ class H(BaseHTTPRequestHandler):
             CFG['night'] = {**{k: b[k] for k in ('on', 'from', 'to')}, 'usual': u}; save_conf(); changed()
             return self.send(200, {'ok': True})
         if p == '/api/bin':
-            # A collection day the council's feed has not given. Kept with the settings. An empty date takes it away again.
+            # A collection day changed by hand. Home Assistant keeps it.
             n, d = b.get('name'), b.get('date') or ''
             if not isinstance(n, str) or not 0 < len(n) <= 40 or not isinstance(d, str):
                 return self.send(400, {'error': 'Which bin, and which day?'})
@@ -2418,16 +2385,13 @@ class H(BaseHTTPRequestHandler):
             except ValueError:
                 return self.send(400, {'error': 'That is not a date'})
             box = 'input_datetime.%s_day' % re.sub(r'\W+', '_', n.lower())
-            if box in (STATE.get('states') or {}):
-                try:
-                    ha('POST', '/api/services/input_datetime/set_datetime', {'entity_id': box, 'date': d or '2000-01-01'}); POKE.set()
-                    return self.send(200, {'ok': True})
-                except Exception:
-                    return self.send(502, {'error': 'Home Assistant did not take it'})
-            D = {k: v for k, v in (CFG.get('bin_dates') or {}).items() if k != n and v >= now().date().isoformat()}
-            if d: D[n] = d
-            CFG['bin_dates'] = D; save_conf(); changed()
-            return self.send(200, {'ok': True})
+            if box not in (STATE.get('states') or {}):
+                return self.send(400, {'error': 'Which bin, and which day?'})
+            try:
+                ha('POST', '/api/services/input_datetime/set_datetime', {'entity_id': box, 'date': d or '2000-01-01'}); POKE.set()
+                return self.send(200, {'ok': True})
+            except Exception:
+                return self.send(502, {'error': 'Home Assistant did not take it'})
         if p == '/api/house':
             name = b.get('name')
             if name not in HOUSE_NAMES:
