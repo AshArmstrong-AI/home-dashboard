@@ -759,7 +759,7 @@ def gear(S):
         airer.update(kind='airer', name='Airer', since=round(since.timestamp()) if since else None)
         if w:
             out.insert(out.index(min((g for g in out if g['area'] == airer['area']), key=out.index)),
-                       {'entity': WASHING, 'kind': 'wash', 'name': 'Washing', 'area': airer['area'], 'floor': airer['floor'], 'on': w.get('state') == 'on', 'state': w.get('state'), 'offline': airer['offline'], 'airer': airer['entity'], 'heat': airer['on'],
+                       {'entity': WASHING, 'kind': 'wash', 'name': 'Washing', 'area': airer['area'], 'floor': airer['floor'], 'on': w.get('state') == 'on', 'state': w.get('state'), 'offline': w.get('state') not in ('on', 'off'), 'gone': airer['offline'], 'airer': airer['entity'], 'heat': airer['on'],
                         'drying': any(x['kind'] == 'humidifier' and x['area'] == airer['area'] and x['on'] for x in out)})
     return out
 
@@ -2132,7 +2132,7 @@ def do_action(b):
         # Emptied and going on the airer. Marking the washing as up starts the airer, and the dehumidifier with it (Home Assistant does both).
         # With an earlier load still up, the airer is started by itself, unless it is already going.
         g = next((g for g in gear(S) if g['kind'] == 'wash'), None)
-        if not g or g['offline']:
+        if not g or g['offline'] or g['gone']:
             raise ValueError('The airer is offline')
         if not g['on']: call('input_boolean', 'turn_on', {'entity_id': WASHING})
         elif not g['heat']: call('switch', 'turn_on', {'entity_id': g['airer']})

@@ -659,7 +659,7 @@
   }
   function machineTap(e) {
     var g = (V.gear || []).find(function (x) { return x.kind === 'machine' && x.entity === e; }); if (!g) return;
-    var dry = e === 'washer' && (V.gear || []).find(function (x) { return x.kind === 'wash' && !x.offline; });
+    var dry = e === 'washer' && (V.gear || []).find(function (x) { return x.kind === 'wash' && !x.offline && !x.gone; });
     var m = machine(g), go = function (a, say) { act({ action: a, entity: e }).then(function (ok) { if (ok) toast(say); }); }, o = $('ask'); if (o) o.remove();
     if (!m.on && !m.done) return go('machine_start', g.name + ' started');
     var el = document.createElement('div'), t = setTimeout(function () { el.remove(); }, 30000); el.className = 'ask-wrap'; el.id = 'ask';
@@ -693,15 +693,15 @@
   /* Washing: one tap says it has gone up or come down. Both ask first, as the wall is easy to brush against. */
   function washAsk() {
     var o = $('ask'); if (o) o.remove(); var g = (V.gear || []).find(function (x) { return x.kind === 'wash'; }); if (!g) return;
-    if (!g.on && washReady()) return machineTap('washer');      // straight to "emptied, start drying"
+    if (!g.on && !g.gone && washReady()) return machineTap('washer');      // straight to "emptied, start drying"
     var up = g.on, el = document.createElement('div'), t = setTimeout(function () { el.remove(); }, 30000); el.className = 'ask-wrap'; el.id = 'ask';
     el.innerHTML = '<div class="card ask" role="dialog" aria-label="Washing"><div class="ask-h"><b>' + (up ? 'Have you taken the washing down?' : 'Is the washing up?') + '</b><button class="ib" data-x aria-label="Close">' + ic('close', 20) + '</button></div>' +
-      '<p class="ask-p">' + (up ? (g.heat && g.drying ? 'The airer and dehumidifier will stop.' : g.heat ? 'The airer will stop.' : g.drying ? 'The dehumidifier will stop.' : 'The airer and dehumidifier are already off.') : 'The airer and dehumidifier will start.') + '</p><div class="ask-2">' +
+      '<p class="ask-p">' + (up ? (g.heat && g.drying ? 'The airer and dehumidifier will stop.' : g.heat ? 'The airer will stop.' : g.drying ? 'The dehumidifier will stop.' : 'Nothing is drying it at the moment.') : g.gone ? 'The airer is offline, so it will not start by itself.' : 'The airer and dehumidifier will start.') + '</p><div class="ask-2">' +
       '<button class="btn" data-x>' + (up ? 'Not yet' : 'Not now') + '</button>' +
-      '<button class="btn pri" data-w="' + (up ? 'wash_down' : 'wash_up') + '">' + (up ? 'Yes, it is down' : 'Yes, start drying') + '</button></div></div>';
+      '<button class="btn pri" data-w="' + (up ? 'wash_down' : 'wash_up') + '">' + (up ? 'Yes, it is down' : g.gone ? 'Yes, it is up' : 'Yes, start drying') + '</button></div></div>';
     el.onclick = function (ev) {
       var w = ev.target.closest('[data-w]');
-      if (w) act({ action: w.dataset.w, entity: g.entity }).then(function (ok) { if (ok) toast(w.dataset.w === 'wash_down' ? 'Washing is down' : 'Drying started'); }); else if (ev.target !== el && !ev.target.closest('[data-x]')) return;
+      if (w) act({ action: w.dataset.w, entity: g.entity }).then(function (ok) { if (ok) toast(w.dataset.w === 'wash_down' ? 'Washing is down' : g.gone ? 'Washing is up' : 'Drying started'); }); else if (ev.target !== el && !ev.target.closest('[data-x]')) return;
       clearTimeout(t); el.remove();
     };
     document.body.appendChild(el);
