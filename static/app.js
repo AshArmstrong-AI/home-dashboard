@@ -239,14 +239,42 @@
     return { pic: have.indexOf(want) >= 0 ? want : have[0], sky: kind, phase: ph,
       light: ph === 'day' ? [[.95, .94, .91], [.85, .86, .87], [.75, .77, .79]][dull] : ph === 'gold' ? [[.9, .79, .68], [.76, .72, .69], [.66, .65, .65]][dull] : ph === 'dusk' ? [1.25, 1.16, 1.16] : [1, 1, 1] };
   }
-  function later(key, make) {
+  /* Working the house pictures out takes a slow screen several seconds, so the finished ones are kept in the browser and a restart
+     only has to fetch them. A new house picture, or a change to how they are drawn, gives them a new name and clears the old ones. */
+  var keptDb = null, keptName = '';
+  function artName() {
+    if (keptName || !V.house_v) return keptName;
+    var t = V.house_v + [paintSky, cutMask, houseArt, findWindows].join(''), h = 5381, i; for (i = 0; i < t.length; i++) h = (h * 33 ^ t.charCodeAt(i)) >>> 0;
+    return keptName = h.toString(36) + '|';
+  }
+  function kept() {
+    return keptDb = keptDb || new Promise(function (ok) {
+      try {
+        var q = indexedDB.open('house-art', 1); setTimeout(function () { ok(null); }, 1500);
+        q.onupgradeneeded = function () { q.result.createObjectStore('art'); }; q.onerror = q.onblocked = function () { ok(null); };
+        q.onsuccess = function () {
+          var db = q.result; ok(db);
+          try { var st = db.transaction('art', 'readwrite').objectStore('art'), k = st.getAllKeys(); k.onsuccess = function () { k.result.forEach(function (n) { if (String(n).indexOf(artName()) !== 0) st.delete(n); }); }; } catch (e) { /* nothing to clear */ }
+        };
+      } catch (e) { ok(null); }
+    });
+  }
+  function recall(key) {
+    if (!artName()) return Promise.resolve(null);
+    return kept().then(function (db) { return db && new Promise(function (ok) { try { var q = db.transaction('art').objectStore('art').get(artName() + key); q.onsuccess = function () { ok(q.result || null); }; q.onerror = function () { ok(null); }; } catch (e) { ok(null); } }); });
+  }
+  function keep(key, v) { if (artName()) kept().then(function (db) { try { if (db) db.transaction('art', 'readwrite').objectStore('art').put(v, artName() + key); } catch (e) { /* made again next time */ } }); }
+  /* make gives a picture (a blob, which is kept), a plain web address, or anything that use then turns into what is shown. */
+  function later(key, make, use) {
     if (ART[key] || artBusy[key]) return ART[key] || '';
     artBusy[key] = true;
-    Promise.resolve().then(make).then(function (u) { ART[key] = u; }, function (e) { if (window.console) console.error(e); ART[key] = null; }).then(function () { draw(); });
+    var show = function (v) { return use ? use(v) : v instanceof Blob ? URL.createObjectURL(v) : v; };
+    recall(key).then(function (old) { return old || Promise.resolve().then(make).then(function (v) { if (v && typeof v !== 'string') keep(key, v); return v; }); }).then(show)
+      .then(function (u) { ART[key] = u; }, function (e) { if (window.console) console.error(e); ART[key] = null; }).then(function () { draw(); });
     return '';
   }
-  function blobUrl(c, type) { return new Promise(function (ok) { c.toBlob(function (b) { ok(b ? URL.createObjectURL(b) : ''); }, type || 'image/png', .92); }); }
-  function skyArt(sc) { return later('sky:' + sc.sky + ':' + sc.phase, function () { return blobUrl(paintSky(sc.sky, sc.phase), 'image/jpeg'); }); }
+  function picBlob(c, type) { return new Promise(function (ok) { c.toBlob(function (b) { ok(b || ''); }, type || 'image/png', .92); }); }
+  function skyArt(sc) { return later('sky:' + sc.sky + ':' + sc.phase, function () { return picBlob(paintSky(sc.sky, sc.phase), 'image/jpeg'); }); }
   function needMask() {
     if (artMask) return Promise.resolve(artMask);
     if ((V.house || []).indexOf('midday') < 0) return Promise.resolve(artMask = { none: true });
@@ -259,7 +287,7 @@
         if (artMask.none || r[0].naturalWidth !== artMask.W || r[0].naturalHeight !== artMask.H) return plain;
         var P = pixels(r[0]), d = P.d.data, L = sc.light;
         for (var i = 0, k = 0; i < artMask.a.length; i++, k += 4) { d[k] *= L[0]; d[k + 1] *= L[1]; d[k + 2] *= L[2]; d[k + 3] = Math.round(artMask.a[i] * 255); }
-        P.x.putImageData(P.d, 0, 0); return blobUrl(P.c);
+        P.x.putImageData(P.d, 0, 0); return picBlob(P.c);
       });
     });
   }
@@ -339,10 +367,13 @@
           }
           cx.putImageData(im, 0, 0);
           var win = { x: (b.x0 + b.x1) / 2 / W * 100, y: (b.y0 + b.y1) / 2 / H * 100, l: x0 / W * 100, t: y0 / H * 100, w: w / W * 100, h: h / H * 100, bw: (b.x1 - b.x0) / W * 100, bh: (b.y1 - b.y0) / H * 100 };
-          jobs.push(blobUrl(c).then(function (url) { win.src = url; return win; }));
+          jobs.push(picBlob(c).then(function (b) { win.pic = b; return win; }));
         });
-        return Promise.all(jobs).then(function (all) { WINS = all; return 'done'; });
+        return Promise.all(jobs);
       });
+    }, function (all) {
+      if (Array.isArray(all)) WINS = all.map(function (w) { return Object.assign({}, w, { src: w.pic ? URL.createObjectURL(w.pic) : '' }); });
+      return 'done';
     });
     return WINS;
   }
