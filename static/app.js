@@ -604,12 +604,13 @@
   }
   /* Devices: what is running first, then lights, then heating and plugs once there are any. */
   var GEAR = { wash: 'shirt', climate: 'heat', plug: 'plug', humidifier: 'drop', fan: 'fan', vacuum: 'robot' };
+  function onFor(at) { var m = Math.max(1, Math.round((Date.now() / 1000 - at) / 60)); return m < 60 ? m + 'm' : Math.floor(m / 60) + 'h' + (m % 60 ? ' ' + m % 60 + 'm' : ''); }
   function gearRow(g) {
     var cur = g.current != null ? Math.round(g.current * 10) / 10 + (g.kind === 'climate' ? '\u00b0' : '%') : '', icon = '<span class="rt-i">' + ic(GEAR[g.kind] || 'plug', 24) + '</span>';
     var st = g.offline ? 'Offline' : g.kind === 'climate' ? (cur ? cur + ' now' : esc(g.state)) : g.on ? (g.kind === 'vacuum' ? esc(g.state) : 'On') : g.kind === 'vacuum' ? esc(g.state) : 'Off';
     // Something that heats washing asks first, so a stray tap does not start it. Turning it off is one tap.
     var airer = g.kind === 'plug' && /airer|clothes|dryer/i.test(g.name); if (airer && !g.offline) st = g.on ? 'Drying' : 'Off \u00b7 tap to start';
-    var wash = g.kind === 'wash'; if (wash && !g.offline) st = g.heat ? 'Airer on' : g.on ? 'Airer off' : 'Tap to start';
+    var wash = g.kind === 'wash'; if (wash && !g.offline) st = g.heat ? 'Airer on' + (g.since ? ' ' + onFor(g.since) : '') : g.on ? 'Airer off' : 'Tap to start';
     // Washing only lights up while the airer is really on, whatever is still hanging on it.
     var lit = wash ? !!g.heat : g.on;
     var read = cur && g.kind !== 'climate' && !g.offline ? '<i class="rt-n num">' + cur + '</i>' : '';

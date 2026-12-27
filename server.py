@@ -726,7 +726,8 @@ def gear(S):
     w = S.get(WASHING)
     for g in out if w else []:
         if g['kind'] == 'plug' and AIRER.search(g['name']):
-            g.update(kind='wash', airer=g['entity'], heat=g['on'], entity=WASHING, name='Washing', on=w.get('state') == 'on', state=w.get('state'),
+            since = parse_ts(S[g['entity']].get('last_changed') or '') if g['on'] else None
+            g.update(kind='wash', since=round(since.timestamp()) if since else None, airer=g['entity'], heat=g['on'], entity=WASHING, name='Washing', on=w.get('state') == 'on', state=w.get('state'),
                      drying=any(x['kind'] == 'humidifier' and x['area'] == g['area'] and x['on'] for x in out))
     return out
 
