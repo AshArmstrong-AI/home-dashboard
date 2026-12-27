@@ -609,18 +609,20 @@
     var st = g.offline ? 'Offline' : g.kind === 'climate' ? (cur ? cur + ' now' : esc(g.state)) : g.on ? (g.kind === 'vacuum' ? esc(g.state) : 'On') : g.kind === 'vacuum' ? esc(g.state) : 'Off';
     // Something that heats washing asks first, so a stray tap does not start it. Turning it off is one tap.
     var airer = g.kind === 'plug' && /airer|clothes|dryer/i.test(g.name); if (airer && !g.offline) st = g.on ? 'Drying' : 'Off \u00b7 tap to start';
-    var wash = g.kind === 'wash'; if (wash && !g.offline) st = !g.on ? 'Tap to start' : g.heat ? 'Drying' : g.drying ? 'Finishing off' : 'Not drying';
+    var wash = g.kind === 'wash'; if (wash && !g.offline) st = g.heat ? 'Airer on' : g.on ? 'Airer off' : 'Tap to start';
+    // Washing only lights up while the airer is really on, whatever is still hanging on it.
+    var lit = wash ? !!g.heat : g.on;
     var read = cur && g.kind !== 'climate' && !g.offline ? '<i class="rt-n num">' + cur + '</i>' : '';
     if (g.kind === 'climate' && g.target != null) return '<div class="rt set">' + icon + '<b>' + esc(g.name) + '</b><span class="ls">' + st + '</span><span class="rt-s"><button class="ib" data-act="target" data-e="' + g.entity + '" data-v="' + (g.target - .5) + '" aria-label="Cooler">\u2212</button><i class="num">' + g.target + '\u00b0</i><button class="ib" data-act="target" data-e="' + g.entity + '" data-v="' + (g.target + .5) + '" aria-label="Warmer">+</button></span></div>';
     if (g.kind === 'vacuum') return '<div class="rt set">' + icon + read + '<b>' + esc(g.name) + '</b><span class="ls">' + st + '</span></div>';
-    return '<button class="rt cool' + (g.on ? ' on' : '') + (g.offline ? ' gone' : '') + '" style="--b:' + (g.on ? 100 : 0) + '%" data-act="' + (wash ? 'wash' : airer && !g.on ? 'airer' : 'toggle') + '" data-e="' + g.entity + '" aria-pressed="' + g.on + '"' + (g.offline ? ' disabled' : '') + '>' + icon + read + '<b>' + esc(g.name) + '</b><span class="ls">' + st + '</span></button>';
+    return '<button class="rt cool' + (lit ? ' on' : '') + (g.offline ? ' gone' : '') + '" style="--b:' + (lit ? 100 : 0) + '%" data-act="' + (wash ? 'wash' : airer && !g.on ? 'airer' : 'toggle') + '" data-e="' + g.entity + '" aria-pressed="' + lit + '"' + (g.offline ? ' disabled' : '') + '>' + icon + read + '<b>' + esc(g.name) + '</b><span class="ls">' + st + '</span></button>';
   }
   /* Washing: one tap says it has gone up or come down. Both ask first, as the wall is easy to brush against. */
   function washAsk() {
     var o = $('ask'); if (o) o.remove(); var g = (V.gear || []).find(function (x) { return x.kind === 'wash'; }); if (!g) return;
     var up = g.on, el = document.createElement('div'), t = setTimeout(function () { el.remove(); }, 30000); el.className = 'ask-wrap'; el.id = 'ask';
     el.innerHTML = '<div class="card ask" role="dialog" aria-label="Washing"><div class="ask-h"><b>' + (up ? 'Have you taken the washing down?' : 'Is the washing up?') + '</b><button class="ib" data-x aria-label="Close">' + ic('close', 20) + '</button></div>' +
-      '<p class="ask-p">' + (up ? (g.heat || g.drying ? 'This stops the drying.' : 'Nothing is drying it at the moment.') : 'The airer and dehumidifier will start.') + '</p><div class="ask-2">' +
+      '<p class="ask-p">' + (up ? (g.heat ? (g.drying ? 'The airer and dehumidifier are on.' : 'The airer is on.') : g.drying ? 'The airer is off. The dehumidifier is still on.' : 'The airer and dehumidifier are both off.') : 'The airer and dehumidifier will start.') + '</p><div class="ask-2">' +
       (up && !g.heat ? '<button class="btn" data-w="wash_more">No, dry it more</button>' : '<button class="btn" data-x>' + (up ? 'Not yet' : 'Not now') + '</button>') +
       '<button class="btn pri" data-w="' + (up ? 'wash_down' : 'wash_up') + '">' + (up ? 'Yes, it is down' : 'Yes, start drying') + '</button></div></div>';
     el.onclick = function (ev) {
