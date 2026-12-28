@@ -723,8 +723,9 @@ DRY_LEVEL, DRY_BACK, DRY_LEAST = 0.45, 0.7, 3 * 3600      # g/m3 above the rest 
 def water(temp, hum):
     return 216.7 * (hum / 100 * 6.112 * math.exp(17.62 * temp / (243.12 + temp))) / (273.15 + temp)
 
-def dry_judge(since, end, rooms, me):
-    """Walk through the hours since the washing went up. rooms: {name: {'t': [(time, value)], 'h': [...]}}. Returns (word, per cent)."""
+def dry_judge(since, end, rooms, me, again=()):
+    """Walk through the hours since the washing went up. rooms: {name: {'t': [(time, value)], 'h': [...]}}. Returns (word, per cent).
+    Clothes do not get wet again: once probably dry, it stays so, whatever people breathing or a cooling room do to the air. Only the airer going back on (again: those times) starts it over."""
     def at(rows, t):
         v = None
         for u, x in rows:
@@ -736,6 +737,11 @@ def dry_judge(since, end, rooms, me):
         return None if a is None or b is None else water(a, b)
     peak = 0.0; level = None; word = 'Damp'; pct = 10.0; seen = False; t = since
     while t <= end:
+        if word == 'Probably dry':
+            on = next((a for a in again if t - 300 < a <= t), None)
+            if on is None:
+                t += 300; continue
+            since = on; peak = 0.0; level = None; word = 'Damp'; pct = 10.0
         mine = grams(me, t); rest = sorted(g for g in (grams(r, t) for r in rooms if r != me) if g is not None)
         if mine is not None and rest:
             seen = True; n = len(rest); over = mine - (rest[n // 2] if n % 2 else (rest[n // 2 - 1] + rest[n // 2]) / 2)
@@ -773,8 +779,14 @@ def dry_look(S):
             was = st
         if was != 'on' or not since:
             DRY.update(word='', pct=None); return
+        since = max(since, datetime.datetime.fromtimestamp(CFG.get('dry_from') or 0, datetime.timezone.utc))      # a second load put up with the first
+        airer = next((g['airer'] for g in gear(S) if g['kind'] == 'wash' and g.get('airer')), None); again = []; was = 'on'
+        for at, st in rows(airer, since) if airer else []:
+            if st not in ('on', 'off'): continue
+            if at and st == 'on' and was == 'off': again.append(at.timestamp())
+            was = st
         R = {r: {k: [(u.timestamp(), num(v)) for u, v in rows(e, since) if u and num(v) is not None] for k, e in x.items()} for r, x in ents.items()}
-        word, pct = dry_judge(since.timestamp(), time.time(), R, me)
+        word, pct = dry_judge(since.timestamp(), time.time(), R, me, again)
         if (word, pct) != (DRY['word'], DRY['pct']):
             DRY.update(word=word, pct=pct); changed()
     except Exception as ex:
@@ -2236,7 +2248,8 @@ def do_action(b):
         if not g or g['offline'] or g['gone']:
             raise ValueError('The airer is offline')
         if not g['on']: call('input_boolean', 'turn_on', {'entity_id': WASHING})
-        elif not g['heat']: call('switch', 'turn_on', {'entity_id': g['airer']})
+        else: CFG['dry_from'] = time.time(); save_conf()
+        if g['on'] and not g['heat']: call('switch', 'turn_on', {'entity_id': g['airer']})
         return machine_set(e, False)        # only once Home Assistant has taken it
     if act == 'all_lights_off':
         return call('light', 'turn_off', {'entity_id': 'all'})
