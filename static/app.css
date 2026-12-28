@@ -985,12 +985,12 @@ button.hf-tip { width: 100%; text-align: left; cursor: pointer; font: inherit; f
 .dt .rt-n { grid-column: 3; grid-row: 2; position: static !important; align-self: start; font: 600 14px/1.3 'Space Grotesk', sans-serif; }
 .dt .rt-s { grid-column: 3; grid-row: 1 / 3; position: static !important; } .dt:has(.rt-s) b { grid-column: 2; }
 .dt.lgt { --c: 255,196,64; } .dt.mach { --c: 96,180,240; } .dt.heat { --c: 255,146,76; }
-.dt::before { content: ''; position: absolute; inset: 0; background: linear-gradient(100deg, rgba(var(--c),.3), rgba(var(--c),.16)); clip-path: inset(0 calc(100% - var(--b, 0%)) 0 0); transition: clip-path .25s; } .dt.sliding::before { transition: none; } .dt.stat::before { display: none; }
+.dt::before { content: ''; position: absolute; inset: 0; background: linear-gradient(100deg, rgba(var(--c),.3), rgba(var(--c),.16)); clip-path: inset(0 calc(100% - var(--b, 0%)) 0 0); transition: clip-path .25s; } .dt.sliding::before { transition: none; } .dt.stat:not(.up)::before { display: none; }
 .dt.on, .dt.mach, .dt.heat { background: linear-gradient(rgba(var(--c),.1), rgba(var(--c),.1)), #1C242C; box-shadow: inset 0 0 0 1px rgba(var(--c),.28); } .dt.heat { --b: 100%; }
 .dt.on .ls, .dt.mach .ls, .dt.heat .ls, .dt.on .rt-n { color: rgb(var(--c)); } .dt.on .rt-i, .dt.mach .rt-i, .dt.heat .rt-i { background: rgb(var(--c)); color: #0C1217; box-shadow: 0 0 16px rgba(var(--c),.4); }
 .dt:active { transform: scale(.97); } .dt.set { cursor: default; } .dt.set:active { transform: none; } .dt:disabled { opacity: .45; cursor: default; }
-/* Washing is a status, not a device, so it has a colour of its own: purple when it is up, and a timer's blue while a load waits in the washer. */
-.dt.stat.up { --c: 190,160,255; } .dt.stat.wait { --c: 96,180,240; } .dt.stat.up, .dt.stat.wait { background: linear-gradient(100deg, rgba(var(--c),.3), rgba(var(--c),.16)), linear-gradient(rgba(var(--c),.1), rgba(var(--c),.1)), #1C242C; box-shadow: inset 0 0 0 1px rgba(var(--c),.28); }
+/* Washing is a status, not a device, so it has a colour of its own: purple when it is up, filling as it dries, and a timer's blue while a load waits in the washer. */
+.dt.stat.up { --c: 190,160,255; } .dt.stat.wait { --c: 96,180,240; } .dt.stat.up { background: linear-gradient(rgba(var(--c),.1), rgba(var(--c),.1)), #1C242C; } .dt.stat.wait { background: linear-gradient(100deg, rgba(var(--c),.3), rgba(var(--c),.16)), linear-gradient(rgba(var(--c),.1), rgba(var(--c),.1)), #1C242C; } .dt.stat.up, .dt.stat.wait { box-shadow: inset 0 0 0 1px rgba(var(--c),.28); }
 .dt.stat.up .ls, .dt.stat.wait .ls { color: rgb(var(--c)); } .dt.stat.up .rt-i, .dt.stat.wait .rt-i { background: rgb(var(--c)); color: #0C1217; box-shadow: 0 0 16px rgba(var(--c),.4); }
 /* A one-tile room has no space for its name and air on one line, so the air goes underneath. */
 .bk.w1 header > svg { display: none; } .bk.w1 header { flex-wrap: wrap; height: auto; align-content: start; gap: 1px 7px; } .bk.w1 h3 { flex: 1 0 100%; } .bk.w1 .bk-d, .bk.w1 > p { flex: none; height: 54px; margin-top: auto; }

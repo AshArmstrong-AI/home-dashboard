@@ -5,7 +5,7 @@ only talk to this server. Devices are found automatically (lights by area, media
 players, bins, Octopus, solar forecast, calendars, AdGuard), so nothing personal is
 kept in the code.
 """
-import base64, datetime, email.utils, hashlib, json, os, re, secrets, shutil, socket, ssl, struct, subprocess, threading, time, urllib.error, urllib.parse, urllib.request
+import base64, datetime, email.utils, hashlib, json, math, os, re, secrets, shutil, socket, ssl, struct, subprocess, threading, time, urllib.error, urllib.parse, urllib.request
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse
 
@@ -247,6 +247,11 @@ def poll_loop():
                     shop_refresh()
                 except Exception as ex:
                     SHOP['at'] = t - 240; print('shopping list: %r' % ex, flush=True)
+            up = (states.get(WASHING) or {}); key = up.get('last_changed') if up.get('state') == 'on' else None
+            if key != DRY['since']:
+                DRY.update(since=key, at=0, word='', pct=None)
+            if key and t - DRY['at'] > 300 and not DRY['busy']:
+                DRY['at'] = t; DRY['busy'] = True; threading.Thread(target=dry_look, args=(states,), daemon=True).start()
             if t - USUAL['at'] > 21600:
                 USUAL['at'] = t; threading.Thread(target=usual_night, args=(states,), daemon=True).start()
             if t - ENERGY['at'] > 300 and not ENERGY['busy']:
@@ -688,16 +693,20 @@ def place(e):
     F = STATE.get('floors') or {}
     return F.get(STATE.get('areas', {}).get(e, ''), '') or F.get(e, '')
 
+def air_sensors(S):
+    """Every room's own temperature and humidity sensors: (entity, room, 't' or 'h')."""
+    A = STATE.get('areas') or {}
+    for e in sorted(S):
+        if e.startswith('sensor.') and A.get(e) and not re.search(r'air_?fryer|humidifier|processor|cpu|_set_|target|battery|phone', e):
+            k = {'temperature': 't', 'humidity': 'h'}.get((S[e].get('attributes') or {}).get('device_class'))
+            if k: yield e, A[e], k
+
 def room_air(S):
     """Temperature and humidity for each room with a sensor of its own. Appliances that only mention theirs are left out."""
-    A = STATE.get('areas') or {}; out = {}
-    for e in sorted(S):
-        if not e.startswith('sensor.') or not A.get(e) or re.search(r'air_?fryer|humidifier|processor|cpu|_set_|target|battery|phone', e):
-            continue
-        a = S[e].get('attributes') or {}; k = {'temperature': 't', 'humidity': 'h'}.get(a.get('device_class'))
-        if not k:
-            continue
-        r = out.setdefault(A[e], {'room': A[e], 't': None, 'h': None, 'floor': place(e), 'low': None}); v = num(S[e].get('state'))
+    out = {}
+    for e, room, k in air_sensors(S):
+        a = S[e].get('attributes') or {}
+        r = out.setdefault(room, {'room': room, 't': None, 'h': None, 'floor': place(e), 'low': None}); v = num(S[e].get('state'))
         if v is None or r[k] is not None:
             continue
         r[k] = round((v - 32) / 1.8 if a.get('unit_of_measurement') == '\u00b0F' else v, 1)
@@ -705,6 +714,72 @@ def room_air(S):
         if b is not None and b <= 15:
             r['low'] = round(b)
     return sorted(out.values(), key=lambda r: r['room'])
+
+# How dry the washing is, judged by the water it still adds to its room. Humidity in per cent moves with the heating, so this
+# compares grams of water in the air with the other rooms on the same floor: well above them while wet, then level once it is dry.
+DRY = {'at': 0, 'busy': False, 'since': None, 'word': '', 'pct': None}
+DRY_LEVEL, DRY_BACK, DRY_LEAST = 0.45, 0.7, 3 * 3600      # g/m3 above the rest that counts as level; back to damp; never before this long
+
+def water(temp, hum):
+    return 216.7 * (hum / 100 * 6.112 * math.exp(17.62 * temp / (243.12 + temp))) / (273.15 + temp)
+
+def dry_judge(since, end, rooms, me):
+    """Walk through the hours since the washing went up. rooms: {name: {'t': [(time, value)], 'h': [...]}}. Returns (word, per cent)."""
+    def at(rows, t):
+        v = None
+        for u, x in rows:
+            if u > t: break
+            v = x
+        return v
+    def grams(r, t):
+        a, b = at(rooms[r]['t'], t), at(rooms[r]['h'], t)
+        return None if a is None or b is None else water(a, b)
+    peak = 0.0; level = None; word = 'Damp'; pct = 10.0; seen = False; t = since
+    while t <= end:
+        mine = grams(me, t); rest = sorted(g for g in (grams(r, t) for r in rooms if r != me) if g is not None)
+        if mine is not None and rest:
+            seen = True; n = len(rest); over = mine - (rest[n // 2] if n % 2 else (rest[n // 2 - 1] + rest[n // 2]) / 2)
+            peak = max(peak, over)
+            if t - since >= DRY_LEAST:
+                if over <= DRY_LEVEL: level = level or t
+                elif over > DRY_BACK or word == 'Damp': level = None
+                held = t - level if level else 0
+                word = 'Probably dry' if held >= 5400 else 'Nearly dry' if held >= 1200 else 'Damp'
+                gone = max(0.0, min(1.0, (peak - over) / (peak - DRY_LEVEL))) if peak > DRY_BACK else 0.0
+                pct = 100.0 if word == 'Probably dry' else 85.0 if word == 'Nearly dry' else min(75.0, max(pct, 10 + 65 * gone))
+            else:
+                pct = max(pct, 10 + 20 * (t - since) / DRY_LEAST)
+        t += 300
+    return (word, round(pct)) if seen else ('', None)
+
+def dry_look(S):
+    try:
+        A = STATE.get('areas') or {}; F = STATE.get('floors') or {}; me = next((g['area'] for g in gear(S) if g['kind'] == 'wash'), '')
+        ents = {}
+        for e, r, k in air_sensors(S):
+            if F.get(r) == F.get(me): ents.setdefault(r, {}).setdefault(k, e)
+        ents = {r: x for r, x in ents.items() if 't' in x and 'h' in x}
+        if me not in ents or len(ents) < 2:
+            DRY.update(word='', pct=None); return
+        def rows(e, start):
+            q = '/api/history/period/' + urllib.parse.quote(start.isoformat(timespec='seconds')) + '?' + urllib.parse.urlencode({'filter_entity_id': e, 'end_time': now().isoformat(timespec='seconds'), 'minimal_response': '', 'no_attributes': ''})
+            got = ha('GET', q, timeout=30) or []
+            return [(parse_ts(r.get('last_changed') or r.get('last_updated')), r.get('state')) for r in (got[0] if got and isinstance(got[0], list) else got)]
+        since = None; was = None
+        for at, st in rows(WASHING, now() - datetime.timedelta(days=3)):
+            if st not in ('on', 'off'): continue        # a restart of Home Assistant is not a new load
+            if st == 'on' and was != 'on': since = at
+            was = st
+        if was != 'on' or not since:
+            DRY.update(word='', pct=None); return
+        R = {r: {k: [(u.timestamp(), num(v)) for u, v in rows(e, since) if u and num(v) is not None] for k, e in x.items()} for r, x in ents.items()}
+        word, pct = dry_judge(since.timestamp(), time.time(), R, me)
+        if (word, pct) != (DRY['word'], DRY['pct']):
+            DRY.update(word=word, pct=pct); changed()
+    except Exception as ex:
+        print('drying: %r' % ex, flush=True)
+    finally:
+        DRY['busy'] = False
 
 # Machines with nothing smart about them: someone taps Start on the dashboard, and they count down from their usual length in minutes.
 MACHINES = {'washer': ('Washing machine', 50), 'dishwasher': ('Dishwasher', 150)}
@@ -761,7 +836,7 @@ def gear(S):
         airer.update(kind='airer', name='Airer', since=round(since.timestamp()) if since else None)
         if w:
             out.insert(out.index(min((g for g in out if g['area'] == airer['area']), key=out.index)),
-                       {'entity': WASHING, 'kind': 'wash', 'name': 'Washing', 'area': airer['area'], 'floor': airer['floor'], 'on': w.get('state') == 'on', 'state': w.get('state'), 'offline': w.get('state') not in ('on', 'off'), 'gone': airer['offline'], 'airer': airer['entity'], 'heat': airer['on'],
+                       {'entity': WASHING, 'kind': 'wash', 'name': 'Washing', 'area': airer['area'], 'floor': airer['floor'], 'on': w.get('state') == 'on', 'state': w.get('state'), 'offline': w.get('state') not in ('on', 'off'), 'gone': airer['offline'], 'airer': airer['entity'], 'heat': airer['on'], 'dry': {'word': DRY['word'], 'pct': DRY['pct']} if w.get('state') == 'on' and DRY['word'] else None,
                         'drying': any(x['kind'] == 'humidifier' and x['area'] == airer['area'] and x['on'] for x in out)})
     return out
 
