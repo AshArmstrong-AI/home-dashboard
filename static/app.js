@@ -1748,15 +1748,17 @@
   // A touch inside the timetable. The page can also lose focus on its own, which is nobody touching it.
   window.addEventListener('blur', function () { setTimeout(function () { var a = document.activeElement; if (!nightEl && a && a.tagName === 'IFRAME') touched = Date.now(); }, 0); });
 
+  // The coffee guide is our own copy, so it can say when it is touched.
+  window.addEventListener('message', function (e) { if (e.origin === location.origin && e.data === 'coffee-touch' && !nightEl) touched = Date.now(); });
   function pgTimetable() {
     // The visual timetable app (its own container), shown full size inside the dashboard.
     return '<iframe class="tt-frame" src="' + esc(V.timetable) + '" title="Visual timetable"></iframe>';
   }
   function pgCoffee() {
-    // Somebody else's coffee guide, in a frame: it keeps its own settings and shots on this screen.
+    // The Luxe coffee guide (coffee/README.md), in a frame. Shots and settings stay on this screen; the stars are shared.
     return '<iframe class="tt-frame dark" src="' + esc(V.coffee) + '" title="Coffee guide" allow="microphone; screen-wake-lock; autoplay; camera"></iframe>';
   }
-  /* Touches inside a frame cannot be seen from here, after the first. Someone making a coffee is given half an hour before the screen dims or reloads. */
+  /* Someone making a coffee is given half an hour before the screen dims or reloads. */
   function brewing() { return page === 'coffee' && Date.now() - touched < 1800000; }
   var PAGES = { coffee: pgCoffee, dinner: pgDinner, cameras: pgCameras, timetable: pgTimetable, home: pgHome, devices: pgDevices, media: pgMedia, gaming: pgGaming, calendar: pgCalendar, energy: pgEnergy, weather: pgWeather, system: pgSystem };
 

@@ -1,0 +1,186 @@
+diff --git a/web/src/fav.ts b/web/src/fav.ts
+new file mode 100644
+index 0000000..4fba101
+--- /dev/null
++++ b/web/src/fav.ts
+@@ -0,0 +1,36 @@
++// Favourites, added for the home dashboard's copy: starred drinks come first. The dashboard keeps the list, so every screen shows the same.
++import { get, set } from './store';
++import { drinkById, type Drink, type Profile } from './machine';
++
++const KEY = 'fav';
++export function favs(): string[] {
++  try { const v = JSON.parse(get(KEY) ?? '[]'); return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []; } catch { return []; }
++}
++export const isFav = (id: string) => favs().includes(id);
++export const favDrinks = (p: Profile): Drink[] => favs().map((id) => drinkById(id)).filter((d): d is Drink => !!d && (!!d.mine || p.drinks.includes(d.id)));
++
++let saving = 0;
++export async function loadFavs() {
++  try {
++    const r = await fetch('/api/coffee', { cache: 'no-store' });
++    if (!r.ok || saving) return;
++    const s = JSON.stringify((await r.json()).favourites);
++    if (s !== get(KEY)) set(KEY, s);
++  } catch { /* the last list stays */ }
++}
++export async function toggleFav(id: string) {
++  const on = !isFav(id);
++  set(KEY, JSON.stringify(on ? [...favs(), id] : favs().filter((x) => x !== id)));
++  saving++;
++  let ok = false;
++  try { ok = (await fetch('/api/coffee', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, on }) })).ok; } catch { /* below */ }
++  saving--;
++  if (!ok) void loadFavs();
++}
++/** Before the app draws: this house's machine, the list, and word to the dashboard of every touch, so the screen stays awake. */
++export async function startHome() {
++  if (get('machine.model') == null) { set('machine.model', 'es701'); set('machine.region', 'eu'); }
++  await Promise.race([loadFavs(), new Promise((r) => setTimeout(r, 1500))]);
++  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void loadFavs(); });
++  if (parent !== window) addEventListener('pointerdown', () => parent.postMessage('coffee-touch', location.origin), { passive: true, capture: true });
++}
+diff --git a/web/src/look.css b/web/src/look.css
+index 7696aa8..245c1f7 100644
+--- a/web/src/look.css
++++ b/web/src/look.css
+@@ -356,3 +356,10 @@ html[data-way=out]::view-transition-old(root) { animation: go-out 200ms cubic-be
+ .walk > .g2-top { position: sticky; top: 0; z-index: 8; margin: 0 calc(var(--mr, var(--m)) * -1) 0 calc(var(--ml, var(--m)) * -1); background: var(--g-bg); }
+ /* The narrowest phones: three roasts in a row, two buttons in a row. */
+ @media (max-width: 345px) { .ed-col .chips { gap: 6px; } .ed-col .chips .chip { padding: 0 13px; font-size: 14px; } .pk-actions { gap: 8px; } .pk-actions .cta-ring .core { padding: 0 12px; } .pk-actions .ghost-btn { padding: 0 12px; gap: 6px; } }
++
++/* Favourites (the dashboard's copy) */
++.fav-wrap { position: relative; display: grid; min-width: 0; min-height: 0; } .fav-wrap > :first-child { width: 100%; min-width: 0; } .fav-wrap .menu-cell { padding-right: 48px; }
++.fav-star { border: 0; background: none; padding: 0; width: 48px; height: 48px; display: grid; place-items: center; cursor: pointer; color: var(--soft); } .fav-star path { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
++.fav-star.on { color: #d98a1f; } .fav-star.on path { fill: currentColor; }
++.fav-wrap .fav-star { position: absolute; right: 0; top: 50%; margin-top: -24px; } .big-tiles .fav-star { top: 0; margin-top: 0; }
++.fav-go { display: flex; align-items: center; gap: 10px; } .fav-go .steel-btn { flex: 1; } .fav-star.big { flex: none; width: 56px; height: 56px; border-radius: 28px; background: rgb(var(--g-w) / .12); box-shadow: inset 0 0 0 1px rgb(var(--g-w) / .25); } .light .fav-star.big { background: #f6f8f8; box-shadow: 0 1px 3px rgba(20,26,32,.22); } .fav-star.big svg { width: 26px; height: 26px; }
+diff --git a/web/src/main.tsx b/web/src/main.tsx
+index 92809b6..10be6a3 100644
+--- a/web/src/main.tsx
++++ b/web/src/main.tsx
+@@ -6,14 +6,13 @@ import { listenForInstall } from './install';
+ import { bootGuestFromHash } from './guest';
+ import { listenForFirstTap } from './sound';
+ import { startLink } from './linked';
+-import { startCount } from './count';
++import { startHome } from './fav';
+ import './styles.css';
+ import './look.css';
+ 
+ // A host's countertop QR (#guest=…): the host's menu in an in-memory sandbox, before anything reads the store.
+ bootGuestFromHash();
+-// One anonymous tick a day for the visitor totals (count.ts), read before the app cleans the address.
+-startCount();
++await startHome();
+ document.documentElement.lang = currentLang();
+ // Chrome/Android's install prompt: kept for the "Install" chip on Home and the Settings button (install.ts).
+ listenForInstall();
+@@ -23,8 +22,3 @@ startLink();
+ // A phone on its side gets the dock's layout at the dock's width, scaled to the screen (fit.ts).
+ fitViewport();
+ listenForFirstTap();
+-
+-// Offline: the service worker keeps the app shell and every asset it has loaded.
+-if ('serviceWorker' in navigator && import.meta.env.PROD) {
+-  navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`);
+-}
+diff --git a/web/src/screens/menu.tsx b/web/src/screens/menu.tsx
+index a98feae..6d6be4f 100644
+--- a/web/src/screens/menu.tsx
++++ b/web/src/screens/menu.tsx
+@@ -13,6 +13,8 @@ import { allDrinks, find, have, ingName, keepMenuMode, menuGroups, missing, need
+ import { fresh, hasFresh } from '../linked';
+ import type { Go } from '../nav';
+ import { baseMilk } from '../steps';
++import { favDrinks } from '../fav';
++import { Star } from '../star';
+ import { DrinkTile, Spec, openDrink } from './home';
+ 
+ type Cell = { d: Drink } | { act: 'new' | 'all' } | { act: 'unlock'; item: Ingredient; n: number };
+@@ -44,7 +46,7 @@ export function Drinks({ p, cat, go }: { p: Profile; cat: string; go: Go }) {
+   // A drink is found by its name or by what goes in it; the switch does not hide it, it only says what is missing.
+   const sections: { kind?: string; list: Cell[] }[] = searching ? [{ list: find(all, query, drinkName).map((d) => ({ d })) }]
+     : kind ? [{ list: [...cells(groups.find((g) => g.kind === kind)!), ...beyond(all.filter((d) => d.menuKind === kind))] }]
+-    : [...groups.map((g) => ({ kind: g.kind, list: cells(g) })), { list: beyond(all) }].filter((s) => s.list.length);
++    : [{ kind: 'fav', list: favDrinks(p).map((d) => ({ d })) }, ...groups.map((g) => ({ kind: g.kind, list: cells(g) })), { list: beyond(all) }].filter((s) => s.list.length);
+   const count = sections.reduce((n, s) => n + s.list.length, 0);
+   const big = !!kind && !searching && count <= (dock ? 8 : 6);
+ 
+@@ -121,14 +123,14 @@ export function Drinks({ p, cat, go }: { p: Profile; cat: string; go: Go }) {
+       {!count ? <p class="soft">{t('find_none')}</p> : big ? (
+         <BigTiles key={kind} n={count} dock={dock} drinks={bigDrinks} lines={bigDrinks.map((d) => lineOf(d) || (baseMilk(d) ?? d.mine?.milk ? 'double · 180 ml milk' : ''))}>
+           {(scale) => sections[0].list.map((c, i) => 'd' in c
+-            ? <DrinkTile key={c.d.id} d={c.d} i={i} scale={scale} line={lineOf(c.d)} onClick={() => openDrink(c.d, go)} />
++            ? <div class="fav-wrap" key={c.d.id}><DrinkTile d={c.d} i={i} scale={scale} line={lineOf(c.d)} onClick={() => openDrink(c.d, go)} /><Star id={c.d.id} name={drinkName(c.d)} /></div>
+             : <ActTile key={i} {...act(c)} />)}
+         </BigTiles>
+       ) : (
+         <div ref={row} class={`menu-shelf ${edges.back ? 'back' : ''} ${edges.more ? 'more' : ''}`} onScroll={sync}>
+           {sections.map((s, i) => (
+-            <Group key={s.kind ?? i} label={s.kind && t(M.menuKinds[s.kind])}>
+-              {s.list.map((c, k) => 'd' in c ? <DrinkCell key={c.d.id} d={c.d} line={lineOf(c.d)} dock={dock} onClick={() => openDrink(c.d, go)} /> : <ActCell key={k} {...act(c)} />)}
++            <Group key={s.kind ?? i} label={s.kind === 'fav' ? 'Favourites' : s.kind && t(M.menuKinds[s.kind])}>
++              {s.list.map((c, k) => 'd' in c ? <div class="fav-wrap" key={c.d.id}><DrinkCell d={c.d} line={lineOf(c.d)} dock={dock} onClick={() => openDrink(c.d, go)} /><Star id={c.d.id} name={drinkName(c.d)} /></div> : <ActCell key={k} {...act(c)} />)}
+             </Group>
+           ))}
+         </div>
+diff --git a/web/src/screens/start.tsx b/web/src/screens/start.tsx
+index 988ccb8..d99b5af 100644
+--- a/web/src/screens/start.tsx
++++ b/web/src/screens/start.tsx
+@@ -13,6 +13,8 @@ import { myDrinks, toDrink } from '../mine';
+ import { hasFresh } from '../linked';
+ import { InstallChip } from './install';
+ import { useDark } from '../theme';
++import { favDrinks } from '../fav';
++import { Star } from '../star';
+ import { BrewScene, homeSpot } from './brewscene';
+ 
+ /** What matters before you start, in words: grind, coffee in, coffee out, milk. */
+@@ -44,9 +46,10 @@ export function Start({ p, go }: { p: Profile; go: Go }) {
+   const dock = useDock();
+   // Your usual, what you made last, and one of your own.
+   // Lying down there is room for a shelf of them: after yours, some of every kind to try.
+-  const row = [...picks(p).map((x) => x.drink).filter((x) => x.kind !== 'froth').slice(0, dock ? 5 : 4), ...myDrinks().slice(0, dock ? 3 : 1).map(toDrink),
++  const mine = favDrinks(p);
++  const row = [...mine, ...picks(p).map((x) => x.drink).filter((x) => x.kind !== 'froth').slice(0, dock ? 5 : 4), ...myDrinks().slice(0, dock ? 3 : 1).map(toDrink),
+     ...(dock ? SHELF.filter((x) => p.drinks.includes(x)).map((x) => drinkById(x)!) : [])]
+-    .filter((d, i, a) => a.findIndex((x) => x.id === d.id) === i).slice(0, dock ? 14 : 5);
++    .filter((d, i, a) => a.findIndex((x) => x.id === d.id) === i).slice(0, Math.max(mine.length, dock ? 14 : 6));
+   const [id, setId] = useState(row[0]?.id);
+   const d = row.find((x) => x.id === id) ?? row[0] ?? drinkById(p.drinks[0])!;
+   const bean = activeBean();
+@@ -61,7 +64,10 @@ export function Start({ p, go }: { p: Profile; go: Go }) {
+         <p class="h2-hi"><span>{greeting()}</span>{bean ? <button onClick={() => go({ name: 'beans' })}><Icon name="Bean" size={15} /><span>{bean.name}</span></button> : null}<InstallChip where="top" /></p>
+         <h1 class="h h2-name swap" key={d.id}>{drinkName(d)}</h1>
+         <dl class="h2-facts swap" key={`${d.id}f`}>{facts(d, p).map(([k, v]) => <div><dt>{t(k)}</dt><dd>{v}</dd></div>)}</dl>
+-        <button class="steel-btn big" onClick={() => go({ name: 'guide', id: d.id })}><Icon name="Play" size={18} />{t('h2_start')}</button>
++        <div class="fav-go">
++          <button class="steel-btn big" onClick={() => go({ name: 'guide', id: d.id })}><Icon name="Play" size={18} />{t('h2_start')}</button>
++          <Star id={d.id} name={drinkName(d)} cls="big" />
++        </div>
+       </div>
+       <div class={`h2-row ${dock ? 'lay' : ''}`} role="group" aria-label={t('h2_yours')}>
+         {row.map((x) => (
+diff --git a/web/src/star.tsx b/web/src/star.tsx
+new file mode 100644
+index 0000000..8246064
+--- /dev/null
++++ b/web/src/star.tsx
+@@ -0,0 +1,15 @@
++import { useStore } from './store';
++import { guestActive } from './guest';
++import { isFav, toggleFav } from './fav';
++
++/** The star of one drink: tap to put it first, tap again to take it off. */
++export function Star({ id, name, cls = '' }: { id: string; name: string; cls?: string }) {
++  useStore();
++  if (guestActive()) return null;
++  const on = isFav(id);
++  return (
++    <button class={`fav-star ${cls} ${on ? 'on' : ''}`} aria-pressed={on} aria-label={`${name}: favourite`} onClick={(e) => { e.stopPropagation(); void toggleFav(id); }}>
++      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z" /></svg>
++    </button>
++  );
++}

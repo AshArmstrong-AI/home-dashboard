@@ -785,7 +785,8 @@ def dry_look(S):
 # Machines with nothing smart about them: someone taps Start on the dashboard, and they count down from their usual length in minutes.
 MACHINES = {'washer': ('Washing machine', 50), 'dishwasher': ('Dishwasher', 150)}
 MACHINE_ROOM = 'Kitchen'
-COFFEE = 'https://davidmarinangeli.github.io/Luxe/'      # Luxe, David Marinangeli's free guide for the Ninja Luxe Cafe (MIT), shown on the Coffee page
+COFFEE = '/coffee/'      # our copy of Luxe, David Marinangeli's free guide for the Ninja Luxe Cafe (MIT). See coffee/README.md
+COFFEE_FAVS = ['recipe_latte', 'recipe_flat_white']      # until somebody changes the stars
 MACHINE_FILE = os.path.join(DATA_DIR, 'machines.json')      # kept on disk, so a restart does not lose the count
 try:
     with open(MACHINE_FILE) as f:
@@ -2294,7 +2295,7 @@ def do_action(b):
 # ---------------------------------------------------------------- web
 
 MIME = {'.html': 'text/html; charset=utf-8', '.js': 'application/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
-        '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json'}
+        '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.mp3': 'audio/mpeg', '.ttf': 'font/ttf'}
 
 SETUP = '''<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Dashboard setup</title>
 <body style="background:#07090C;color:#E6EAF0;font:16px system-ui;max-width:560px;margin:40px auto;padding:0 20px">
@@ -2402,6 +2403,19 @@ class H(BaseHTTPRequestHandler):
             return self.send(200, svg, MIME['.svg'], {'Cache-Control': 'max-age=604800'})
         if p.startswith('/static/'):
             return self.static(os.path.basename(p))
+        if p == '/api/coffee':
+            return self.send(200, {'favourites': CFG.get('coffee_favs', COFFEE_FAVS)})
+        if p == '/coffee':
+            return self.send(302, '', extra={'Location': '/coffee/'})
+        m = re.match(r'^/coffee/((?:assets/|art/)?[A-Za-z0-9_-][A-Za-z0-9_.-]*)?$', p)
+        if m:
+            path = os.path.join(STATIC, 'coffee', m.group(1) or 'index.html')
+            if not os.path.isfile(path):
+                return self.send(404, {'error': 'not found'})
+            with open(path, 'rb') as f:
+                # Files under assets carry their version in their name.
+                return self.send(200, f.read(), MIME.get(os.path.splitext(path)[1], 'application/octet-stream'),
+                                 {'Cache-Control': 'max-age=31536000, immutable'} if p.startswith('/coffee/assets/') else None)
         if p == '/house':
             return self.send(200, house_page(), MIME['.html'])
         m = re.match(r'^/house/(night|midday|peak)\.jpg$', p)
@@ -2518,6 +2532,12 @@ class H(BaseHTTPRequestHandler):
                     return self.send(400, {'error': 'bad request'})
             CFG['windows'] = out; save_conf(); changed()
             return self.send(200, {'ok': True})
+        if p == '/api/coffee':
+            i, on = b.get('id'), b.get('on')
+            if not isinstance(i, str) or not re.fullmatch(r'[\w.-]{1,80}', i) or not isinstance(on, bool):
+                return self.send(400, {'error': 'bad request'})
+            CFG['coffee_favs'] = ([x for x in CFG.get('coffee_favs', COFFEE_FAVS) if x != i] + ([i] if on else []))[-40:]; save_conf()
+            return self.send(200, {'favourites': CFG['coffee_favs']})
         if p == '/api/night':
             t = r'([01]\d|2[0-3]):[0-5]\d'
             if not isinstance(b.get('on'), bool) or not all(isinstance(b.get(k), str) and re.fullmatch(t, b[k]) for k in ('from', 'to')):
