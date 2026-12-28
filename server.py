@@ -783,7 +783,7 @@ def dry_look(S):
         DRY['busy'] = False
 
 # Machines with nothing smart about them: someone taps Start on the dashboard, and they count down from their usual length in minutes.
-MACHINES = {'washer': ('Washing machine', 50), 'dishwasher': ('Dishwasher', 150)}
+MACHINES = {'washer': ('Washing machine', 50), 'dishwasher': ('Dishwasher', 160)}
 MACHINE_ROOM = 'Kitchen'
 COFFEE = '/coffee/'      # our copy of Luxe, David Marinangeli's free guide for the Ninja Luxe Cafe (MIT). See coffee/README.md
 COFFEE_FAVS = ['recipe_latte', 'recipe_flat_white']      # until somebody changes the stars
