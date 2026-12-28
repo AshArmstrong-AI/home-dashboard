@@ -495,7 +495,7 @@
 
   /* Two short sentences: what is lit, then the one thing worth knowing next. */
   function homeSay() {
-    var on = V.rooms.filter(function (r) { return r.any_on; }).map(function (r) { return '<em>' + esc(r.name) + '</em>'; });
+    var on = roomsLit().map(function (n) { return '<em>' + esc(n) + '</em>'; });
     var a = !on.length ? 'All lights are off.' : on.length === 1 ? on[0] + ' is lit.' : on.length === 2 ? on[0] + ' and ' + on[1] + ' are lit.' : '<em>' + on.length + ' rooms</em> are lit.';
     var b = V.bins[0], names = b ? V.bins.filter(function (x) { return x.date === b.date; }).map(function (x) { return esc(x.name); }).join(' and ') : '', hr = new Date().getHours(), out = '';
     var ev = V.agenda.filter(function (e) { return e.cal !== 'Bins' && !e.allday && new Date(e.start) > Date.now() && dayName(e.start) === 'Today'; })[0];
@@ -633,6 +633,11 @@
     return w.length > 2 && w.every(function (x) { return x.length > 1 && x[x.length - 1] === w[0][w[0].length - 1] && !/^\d+$/.test(x[x.length - 1]); });
   }
   // Lights as you would count them: pendants used as one light are one, however many bulbs are lit.
+  // Rooms with a light on, for counting and for sentences: the landings are one box on the Devices page, so they count once.
+  function roomsLit() {
+    var many = V.rooms.filter(function (r) { return /landing/i.test(r.name); }).length > 1;
+    return V.rooms.filter(function (r) { return r.any_on; }).map(function (r) { return many && /landing/i.test(r.name) ? 'Landing' : r.name; }).filter(function (n, i, A) { return A.indexOf(n) === i; });
+  }
   function lightsOn() { return V.rooms.reduce(function (n, r) { return n + (asOne(r) ? (r.any_on ? 1 : 0) : r.on); }, 0); }
   function lightNames(r) {
     var n = r.lights.map(function (l) { return shortName(l.name, r.name); });
@@ -887,7 +892,7 @@
     return P + html;
   }
   function lightsTop() {
-    var on = V.rooms.filter(function (r) { return r.any_on; }).length, sc = scene(), art = sc ? houseArt(sc) : '', o = skyBg(); if (sc) findWindows();
+    var on = roomsLit().length, sc = scene(), art = sc ? houseArt(sc) : '', o = skyBg(); if (sc) findWindows();
     o.body = art ? '<div class="hh-house"><span><img class="hf-art" src="' + art + '" alt="The house">' + winImgs(winLevel) + '</span></div>' : '';
     o.right = V.lights_on ? '<button class="btn pri" data-act="all_off">All off</button>' : '';
     return pageTop('lights', V.lights_on ? '<em>' + lightsOn() + ' light' + (lightsOn() > 1 ? 's' : '') + '</em> on in ' + on + ' room' + (on > 1 ? 's' : '') : 'All lights are off', (function () { var t = (V.air || []).map(function (a) { return a.t; }).filter(function (v) { return v != null; }), lo = Math.min.apply(null, t), hi = Math.max.apply(null, t); return t.length > 1 ? 'Rooms are ' + lo.toFixed(1) + '\u00b0 to ' + hi.toFixed(1) + '\u00b0' : V.rooms.length ? 'Tap to switch, slide to dim' : ''; })(), o) + (V.rooms.length ? '' : '<div class="empty">No lights found in Home Assistant yet.</div>');
@@ -1654,7 +1659,7 @@
   }
   function nightLine() {
     if (!V || !V.ok) return '';
-    var on = V.rooms.filter(function (r) { return r.any_on; }).map(function (r) { return r.name; }), out = [];
+    var on = roomsLit(), out = [];
     if (V.weather && V.weather.temp != null) out.push(Math.round(V.weather.temp) + '° outside');
     if (on.length) out.push(on.length > 3 ? 'Lights on in ' + on.length + ' rooms' : 'Lights on: ' + on.join(', '));
     return out.join(' · ');
