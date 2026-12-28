@@ -848,7 +848,7 @@
   /* A room is a box: its name, temperature and humidity along the top, and everything in it as equal tiles inside. */
   function bucket(name, T, scenes) {
     var n = T.length, w = Math.max(1, Math.min(4, n));
-    return { w: w, h: Math.max(1, Math.ceil(n / 4)) + (scenes ? 1 : 0), n: n, html: '<section class="bk w' + w + (n > 4 || scenes ? ' tall' : '') + '" style="--h:' + (Math.max(1, Math.ceil(n / 4)) + (scenes ? 1 : 0)) + '"><header>' + ic(roomIcon(name), 18) + '<h3>' + esc(name) + '</h3>' + airTag(name) + '</header>' +
+    return { w: w, h: Math.max(1, Math.ceil(n / 4)) + (scenes ? 1 : 0), n: n, html: '<section class="bk w' + w + (n > 4 || scenes ? ' tall' : '') + '" style="--h:' + (Math.max(1, Math.ceil(n / 4)) + (scenes ? 1 : 0)) + '"><header>' + ic(roomIcon(name), 18) + '<h3>' + esc(name).replace(/((?:'|&#39;|\u2019)s) room$/i, '$1<i> Room</i>') + '</h3>' + airTag(name) + '</header>' +
       (n ? '<div class="bk-d">' + T.join('').replace(/class="rt /g, 'class="dt ') + '</div>' : '<p>Nothing smart yet</p>') + (scenes || '') + '</section>' };
   }
   /* How many rows of four the boxes make, so each floor gets its share of the wall. */

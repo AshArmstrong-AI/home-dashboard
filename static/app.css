@@ -974,7 +974,7 @@ button.hf-tip { width: 100%; text-align: left; cursor: pointer; font: inherit; f
 .bk { min-width: 0; display: flex; flex-direction: column; gap: 7px; padding: 9px 8px 8px; border-radius: 20px; background: #1A222B; box-shadow: inset 0 0 0 1px rgba(255,255,255,.13), 0 4px 14px rgba(0,0,0,.35); }
 .bk.w2, .bk.w3, .bk.w4 { grid-column: 1 / -1; }
 .bk header { display: flex; align-items: center; gap: 7px; min-width: 0; padding: 0 5px; height: 22px; color: var(--mute); } .bk header > svg { flex: none; }
-.bk h3 { margin: 0; flex: 1 1 auto; min-width: 0; font-size: 16px; font-weight: 700; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bk h3 i { font-style: normal; } .bk h3 { margin: 0; flex: 1 1 auto; min-width: 0; font-size: 16px; font-weight: 700; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bk .rt-a { position: static !important; display: flex; align-items: baseline; gap: 7px; flex: none; } .bk .rt-a b { font: 600 15.5px 'Space Grotesk', sans-serif; } .bk .rt-a i { font-size: 12.5px; margin: 0; } .bk .rt-a.off i { display: none; }
 .bk > p { margin: 0; flex: 1; min-height: 54px; display: grid; place-items: center; border-radius: 13px; border: 1px dashed rgba(255,255,255,.17); font-size: 13px; color: var(--mute); }
 .bk-d { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: minmax(54px, 1fr); gap: 7px; } .bk.w1 .bk-d { grid-template-columns: minmax(0, 1fr); } .bk.w3 .dt:last-child { grid-column: 1 / -1; }
@@ -994,11 +994,11 @@ button.hf-tip { width: 100%; text-align: left; cursor: pointer; font: inherit; f
 /* A one-tile room has no space for its name and air on one line, so the air goes underneath. */
 .bk.w1 header > svg { display: none; } .bk.w1 header { flex-wrap: wrap; height: auto; align-content: start; gap: 1px 7px; } .bk.w1 h3 { flex: 1 0 100%; } .bk.w1 .bk-d, .bk.w1 > p { flex: none; height: 54px; margin-top: auto; }
 @media (min-width: 601px) { .bks { grid-template-columns: repeat(4, minmax(0, 1fr)); } .bk.w2 { grid-column: span 2; } .bk.w3 { grid-column: span 3; } .bk.w3 .bk-d { grid-template-columns: repeat(3, minmax(0, 1fr)); } .bk.w3 .dt:last-child { grid-column: auto; } .bk.w4 .bk-d { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-/* The wall: the floors share the height that is left, so it always fits on one screen. */
+/* The wall: headings and gaps come off first and every row gets an equal share of what is left, so all the boxes are the same height and it fits on one screen. */
 @media (orientation: portrait) and (min-width: 600px) and (min-height: 1100px) {
-  #main[data-page="devices"] { display: flex; flex-direction: column; } #main[data-page="devices"] > * { flex: none; } #main[data-page="devices"] > .fl { flex: var(--n, 1) 1 0; min-height: calc(var(--n, 1) * 84px + 36px); max-height: calc(var(--n, 1) * 120px + 40px); gap: 5px; margin-top: 0; }
-  .fl .floor-h { min-height: 34px; } .fl .floor-h .btn { min-height: 34px; } .bks { flex: 1; min-height: 0; grid-auto-rows: minmax(76px, 1fr); gap: 12px; } .bk { min-height: 0; padding: 7px 7px 7px; gap: 5px; border-radius: 18px; } .bk.tall { grid-row: span var(--h); } .bk header { height: 20px; }
+  #main[data-page="devices"] { display: flex; flex-direction: column; } #main[data-page="devices"] > * { flex: none; } #main[data-page="devices"] > .fl { --top: calc(39px + (var(--n, 1) - 1) * 12px); flex: var(--n, 1) 0 var(--top); min-height: calc(var(--top) + var(--n, 1) * 74px); max-height: calc(var(--top) + var(--n, 1) * 108px); gap: 5px; margin-top: 0; }
+  .fl .floor-h { min-height: 34px; } .fl .floor-h .btn { min-height: 34px; } .bks { flex: 1; min-height: 0; grid-auto-rows: minmax(0, 1fr); gap: 12px; } .bk { min-height: 0; padding: 7px 7px 7px; gap: 5px; border-radius: 18px; } .bk.tall { grid-row: span var(--h); } .bk header { height: 20px; }
   .bk-d { grid-auto-rows: minmax(0, 1fr); gap: 6px; } .bk > p { min-height: 0; } .bk.w1 h3 { flex: 1 1 auto; } .bk.w1 .bk-d, .bk.w1 > p { flex: 1; height: auto; margin: 0; } .dt { padding: 0 8px; } .dt b { font-size: 15px; letter-spacing: -.02em; } .dt .ls { font-size: 13.5px; }
-  .bk.w1 header { flex-wrap: nowrap; height: 20px; padding: 0 1px; gap: 4px; } .bk.w1 .rt-a { gap: 4px; } .bk.w1 h3 { font-size: 13.2px; letter-spacing: -.035em; } .bk.w1 .rt-a b { font-size: 13px; letter-spacing: -.02em; } .bk.w1 .rt-a i { font-size: 11.5px; } .bk.w1 .rt-a svg { display: none; }
+  .bk.w1 header { flex-wrap: nowrap; height: 20px; padding: 0 3px; gap: 5px; } .bk.w1 .rt-a { gap: 5px; } .bk.w1 .rt-a svg, .bk.w1 h3 i { display: none; } .bk header > svg { width: 17px; height: 17px; }
 }
 @media (max-width: 380px), (min-width: 601px) and (max-width: 899px) and (min-aspect-ratio: 7/10) { .dt { padding: 0 7px; column-gap: 7px; } .dt b { font-size: 13.5px; letter-spacing: -.025em; } }
