@@ -527,7 +527,7 @@
     return /living|lounge|snug|sitting|play/i.test(n) ? 'sofa' : /kitchen|dining/i.test(n) ? 'pan' : /stair|landing/i.test(n) ? 'stairs' : /hall|porch|\bdoor/i.test(n) ? 'door' : /office|study/i.test(n) ? 'desk' : /bath|shower|toilet|ensuite/i.test(n) ? 'shower' : /room|bed|nursery/i.test(n) ? 'bed' : 'bulb';
   }
   /* What a room's own sensor says: its temperature, with the humidity under it. */
-  function airOf(name) { return (V.air || []).filter(function (a) { return a.room === name; })[0]; }
+  function airOf(name) { return (V.air || []).filter(function (a) { return a.room === name || name === 'Landings' && /landing/i.test(a.room); })[0]; }
   function wantsAir(name) { return (V.every_room || []).indexOf(name) >= 0 && !/hall|landing|stair|porch|garage|loft/i.test(name); }
   function airTag(name) {
     var a = airOf(name); if (!a) return wantsAir(name) ? '<span class="rt-a off"><b>\u2013\u00b0</b><i>No sensor</i></span>' : '';
