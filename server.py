@@ -1385,6 +1385,10 @@ def build():
         if e.startswith('scene.') and A.get(e) in rooms and not SKIP_SCENES.search(e + ' ' + s['attributes'].get('friendly_name', '')):
             rooms[A[e]]['scenes'].append({'entity': e, 'name': tidy_name(s['attributes'].get('friendly_name', e)).replace(A[e], '').strip() or 'Scene'})
     for r in rooms.values():
+        # A lamp beside a main light works on its own, so it gets its own tile. The only light in a room is that room's light.
+        lamps = [l for l in r['lights'] if re.search(r'\blamps?\b', l['name'], re.I)]
+        if len(lamps) < sum(1 for l in r['lights'] if not l['extra']):
+            for l in lamps: l['extra'] = True
         for l in r['lights']:
             if l['name'].lower().startswith(r['name'].lower() + ' '):
                 l['name'] = l['name'][len(r['name']) + 1:]
