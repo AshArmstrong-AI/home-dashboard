@@ -2165,6 +2165,8 @@ def do_action(b):
     if d == 'media_player':
         simple = {'toggle': 'toggle', 'play_pause': 'media_play_pause', 'next': 'media_next_track', 'previous': 'media_previous_track',
                   'volume_up': 'volume_up', 'volume_down': 'volume_down'}
+        if act == 'toggle' and (S.get(e) or {}).get('state') == 'idle' and 'adb_response' in S[e]['attributes']:
+            return call('media_player', 'turn_off', {'entity_id': e})  # Home Assistant's own toggle takes idle for off; a Fire TV is awake.
         if act in simple: return call('media_player', simple[act], {'entity_id': e})
         if act == 'mute': return call('media_player', 'volume_mute', {'entity_id': e, 'is_volume_muted': bool(b.get('value'))})
         if act == 'volume': return call('media_player', 'volume_set', {'entity_id': e, 'volume_level': max(0, min(100, int(b.get('value', 0)))) / 100})

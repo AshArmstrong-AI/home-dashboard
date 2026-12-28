@@ -598,7 +598,7 @@
   function pickTv() {
     var tvs = V.media.filter(function (x) { return x.cat === 'video'; }), main = tvs[0] || null;
     if (main) main = tvs.find(function (x) { return x.area === main.area && x.remote; }) || main;
-    return main && !isOn(main) && tvs.find(active) || main;
+    return main && !isOn(main) && (tvs.find(active) || tvs.find(isOn)) || main;
   }
   function homeMedia(np) {
     var tv = pickTv();
@@ -1147,7 +1147,7 @@
   function pgMedia() {
     var by = function (c) { return V.media.filter(function (x) { return x.cat === c; }); };
     var tvs = by('video'), music = by('music');
-    var tv = pickTv(), more = tvs.filter(function (x) { return x !== tv && x.area !== (tv || {}).area && active(x); });
+    var tv = pickTv(), more = tvs.filter(function (x) { return x !== tv && x.area !== (tv || {}).area && isOn(x); });
     if (!V.media.length) return pageTop('media', 'Nothing here yet', '') + '<div class="empty">No TVs, speakers or consoles found yet.</div>';
     // Watch: the TV, with the four apps underneath
     var tvc = tv && isOn(tv) ? (APPS_WATCH.concat(APPS_LISTEN).find(function (a) { return a[1] === tv.app; }) || [0, 0, '#2B4A6B'])[2] : '#1B222C', html = pageTop('media', mediaVal() ? mediaVal().replace(/ now$/, '') : 'Nothing playing', '',
