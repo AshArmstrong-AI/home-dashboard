@@ -1902,5 +1902,14 @@
   setInterval(function () { var m = new Date().getMinutes(); if (m !== lastMin) { lastMin = m; if (V) paint(); } }, 1000);
   setInterval(function () { if (V && page === 'cameras' && !live && !document.hidden && V.cameras.some(function (c) { return !c.recorded && !c.snap; })) paint(); }, 10000);
   /* Pick up a new version after the nightly update without anyone touching the screen. */
-  var build = null; setInterval(function () { fetch('/api/version').then(function (r) { return r.json(); }).then(function (j) { if (build && j.commit && j.commit !== build) location.reload(); build = j.commit || build; }).catch(function () {}); }, 600000);
+  /* A new version reloads the page within a minute. The version is noted as the page opens: noting it later could miss an update in between.
+     It waits while someone is using the screen, so nothing is lost under their finger. */
+  var build = null, touched = 0; document.addEventListener('pointerdown', function () { touched = Date.now(); }, true);
+  function newer() {
+    fetch('/api/version', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
+      if (!j.commit) return; if (!build) { build = j.commit; return; }
+      if (j.commit !== build && Date.now() - touched > 20000 && !$('ask')) location.reload();
+    }).catch(function () {});
+  }
+  newer(); setInterval(newer, 60000);
 })();
