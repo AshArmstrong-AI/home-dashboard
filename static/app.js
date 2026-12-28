@@ -650,8 +650,9 @@
   function onFor(at) { var m = Math.max(1, Math.round((Date.now() / 1000 - at) / 60)); return m < 60 ? m + 'm' : Math.floor(m / 60) + 'h' + (m % 60 ? ' ' + m % 60 + 'm' : ''); }
   /* The TV, in its room's strip: on (and which app) or off. A tap opens Media, so a brush of the wall never turns it off.
      Switched off, it leaves the network and Home Assistant calls it unavailable: that is simply off. */
+  /* A TV outdoors is on the Media page only: Devices is for the house. */
   function tvGear() {
-    return V.media.filter(function (m) { return m.cat === 'video'; }).map(function (m) {
+    return V.media.filter(function (m) { return m.cat === 'video' && !/out|garden/i.test((V.room_floors || {})[m.area] || ''); }).map(function (m) {
       var n = String(m.name || 'TV'), on = isOn(m); if (m.area && n.toLowerCase().indexOf(m.area.toLowerCase() + ' ') === 0) n = n.slice(m.area.length + 1);
       return { kind: 'tv', entity: m.entity, name: n, area: m.area || '', floor: (V.room_floors || {})[m.area] || '', on: on, app: on && m.app && m.app !== 'Home screen' ? m.app : '' };
     });
@@ -843,9 +844,9 @@
       (!up.length ? 'Offline' : (on.length ? b ? b + '%' : 'On' : 'Off') + (up.length < L.length ? ' \u00b7 ' + (L.length - up.length) + ' offline' : '')) + '</span></button>';
   }
   function lightTiles(r) {
-    var M = mainOf(r).lights, X = r.lights.filter(function (l) { return M.indexOf(l) < 0; }), names = lightNames(r), called = function (l) { var n = names[r.lights.indexOf(l)]; return n === 'Dart' ? 'Dart Light' : n; }, last;
+    var M = mainOf(r).lights, X = r.lights.filter(function (l) { return M.indexOf(l) < 0; }), names = lightNames(r), called = function (l) { var n = names[r.lights.indexOf(l)]; return n; }, last;
     if (M.length > 1 && asOne({ name: r.name, lights: M })) { last = shortName(M[0].name, r.name).split(' ').pop(); M = [lightTile(M, last + 's', /pendant/i.test(last) ? 'pan' : '')]; }
-    else M = M.map(function (l) { return lightTile([l], M.length > 1 || /\b(dart|lamp|spot)/i.test(l.name) ? called(l) : 'Light'); });
+    else M = M.map(function (l) { return lightTile([l], M.length > 1 || /\b(lamp|spot)/i.test(l.name) ? called(l) : 'Light'); });
     var lamps = r.lights.filter(function (l) { return /\blamp$/i.test(l.name); }).length;
     return M.concat(X.map(function (l) { return lightTile([l], lamps === 1 && /\blamp$/i.test(l.name) ? 'Lamp' : called(l)); }));
   }
@@ -956,7 +957,7 @@
       (m.volume != null ? '<button class="ib' + (m.muted ? ' on' : '') + '" data-act="m_mute" data-v="' + (m.muted ? 0 : 1) + '" data-e="' + (m.vol_to || m.entity) + '" aria-label="Mute">' + ic('mute') + '</button>' +
         (function () {
           // The TV's own scale tops out at 25 here (20 is normal): the slider covers 0 to 25, shown as a percentage of that.
-          var cap = m.cat === 'video' ? TV_VOL_MAX : 100, pct = Math.min(100, Math.round(m.volume / cap * 100));
+          var cap = m.cat === 'video' && !m.adb ? TV_VOL_MAX : 100, pct = Math.min(100, Math.round(m.volume / cap * 100));
           return '<input type="range" class="blue" min="0" max="100" value="' + pct + '" style="--p:' + pct + '%" data-act="volume" data-cap="' + cap + '" data-e="' + (m.vol_to || m.entity) + '" aria-label="Volume"><span class="num vol">' + pct + '%</span>';
         })()
         : '<button class="ib" data-act="m_volume_down" data-e="' + (m.vol_to || m.entity) + '" aria-label="Volume down">' + ic('voldn') + '</button><button class="ib" data-act="m_volume_up" data-e="' + (m.vol_to || m.entity) + '" aria-label="Volume up">' + ic('volup') + '</button>') + '</div>';
@@ -1120,11 +1121,13 @@
     var p = function (r, a) { a = (a - 90) * Math.PI / 180; return (100 + r * Math.cos(a)).toFixed(2) + ' ' + (100 + r * Math.sin(a)).toFixed(2); };
     return 'M' + p(r1, a1) + ' L' + p(r2, a1) + ' A' + r2 + ' ' + r2 + ' 0 0 1 ' + p(r2, a2) + ' L' + p(r1, a2) + ' A' + r1 + ' ' + r1 + ' 0 0 0 ' + p(r1, a1) + 'Z';
   }
-  function boardSvg(visit, live) {
+  function boardSvg(visit, live, bd) {
     var now = {}; (visit || []).forEach(function (x) { var k = segKey(x.seg); if (k) now[k] = (now[k] || 0) + 1; });
     var lit = live ? '#F5B841' : 'rgba(245,184,65,.55)';
     var fill = function (k, base) { return now[k] ? lit : base; };
-    var out = '<svg class="dboard' + (live ? ' thr' : '') + '" viewBox="-12 -12 224 224" role="img" aria-label="Where this visit\u2019s darts landed">';
+    var out = '<svg class="dboard' + (live ? ' thr' : '') + (bd ? ' ringed' + (bd.awake ? '' : ' asleep') : '') + '" viewBox="' + (bd ? '-29 -29 258 258' : '-12 -12 224 224') + '" role="img" aria-label="Where this visit\u2019s darts landed">' +
+      // The ring light, as it is round the real board. A tap on it switches it.
+      (bd && bd.light_e ? '<g class="ringl' + (bd.light ? ' on' : '') + '" data-act="toggle" data-e="' + bd.light_e + '" role="button" aria-label="Ring light, ' + (bd.light ? 'on' : 'off') + '"><circle class="halo" cx="100" cy="100" r="121"/><circle class="tube" cx="100" cy="100" r="121"/><circle class="tap" cx="100" cy="100" r="119"/></g>' : '') + '<g class="face">';
     BOARD.forEach(function (n, i) {
       var a1 = i * 18 - 9, a2 = a1 + 18, dark = i % 2 === 0;
       var ring = [['S', 9.4, 58], ['T', 58, 63], ['S', 63, 92], ['D', 92, 98]];
@@ -1137,8 +1140,10 @@
     });
     out += '<circle cx="100" cy="100" r="9.4" fill="' + fill('SB', '#25473A') + '" stroke="#0B0E12" stroke-width=".6"' + (now.SB ? ' class="now"' : '') + '/>' +
       '<circle cx="100" cy="100" r="3.8" fill="' + fill('DB', '#5A2A2A') + '" stroke="#0B0E12" stroke-width=".6"' + (now.DB ? ' class="now"' : '') + '/>';
-    return out + '</svg>';
+    return out + '</g></svg>';
   }
+  /* What the board is doing, from Autodarts. */
+  var BOARD_SAYS = { throw: ['Ready to throw', 'ok'], takeout: ['Take your darts out', 'ok'], takeout_in_progress: ['Taking darts out', 'ok'], manual: ['Scoring by hand', 'ok'], starting: ['Starting', 'wait'], stopping: ['Stopping', 'wait'], calibrating: ['Calibrating', 'wait'], stopped: ['Stopped', ''], offline: ['Offline', 'bad'], error: ['Something is wrong', 'bad'] };
   function dartsSection(d, day) {
     var first = function (n) { return String(n).split(' ')[0]; };
     var board = d.every(function (x) { return first(x.name) === first(d[0].name); }) ? first(d[0].name) : '';
@@ -1148,27 +1153,30 @@
     var tot = v.reduce(function (a, x) { return a + (x.score || 0); }, 0);
     var slots = [0, 1, 2].map(function (k) { var x = v[k]; return '<span class="dart' + (x ? (live ? ' hit' : ' old') : '') + '">' + (x ? esc(x.seg === '?' ? '•' : x.seg) : '') + '</span>'; }).join('');
     var stat = function (val, label) { return '<div><b class="num">' + (val == null ? '–' : esc(String(val))) + '</b><span>' + label + '</span></div>'; };
-    var dartsToday = get(/darts today/i), c = day.counts || {};
-    return '<section class="card msec"><h2>' + ic('darts', 20) + 'Darts' + (board ? '<span class="small" style="font-weight:400;margin-left:6px">· ' + esc(board) + ' board</span>' : '') + '</h2>' +
-      '<div class="dgrid">' + boardSvg(v, live) +
+    var dartsToday = get(/darts today/i), c = day.counts || {}, bd = V.board, says = bd && bd.state ? BOARD_SAYS[bd.state] || [bd.state, ''] : null; if (bd) bd.awake = !says || says[1] === 'ok';
+    return '<section class="card msec"><h2>' + ic('darts', 20) + 'Darts' + (board ? '<span class="small" style="font-weight:400;margin-left:6px">· ' + esc(board) + ' board</span>' : '') + (says ? '<span class="bst ' + says[1] + '"><i></i>' + esc(says[0]) + '</span>' : '') + '</h2>' +
+      '<div class="dgrid">' + '<div class="dbw">' + boardSvg(v, live, bd) + (bd && bd.light_e ? '<button class="ringb' + (bd.light ? ' on' : '') + '" data-act="toggle" data-e="' + bd.light_e + '" aria-pressed="' + !!bd.light + '"' + (bd.light_off ? ' disabled' : '') + '>' + ic('bulb', 18) + '<span>' + (bd.light_off ? 'Light offline' : bd.light ? 'Light on' : 'Light off') + '</span></button>' : '') + '</div>' +
       '<div class="dright"><div class="dvisit' + (live ? ' thr' : '') + '"><div class="dv-h"><span class="small">' + (live ? 'This visit' : v.length ? 'Last visit' : (+dartsToday ? 'Ready' : 'No darts yet today')) + '</span><span class="num dtot">' + (v.length ? tot : '') + '</span></div>' +
       '<div class="dslots">' + slots + '</div></div>' +
       '<div class="dstats">' + stat(dartsToday || 0, 'Darts today') + stat(c.T || 0, 'Trebles') + stat(c.B || 0, 'Bulls') +
       stat(day.max || 0, '180s') + stat(day.visits ? day.best : null, 'Best visit') + stat(day.avg, 'Visit average') + '</div></div></div></section>';
   }
+  /* One TV, filling its half of the top of Media: what is on, and its controls. */
+  function tvPanel(m) {
+    var on = isOn(m), app = on && m.app && m.app !== 'Home screen' ? m.app : '', c = (APPS_WATCH.concat(APPS_LISTEN).find(function (a) { return a[1] === app; }) || [0, 0, on ? '#2B4A6B' : '#1B222C'])[2], pic = on && m.picture ? picUrl(m.picture) : '';
+    var what = !on ? 'Off' : m.title || app || (m.app === 'Home screen' ? 'Home screen' : 'On'), sub = on ? [m.artist, m.title && app && app !== m.title ? app : ''].filter(Boolean).join(' \u00b7 ') || (m.state === 'playing' ? 'Playing' : m.state === 'paused' ? 'Paused' : '') : m.area && m.name.indexOf(m.area) < 0 ? m.area : '';
+    return '<section class="tvp' + (on ? ' on' : '') + '" style="--c:' + c + '">' + (pic ? '<img class="tvp-bg" src="' + esc(pic) + '" alt="">' : '') +
+      '<header><span>' + ic('media', 18) + '<b>' + esc(m.name) + '</b></span><button class="ib' + (on ? ' on' : '') + '" data-act="m_toggle" data-e="' + m.entity + '" aria-label="Turn ' + esc(m.name) + (on ? ' off' : ' on') + '">' + ic('power', 22) + '</button></header>' +
+      '<div class="tvp-w"><b class="num">' + esc(what) + '</b><span>' + esc(sub) + '</span></div>' + (on ? ctrlRow(m, false, m.volume != null ? ['', ''] : null) : '') + '</section>';
+  }
   function pgMedia() {
     var by = function (c) { return V.media.filter(function (x) { return x.cat === c; }); };
-    var tvs = by('video'), music = by('music');
-    var tv = pickTv(), more = tvs.filter(function (x) { return x !== tv && x.area !== (tv || {}).area && isOn(x); });
+    var tvs = by('video'), music = by('music'), tv = null, panels = [];
     if (!V.media.length) return pageTop('media', 'Nothing here yet', '') + '<div class="empty">No TVs, speakers or consoles found yet.</div>';
-    // Watch: the TV, with the four apps underneath
-    var tvc = tv && isOn(tv) ? (APPS_WATCH.concat(APPS_LISTEN).find(function (a) { return a[1] === tv.app; }) || [0, 0, '#2B4A6B'])[2] : '#1B222C', html = pageTop('media', mediaVal() ? mediaVal().replace(/ now$/, '') : 'Nothing playing', '',
-      { css: 'background:linear-gradient(160deg,rgba(7,9,12,.42),rgba(7,9,12,.66)),' + tvc, bg: tv && isOn(tv) && tv.picture ? '<img class="blur" src="' + esc(picUrl(tv.picture)) + '" alt="">' : '', body: '' }).replace(/<div class="ph-t">.*?<\/div><\/div><\/section>/, '');
-    if (!tv) html += '</section>'; else html += playerCard(tv, 'video', {}) +
-      (tv.adb ? '' : '<div class="apps four">' + APPS_WATCH.map(function (a) {
-        var cur = isOn(tv) && tv.app === a[1];
-        return '<button class="appt' + (cur ? ' cur' : '') + '" style="--c:' + a[2] + '"' + (cur ? ' disabled' : ' data-act="' + (isOn(tv) ? 'm_launch' : 'm_toggle') + '" data-e="' + tv.entity + '" data-app="' + a[0] + '"') + '><span>' + esc(a[1]) + '</span>' + (cur ? '<i class="small">On now</i>' : '') + '</button>';
-      }).join('') + '</div>') + '</section>' + more.map(devCard).join('') + notConnected();
+    // Watch: one TV for each room, the living room's first
+    tvs.forEach(function (x) { if (!panels.some(function (y) { return y.area === x.area; })) panels.push(tvs.find(function (y) { return y.area === x.area && y.remote; }) || x); });
+    tv = panels.find(function (x) { return isOn(x) && (x.app === 'Spotify' || x.app === 'YouTube Music'); }) || panels[0] || null;
+    var html = pageTop('media', '', '', { css: 'background:none' }).replace(/<div class="ph-t">.*?<\/div><\/div><\/section>/, '') + (panels.length ? '<div class="tvs' + (panels.length > 1 ? ' pair' : '') + '">' + panels.map(tvPanel).join('') + '</div>' : '') + '</section>' + notConnected();
     // Listen: Spotify (or YouTube Music) playing on the TV, or any speaker Home Assistant knows
     var musicOnTv = tv && isOn(tv) && (tv.app === 'Spotify' || tv.app === 'YouTube Music');
     var speaker = music.find(active) || music.find(isOn) || music[0];

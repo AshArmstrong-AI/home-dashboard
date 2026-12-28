@@ -1294,6 +1294,16 @@ def dinner_loop():
             print('dinner: %r' % ex, flush=True)
         time.sleep(2)
 
+def ring_light(S):
+    return next((e for e in sorted(S) if e.startswith('light.') and re.search(r'\bdart(board|s)? ?light\b|\bring light\b', (S[e].get('attributes') or {}).get('friendly_name') or '', re.I)), '')
+
+def dart_board(S):
+    """The board itself: whether its cameras are watching, and its ring light."""
+    b = DART_BASE.get('base'); st = (S.get(b + 'detection_status') or {}).get('state') if b else None; e = ring_light(S)
+    if not st and not e:
+        return None
+    return {'state': 'offline' if st in ('unavailable', 'unknown') else st, 'light_e': e, 'light': S[e]['state'] == 'on' if e else None, 'light_off': bool(e) and S[e]['state'] == 'unavailable'}
+
 def find_dart_base(states):
     last = next((e for e in states if e.startswith('sensor.') and e.endswith('_last_dart')), None)
     DART_BASE['base'] = last[:-len('last_dart')] if last else None
@@ -1422,7 +1432,8 @@ def build():
 
     # Lights, grouped into rooms by area. Light groups (Hue rooms, HA groups) become the room's master switch.
     rooms = {}
-    lights = [s for e, s in S.items() if e.startswith('light.')]
+    ring = ring_light(S)            # the dartboard's own light belongs to the board on the Gaming page, not to a room
+    lights = [s for e, s in S.items() if e.startswith('light.') and e != ring]
     members, home_of = set(), {}
     for s in lights:
         m = s['attributes'].get('entity_id')
@@ -1501,7 +1512,7 @@ def build():
               'video' if ('app_id' in a or re.search(r'\btv\b|_tv|television|chromecast|fire|roku|apple_tv|shield', nm)) else 'music'
         media.append({'entity': e, 'name': a.get('friendly_name', e), 'state': s['state'], 'area': A.get(e, ''), 'remote': 'app_id' in a, 'cat': cat,
                       'title': title, 'artist': a.get('media_artist') or a.get('media_series_title') or '',
-                      'volume': round((a.get('volume_level') or 0) * 100) if a.get('volume_level') is not None and 'adb_response' not in a else None,  # a stick's own level says nothing about the TV's
+                      'volume': round((a.get('volume_level') or 0) * 100) if a.get('volume_level') is not None else None,  # a stick has its own level for a Bluetooth headset, so its slider is real too
                       'muted': bool(a.get('is_volume_muted')), 'source': a.get('source'), 'sources': (a.get('source_list') or [])[:30],
                       # A Fire TV's picture is a screenshot, black in most apps: the app's name says more.
                       'adb': 'adb_response' in a, 'picture': '' if 'adb_response' in a else a.get('entity_picture') or '', 'app': app, 'album': a.get('media_album_name') or '',
@@ -1664,6 +1675,7 @@ def build():
             'cameras': cameras(S), 'gear': gear(S) + machines(), 'air': room_air(S), 'boys': TT['now'],
             'fryer': {'baskets': sorted(FRYER['baskets'].values(), key=lambda b: b['n']), 'sync': FRYER['sync'], 'floor': next((f for f in (place(e) for e in S if 'air_fryer' in e or 'airfryer' in e) if f), ''), 'area': next((STATE['areas'][e] for e in S if re.search('air_?fryer', e) and STATE['areas'].get(e)), '')} if FRYER['seen'] else None,
             'echos': echos,
+            'board': dart_board(S) if darts else None,
             'dart_day': {'visit': DARTS.get('visit', []), 'last': DARTS.get('last_visit'), 'visits': len(DARTS.get('visits', [])),
                          'best': max(DARTS.get('visits') or [0]), 'counts': DARTS.get('counts', {}), 'avg': round(sum(DARTS['visits']) / len(DARTS['visits']), 1) if DARTS.get('visits') else None,
                          'tons': sum(1 for v in DARTS.get('visits', []) if v >= 100), 'max': sum(1 for v in DARTS.get('visits', []) if v == 180)} if darts else None}
