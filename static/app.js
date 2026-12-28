@@ -838,6 +838,11 @@
     var line = function (b) { var left = Math.round((Date.parse(b.end) - now) / 60000); return '<span class="fb"><i class="num">' + (left >= 1 ? left : '<1') + '</i><span>min left<br>' + (f.sync ? 'Both baskets' : 'Basket ' + b.n) + (b.set_temp ? ' \u00b7 ' + Math.round(b.set_temp) + '\u00b0' : '') + '</span></span>'; };
     return '<div class="rt set hot' + (B.length ? ' cooking' : '') + '"><span class="rt-i">' + ic('fryer', 24) + '</span>' + (B.length ? '<span class="fbs">' + B.map(line).join('') + '</span>' : '') + '<b>Air fryer</b><span class="ls">' + (B.length ? 'Cooking' : done ? 'Finished' : 'Off') + '</span></div>';
   }
+  /* Rows on the wall, three tiles wide: a room with one thing beside it takes two of them, and a lone tile fills the third. */
+  function rowsOf(h) {
+    var all = (h.match(/class="lr multi[^"]*"/g) || []), duo = all.filter(function (c) { return / duo/.test(c) && !/ hotg| sc/.test(c); }).length;
+    return all.length + Math.ceil(Math.max(0, singles(h) - duo) / 3);
+  }
   function singles(h) { var t = document.createElement('div'); t.innerHTML = h; return [].filter.call(t.children, function (c) { return !c.classList.contains('multi'); }).length; }
   function pgDevices() {
     // By floor, then by room: a room's lights and appliances sit together in one strip, headed by the room.
@@ -858,7 +863,7 @@
       body += left.map(gearRow).join('') + (fry ? fryerTile() : '') + off;
       if (!body) return;
       var note = [on.length ? on.length + ' room' + (on.length > 1 ? 's' : '') + ' lit' : '', gone.length ? gone.length + ' offline' : ''].filter(Boolean).join(' \u00b7 ');
-      html += '<section class="dv' + (P.live.length + bare.length > 2 ? ' dn' : '') + '" style="--n:' + ((body.match(/class="lr multi/g) || []).length + Math.ceil(singles(body) / 3)) + '"><div class="floor-h"><h2>' + esc(x || (known ? 'Elsewhere' : 'Rooms')) + '</h2><span class="small">' + note + '</span>' +
+      html += '<section class="dv' + (P.live.length + bare.length > 2 ? ' dn' : '') + '" style="--n:' + rowsOf(body) + '"><div class="floor-h"><h2>' + esc(x || (known ? 'Elsewhere' : 'Rooms')) + '</h2><span class="small">' + note + '</span>' +
         (on.length ? '<button class="btn" data-act="room" data-on="0" data-ents="' + esc([].concat.apply([], live.map(function (r) { return r.entities; })).join(',')) + '">Lights off</button>' : '') + '</div><div class="tiles">' + body + '</div></section>';
     });
     var low = (V.air || []).filter(function (a) { return a.low != null; });
