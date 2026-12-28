@@ -757,7 +757,8 @@ def dry_look(S):
         A = STATE.get('areas') or {}; F = STATE.get('floors') or {}; me = next((g['area'] for g in gear(S) if g['kind'] == 'wash'), '')
         ents = {}
         for e, r, k in air_sensors(S):
-            if F.get(r) == F.get(me): ents.setdefault(r, {}).setdefault(k, e)
+            # Not the hallway: its sensor is another make, and a few per cent between makes is as much as this has to tell apart.
+            if F.get(r) == F.get(me) and not re.search(r'hall|landing|porch', r, re.I): ents.setdefault(r, {}).setdefault(k, e)
         ents = {r: x for r, x in ents.items() if 't' in x and 'h' in x}
         if me not in ents or len(ents) < 2:
             DRY.update(word='', pct=None); return
