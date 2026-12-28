@@ -736,6 +736,8 @@ def machines():
     return [{'entity': k, 'kind': 'machine', 'name': n, 'area': room, 'floor': fl if room else '', 'mins': m, 'end': round(RUNNING[k] + m * 60) if k in RUNNING else None} for k, (n, m) in MACHINES.items()]
 
 WASHING = 'input_boolean.washing'
+# On while a babysitter or visitor is in, so the lights do not go off when the family is out (Home Assistant does that part).
+VISITOR = 'input_boolean.someone_else_is_home'
 AIRER = re.compile(r'airer|clothes|dryer', re.I)
 
 def gear(S):
@@ -1579,7 +1581,7 @@ def build():
             'solar': solar, 'battery': battery, 'system': system, 'weather': weather, 'power': power, 'house': house, 'house_v': house_v, 'windows': CFG.get('windows') or [], 'every_room': STATE.get('every_room', []), 'room_floors': {r: (STATE.get('floors') or {}).get(r, '') for r in STATE.get('every_room', [])}, 'night': dict(NIGHT, **(CFG.get('night') or {})), 'darts': darts, 'timetable': CFG.get('timetable_url') or '',
             'dinner': dinner_view(), 'echo_recent': ECHO_RECENT, 'played': PLAYED[:12], 'night_usual': dict(NIGHT, **(CFG.get('night') or {}))['usual'] or USUAL['watts'], 'night_auto': USUAL['watts'],
             'shopping': {'items': SHOP['items']} if SHOP['entity'] else None,
-            'cameras': cameras(S), 'gear': gear(S) + machines(), 'air': room_air(S), 'boys': TT['now'],
+            'cameras': cameras(S), 'gear': gear(S) + machines(), 'visitor': (S.get(VISITOR) or {}).get('state') if (S.get(VISITOR) or {}).get('state') in ('on', 'off') else None, 'air': room_air(S), 'boys': TT['now'],
             'fryer': {'baskets': sorted(FRYER['baskets'].values(), key=lambda b: b['n']), 'sync': FRYER['sync'], 'floor': next((f for f in (place(e) for e in S if 'air_fryer' in e or 'airfryer' in e) if f), ''), 'area': next((STATE['areas'][e] for e in S if re.search('air_?fryer', e) and STATE['areas'].get(e)), '')} if FRYER['seen'] else None,
             'echos': echos,
             'dart_day': {'visit': DARTS.get('visit', []), 'last': DARTS.get('last_visit'), 'visits': len(DARTS.get('visits', [])),
@@ -2182,6 +2184,8 @@ def do_action(b):
             if link:
                 return call('media_player', 'play_media', {'entity_id': e, 'media_content_type': 'url', 'media_content_id': link})
             return call('media_player', 'play_media', {'entity_id': e, 'media_content_type': 'app', 'media_content_id': app})
+    if e == VISITOR and act in ('visitor_on', 'visitor_off'):
+        return call('input_boolean', 'turn_' + act[8:], {'entity_id': e})
     if e == WASHING and e in S and act in ('wash_up', 'wash_down'):
         return call('input_boolean', 'turn_on' if act == 'wash_up' else 'turn_off', {'entity_id': e})
     outlet = d == 'switch' and ((S.get(e) or {}).get('attributes') or {}).get('device_class') == 'outlet'
