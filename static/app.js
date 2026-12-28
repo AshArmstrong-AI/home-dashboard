@@ -872,8 +872,7 @@
     var dead = function (r) { return r.lights.length && !r.any_on && r.lights.every(function (l) { return l.unavailable; }); };
     var live = V.rooms.filter(function (r) { return !dead(r); }), gone = V.rooms.filter(dead);
     o.body = art ? '<div class="hh-house"><span><img class="hf-art" src="' + art + '" alt="The house">' + winImgs(winLevel) + '</span></div>' : '';
-    var vis = V.visitor === 'on';
-    o.right = '<div class="ph-r">' + (V.visitor ? '<button class="btn vis' + (vis ? ' on' : '') + '" data-act="visitor" aria-pressed="' + vis + '">' + (vis ? 'Someone else is home' : 'Someone else home?') + '</button>' : '') + (V.lights_on ? '<button class="btn pri" data-act="all_off">All off</button>' : '') + '</div>';
+    o.right = V.lights_on ? '<button class="btn pri" data-act="all_off">All off</button>' : '';
     var room = function (r, kin) {
       kin = kin || []; var all = lightNames(r), mn = mainOf(r), apart = mn.lights.length > 1 && !asOne(mn) && mn.lights.some(function (l) { return !l.unavailable; });
       var subs = r.lights.filter(function (l) { return l.extra || apart; }), names = subs.map(function (l) { return all[r.lights.indexOf(l)]; }), split = subs.length, many = split || kin.length, num = split + kin.length;
@@ -1818,7 +1817,6 @@
     var a = b.dataset.act, e = b.dataset.e;
     if (a === 'toggle') { var nowOn = b.classList.toggle('on'), ls = b.querySelector('.ls'); if (ls) ls.textContent = nowOn ? 'On' : 'Off'; act({ entity: e, action: 'toggle' }); }
     else if (a === 'room') { b.classList.toggle('on'); act({ action: 'room', on: b.dataset.on === '1', entities: b.dataset.ents.split(',') }); }
-    else if (a === 'visitor') { var vOn = V.visitor !== 'on'; act({ action: vOn ? 'visitor_on' : 'visitor_off', entity: 'input_boolean.someone_else_is_home' }).then(function (ok) { if (ok) toast(vOn ? 'Lights stay on while you are out' : 'Lights go off when you are both out'); }); }
     else if (a === 'all_off') { act({ action: 'all_lights_off' }); toast('Turning every light off'); }
     else if (a === 'scene') { act({ entity: e, action: 'on' }); toast(b.textContent + ' on'); }
     else if (a === 'more') moreOpen();
