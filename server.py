@@ -1361,6 +1361,9 @@ def build():
              if not s['attributes'].get('is_hue_group') and isinstance(s['attributes'].get('entity_id'), list) and s['attributes']['entity_id']
              and all(m in S and m in hidden for m in s['attributes']['entity_id'])}
     inside = {m for ms in pairs.values() for m in ms}
+    # With no power, a group no longer says which lights are its members. They are still hidden, so its room shows the group alone.
+    lost = {A.get(s['entity_id']) for s in lights if s['state'] == 'unavailable' and s['entity_id'] not in hidden and not s['attributes'].get('entity_id') and not s['attributes'].get('is_hue_group')} - {None, ''}
+    inside |= {s['entity_id'] for s in lights if s['entity_id'] in hidden and A.get(s['entity_id']) in lost}
     for s in sorted(lights, key=lambda s: s['attributes'].get('friendly_name', s['entity_id'])):
         e = s['entity_id']; a = s['attributes']; area = A.get(e) or home_of.get(e) or 'Other'
         if e in inside:
