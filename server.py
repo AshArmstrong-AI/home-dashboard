@@ -1580,7 +1580,7 @@ def build():
 
     return {'ok': ok, 'error': err, 'updated': upd, 'now': now().isoformat(timespec='seconds'), 'rooms': room_list, 'lights_on': lights_on,
             'media': media, 'bins': bins, 'calendars': cals, 'agenda': agenda, 'elec': elec, 'gas': gas, 'energy': ENERGY['view'], 'payback': {'cost': SOLAR_COST},
-            'solar': solar, 'battery': battery, 'system': system, 'weather': weather, 'power': power, 'house': house, 'house_v': house_v, 'windows': CFG.get('windows') or [], 'every_room': STATE.get('every_room', []), 'room_floors': {r: (STATE.get('floors') or {}).get(r, '') for r in STATE.get('every_room', [])}, 'night': dict(NIGHT, **(CFG.get('night') or {})), 'darts': darts, 'timetable': CFG.get('timetable_url') or '',
+            'solar': solar, 'battery': battery, 'system': system, 'weather': weather, 'power': power, 'house': house, 'house_v': house_v, 'windows': CFG.get('windows') or [], 'every_room': STATE.get('every_room', []), 'room_floors': {r: (STATE.get('floors') or {}).get(r, '') for r in set(STATE.get('every_room', [])) | set((STATE.get('areas') or {}).values()) if r}, 'night': dict(NIGHT, **(CFG.get('night') or {})), 'darts': darts, 'timetable': CFG.get('timetable_url') or '',
             'dinner': dinner_view(), 'echo_recent': ECHO_RECENT, 'played': PLAYED[:12], 'night_usual': dict(NIGHT, **(CFG.get('night') or {}))['usual'] or USUAL['watts'], 'night_auto': USUAL['watts'],
             'shopping': {'items': SHOP['items']} if SHOP['entity'] else None,
             'cameras': cameras(S), 'gear': gear(S) + machines(), 'air': room_air(S), 'boys': TT['now'],

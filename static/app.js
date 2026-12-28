@@ -534,19 +534,10 @@
     if (a.t == null && a.h == null) return '<span class="rt-a off">No reading</span>';
     return '<span class="rt-a num"><b>' + (a.t == null ? '\u2013' : a.t.toFixed(1)) + '\u00b0</b>' + (a.h == null ? '' : '<i' + (a.h >= 70 ? ' class="wet"' : '') + '>' + ic('drop', 12) + Math.round(a.h) + '%</i>') + '</span>';
   }
-  function airTile(a) { return '<div class="rt set air">' + '<span class="rt-i">' + ic(roomIcon(a.room), 24) + '</span>' + airTag(a.room) + '<b>' + esc(a.room) + '</b><span class="ls">' + (a.low != null ? 'Battery ' + a.low + '%' : a.h >= 70 ? 'Damp' : a.wait ? wantsAir(a.room) ? '' : 'Not smart yet' : 'Sensor') + '</span></div>'; }
-  /* A backlight is an extra beside the room's own light. The room's tile is the main light only; until that is smart, the tile just says so. */
+  /* A lamp or a backlight is a light of its own, apart from the room's main light. */
   function mainOf(r) {
     var M = r.lights.filter(function (l) { return !l.extra; }); if (M.length === r.lights.length) return r;
     return Object.assign({}, r, { lights: M, entities: M.map(function (l) { return l.entity; }), any_on: M.some(function (l) { return l.on; }), none: !M.length });
-  }
-  function roomTile(r) {
-      r = mainOf(r);
-      if (r.none) return '<div class="rt set nolight"><span class="rt-i">' + ic(roomIcon(r.name), 24) + '</span>' + airTag(r.name) + '<b>' + esc(r.name) + '</b><span class="ls">Not smart yet</span></div>';
-      var L = r.lights.filter(function (l) { return !l.unavailable; }), dm = L.filter(function (l) { return l.dim; }), lit = dm.filter(function (l) { return l.on; });
-      var b = lit.length ? Math.round(lit.reduce(function (t, l) { return t + l.brightness; }, 0) / lit.length) : 0, off = r.lights.length && !L.length;
-      return '<button class="rt' + (r.any_on ? ' on' : '') + '" data-act="room" data-on="' + (r.any_on ? 0 : 1) + '" data-ents="' + esc(r.entities.join(',')) + '" aria-pressed="' + !!r.any_on + '"' + (off ? ' disabled' : '') +
-        (dm.length ? ' data-dim="' + b + '" data-dents="' + esc((lit.length ? lit : dm).map(function (l) { return l.entity; }).join(',')) + '" style="--b:' + (r.any_on ? b || 100 : 0) + '%"' : ' style="--b:' + (r.any_on ? 100 : 0) + '%"') + '><span class="rt-i">' + ic(roomIcon(r.name), 24) + '</span>' + airTag(r.name) + '<b>' + esc(r.name) + '</b><span class="ls">' + (off ? 'Offline' : (r.any_on ? (b ? b + '%' : 'On') : 'Off') + (asOne(r) && L.length < r.lights.length ? ' \u00b7 ' + (r.lights.length - L.length) + ' offline' : '')) + '</span></button>';
   }
   /* The same picture, words and video as the top of the Cameras page. */
   function homeDoor() {
@@ -835,59 +826,71 @@
     var f = V.fryer; if (!f) return '';
     var now = Date.now(), B = f.baskets.filter(function (b) { return b.cooking && b.end; }), done = f.baskets.some(function (b) { return b.done_at && now - Date.parse(b.done_at) < 600000; });
     if (f.sync) B = B.slice(0, 1);
-    var line = function (b) { var left = Math.round((Date.parse(b.end) - now) / 60000); return '<span class="fb"><i class="num">' + (left >= 1 ? left : '<1') + '</i><span>min left<br>' + (f.sync ? 'Both baskets' : 'Basket ' + b.n) + (b.set_temp ? ' \u00b7 ' + Math.round(b.set_temp) + '\u00b0' : '') + '</span></span>'; };
-    return '<div class="rt set hot' + (B.length ? ' cooking' : '') + '"><span class="rt-i">' + ic('fryer', 24) + '</span>' + (B.length ? '<span class="fbs">' + B.map(line).join('') + '</span>' : '') + '<b>Air fryer</b><span class="ls">' + (B.length ? 'Cooking' : done ? 'Finished' : 'Off') + '</span></div>';
+    // It keeps its place and size while it cooks: the minutes left are the word under its name.
+    var mins = B.map(function (b) { var m = Math.round((Date.parse(b.end) - now) / 60000); return m >= 1 ? m : '<1'; }).filter(function (m, i, A) { return A.indexOf(m) === i; });
+    return '<div class="rt set' + (B.length ? ' heat' : '') + '"><span class="rt-i">' + ic('fryer', 24) + '</span><b>Air fryer</b><span class="ls">' + (B.length ? esc(mins.join(' & ')) + (mins.length > 1 ? ' min' : ' min left') : done ? 'Finished' : 'Off') + '</span></div>';
   }
-  /* Rows on the wall, three tiles wide: a room with one thing beside it takes two of them, and a lone tile fills the third. */
-  function rowsOf(h) {
-    var all = (h.match(/class="lr multi[^"]*"/g) || []), duo = all.filter(function (c) { return / duo/.test(c) && !/ hotg| sc/.test(c); }).length;
-    return all.length + Math.ceil(Math.max(0, singles(h) - duo) / 3);
+  /* One light, or several fittings used as one (the pendants): tap to switch, slide to dim. */
+  function lightTile(L, name, icon) {
+    var up = L.filter(function (l) { return !l.unavailable; }), on = up.filter(function (l) { return l.on; }), dm = up.filter(function (l) { return l.dim; }), lit = dm.filter(function (l) { return l.on; });
+    var b = lit.length ? Math.round(lit.reduce(function (n, l) { return n + l.brightness; }, 0) / lit.length) : 0, ids = function (A) { return esc(A.map(function (l) { return l.entity; }).join(',')); };
+    return '<button class="dt lgt' + (on.length ? ' on' : '') + '" data-act="room" data-on="' + (on.length ? 0 : 1) + '" data-ents="' + ids(L) + '" aria-pressed="' + !!on.length + '"' + (up.length ? '' : ' disabled') +
+      (dm.length ? ' data-dim="' + b + '" data-dents="' + ids(lit.length ? lit : dm) + '"' : '') + ' style="--b:' + (on.length ? b || 100 : 0) + '%"><span class="rt-i">' + ic(icon || 'bulb', 24) + '</span><b>' + esc(name) + '</b><span class="ls">' +
+      (!up.length ? 'Offline' : (on.length ? b ? b + '%' : 'On' : 'Off') + (up.length < L.length ? ' \u00b7 ' + (L.length - up.length) + ' offline' : '')) + '</span></button>';
   }
-  function singles(h) { var t = document.createElement('div'); t.innerHTML = h; return [].filter.call(t.children, function (c) { return !c.classList.contains('multi'); }).length; }
+  function lightTiles(r) {
+    var M = mainOf(r).lights, X = r.lights.filter(function (l) { return M.indexOf(l) < 0; }), names = lightNames(r), called = function (l) { var n = names[r.lights.indexOf(l)]; return n === 'Dart' ? 'Dart Light' : n; }, last;
+    if (M.length > 1 && asOne({ name: r.name, lights: M })) { last = shortName(M[0].name, r.name).split(' ').pop(); M = [lightTile(M, last + 's', /pendant/i.test(last) ? 'pan' : '')]; }
+    else M = M.map(function (l) { return lightTile([l], M.length > 1 || /\b(dart|lamp|spot)/i.test(l.name) ? called(l) : 'Light'); });
+    var lamps = r.lights.filter(function (l) { return /\blamp$/i.test(l.name); }).length;
+    return M.concat(X.map(function (l) { return lightTile([l], lamps === 1 && /\blamp$/i.test(l.name) ? 'Lamp' : called(l)); }));
+  }
+  /* A room is a box: its name, temperature and humidity along the top, and everything in it as equal tiles inside. */
+  function bucket(name, T, scenes) {
+    var n = T.length, w = Math.max(1, Math.min(4, n));
+    return { w: w, h: Math.max(1, Math.ceil(n / 4)) + (scenes ? 1 : 0), n: n, html: '<section class="bk w' + w + (n > 4 || scenes ? ' tall' : '') + '" style="--h:' + (Math.max(1, Math.ceil(n / 4)) + (scenes ? 1 : 0)) + '"><header>' + ic(roomIcon(name), 18) + '<h3>' + esc(name) + '</h3>' + airTag(name) + '</header>' +
+      (n ? '<div class="bk-d">' + T.join('').replace(/class="rt /g, 'class="dt ') + '</div>' : '<p>Nothing smart yet</p>') + (scenes || '') + '</section>' };
+  }
+  /* How many rows of four the boxes make, so each floor gets its share of the wall. */
+  function rowsOf(B) {
+    var R = []; B.forEach(function (b) { for (var y = 0; y < b.h; y++) { if (b.h > 1) { R.push(4); continue; } var i = R.findIndex(function (u) { return u + b.w <= 4; }); if (i < 0) R.push(b.w); else R[i] += b.w; } }); return R.length;
+  }
   function pgDevices() {
-    // By floor, then by room: a room's lights and appliances sit together in one strip, headed by the room.
-    var P = lightParts(), G = tvGear().concat(V.gear || []), f = V.fryer, cooking = f && f.baskets.some(function (b) { return b.cooking && b.end; }), F = [], html = '';
-    var add = function (x) { if (F.indexOf(x || '') < 0) F.push(x || ''); };
-    V.rooms.forEach(function (r) { add(r.floor); }); G.forEach(function (g) { add(g.floor); }); var bare = (V.air || []).concat((V.every_room || []).filter(function (n) { return (wantsAir(n) || /landing|hall/i.test(n)) && !airOf(n); }).map(function (n) { return { room: n, floor: (V.room_floors || {})[n] || '', t: null, h: null, low: null, wait: true }; })).filter(function (a) { return !V.rooms.some(function (r) { return r.name === a.room; }); }); bare.forEach(function (a) { add(a.floor); }); if (f) add(f.floor);
-    F.sort(function (a, b) { return (a ? 0 : 1) - (b ? 0 : 1); });
-    var known = F.some(Boolean);
+    // By floor, then by room. The fullest rooms come first and landings last, so the boxes pack without gaps and never move when something is switched.
+    var P = lightsTop(), left = tvGear().concat(V.gear || []), f = V.fryer, floors = V.room_floors || {}, names = [], html = '';
+    var add = function (n) { if (n && names.indexOf(n) < 0) names.push(n); };
+    V.rooms.forEach(function (r) { add(r.name); }); (V.every_room || []).forEach(function (n) { if (wantsAir(n) || /landing|hall/i.test(n)) add(n); }); (V.air || []).forEach(function (a) { add(a.room); }); left.forEach(function (g) { add(g.area); }); if (f) add(f.area);
+    // Landings share a box, as there is little in them.
+    var land = names.filter(function (n) { return /landing/i.test(n); }), one = land.length > 1; if (one) { names = names.filter(function (n) { return land.indexOf(n) < 0; }); names.push('Landings'); }
+    var B = names.map(function (n) {
+      var r = V.rooms.filter(function (x) { return x.name === n; })[0], T = r ? lightTiles(r) : [];
+      if (one && n === 'Landings') {
+        var A = V.rooms.filter(function (x) { return land.indexOf(x.name) >= 0; }).sort(function (a, b) { return a.name.length - b.name.length; }), all = function (k) { return [].concat.apply([], A.map(function (x) { return x[k]; })); };
+        T = A.map(function (x) { var s = x.name.replace(/\s*landing\s*/i, ''); return lightTile(x.lights, s ? s + 's' : 'Stairs'); });
+        if (A.length) r = { name: n, floor: A[0].floor, lights: all('lights'), entities: all('entities'), scenes: all('scenes'), any_on: A.some(function (x) { return x.any_on; }) };
+      }
+      T = T.concat(left.filter(function (g) { return g.area === n || one && n === 'Landings' && land.indexOf(g.area) >= 0; }).map(gearRow)); if (f && f.area === n) T.push(fryerTile());
+      var sc = r && r.scenes.length ? '<div class="scenes">' + r.scenes.map(function (x) { return '<button class="scene" data-act="scene" data-e="' + x.entity + '">' + esc(x.name) + '</button>'; }).join('') + '</div>' : '';
+      var b = bucket(n, T, sc); b.r = r; b.last = /landing/i.test(n) ? 1 : 0; b.kid = /['\u2019]s room$/i.test(n) ? 1 : 0; b.own = /^our\b/i.test(n) ? 1 : 0; b.floor = r && r.floor || floors[n] || ((V.air || []).filter(function (a) { return a.room === n; })[0] || {}).floor || ''; return b;
+    });
+    var stray = left.filter(function (g) { return !g.area; }).map(gearRow); if (f && !f.area) stray.push(fryerTile()); if (stray.length) { var s = bucket('No room set', stray); s.floor = ''; B.push(s); }
+    var F = []; B.forEach(function (b) { if (F.indexOf(b.floor) < 0) F.push(b.floor); }); F.sort(function (a, b) { return (a ? 0 : 1) - (b ? 0 : 1); });
     F.forEach(function (x) {
-      var here = function (r) { return (r.floor || '') === x; }, live = P.live.filter(here), gone = P.gone.filter(here), empty = bare.filter(here), left = G.filter(here), fry = f && here(f) ? f.area || '-' : '';
-      // Takes what belongs to a room out of what is still to be placed.
-      var kin = function (name) { var L = left.filter(function (g) { return g.area === name; }).map(gearRow); left = left.filter(function (g) { return g.area !== name; }); if (fry === name) { L[cooking ? 'unshift' : 'push'](fryerTile()); fry = ''; } return L; };
-      var strip = function (head, L) { return L.length ? '<section class="lr multi' + kinCls(L.length, L) + '">' + head + '<div class="lts">' + L.join('') + '</div></section>' : head; };
-      var on = live.filter(function (r) { return r.any_on; }), one = [], some = [], put = function (h) { (/^<section class="lr multi/.test(h) ? some : one).push(h); };
-      live.forEach(function (r) { put(P.room(r, kin(r.name))); }); empty.forEach(function (r) { put(strip(airTile(r), kin(r.room))); });
-      var body = one.join('') + some.join(''), off = gone.map(function (r) { var L = kin(r.name); return L.length ? strip(roomTile(r), L) : P.none(r); }).join('');
-      left.map(function (g) { return g.area; }).concat(fry && fry !== '-' ? [fry] : []).filter(function (n, i, A) { return n && A.indexOf(n) === i; }).forEach(function (n) { body += strip(airTile({ room: n, wait: true }), kin(n)); });
-      body += left.map(gearRow).join('') + (fry ? fryerTile() : '') + off;
-      if (!body) return;
-      var note = [on.length ? on.length + ' room' + (on.length > 1 ? 's' : '') + ' lit' : '', gone.length ? gone.length + ' offline' : ''].filter(Boolean).join(' \u00b7 ');
-      html += '<section class="dv' + (P.live.length + bare.length > 2 ? ' dn' : '') + '" style="--n:' + rowsOf(body) + '"><div class="floor-h"><h2>' + esc(x || (known ? 'Elsewhere' : 'Rooms')) + '</h2><span class="small">' + note + '</span>' +
-        (on.length ? '<button class="btn" data-act="room" data-on="0" data-ents="' + esc([].concat.apply([], live.map(function (r) { return r.entities; })).join(',')) + '">Lights off</button>' : '') + '</div><div class="tiles">' + body + '</div></section>';
+      var H = B.filter(function (b) { return b.floor === x; }).map(function (b, i) { return [b, i]; }).sort(function (a, b) { return a[0].last - b[0].last || b[0].n - a[0].n || a[0].kid - b[0].kid || b[0].own - a[0].own || a[1] - b[1]; }).map(function (a) { return a[0]; });
+      var R = H.map(function (b) { return b.r; }).filter(Boolean), on = R.filter(function (r) { return r.any_on; }), gone = R.filter(function (r) { return r.lights.length && r.lights.every(function (l) { return l.unavailable; }); }).length;
+      var note = [on.length ? on.length + ' room' + (on.length > 1 ? 's' : '') + ' lit' : '', gone ? gone + ' offline' : ''].filter(Boolean).join(' \u00b7 ');
+      html += '<section class="fl" style="--n:' + rowsOf(H) + '"><div class="floor-h"><h2>' + esc(x || (F.length > 1 ? 'Elsewhere' : 'Rooms')) + '</h2><span class="small">' + note + '</span>' +
+        (on.length ? '<button class="btn" data-act="room" data-on="0" data-ents="' + esc([].concat.apply([], R.map(function (r) { return r.entities; })).join(',')) + '">Lights off</button>' : '') + '</div><div class="bks">' + H.map(function (b) { return b.html; }).join('') + '</div></section>';
     });
     var low = (V.air || []).filter(function (a) { return a.low != null; });
     if (low.length) html += '<div class="hf-tip">' + ic('battery', 18) + '<b>Change the battery</b><span>' + low.map(function (a) { return esc(a.room) + ' sensor (' + a.low + '%)'; }).join(', ') + '</span></div>';
-    return P.top + html;
+    return P + html;
   }
-  /* Lights: rooms you can use now as full tiles; rooms with no power as a compact set at the end. */
-  function kinCls(num, kin) { return (num > 1 ? ' kn' : ' duo') + (num > 2 ? ' n3' : '') + (kin.some(function (x) { return / cooking"/.test(x); }) ? ' hotg' : ''); }
-  function lightParts() {
+  function lightsTop() {
     var on = V.rooms.filter(function (r) { return r.any_on; }).length, sc = scene(), art = sc ? houseArt(sc) : '', o = skyBg(); if (sc) findWindows();
-    var dead = function (r) { return r.lights.length && !r.any_on && r.lights.every(function (l) { return l.unavailable; }); };
-    var live = V.rooms.filter(function (r) { return !dead(r); }), gone = V.rooms.filter(dead);
     o.body = art ? '<div class="hh-house"><span><img class="hf-art" src="' + art + '" alt="The house">' + winImgs(winLevel) + '</span></div>' : '';
     o.right = V.lights_on ? '<button class="btn pri" data-act="all_off">All off</button>' : '';
-    var room = function (r, kin) {
-      kin = kin || []; var all = lightNames(r), mn = mainOf(r), apart = mn.lights.length > 1 && !asOne(mn) && mn.lights.some(function (l) { return !l.unavailable; });
-      var subs = r.lights.filter(function (l) { return l.extra || apart; }), names = subs.map(function (l) { return all[r.lights.indexOf(l)]; }), split = subs.length, many = split || kin.length, num = split + kin.length;
-      return '<section class="lr' + (many ? ' multi' + kinCls(num, kin) : '') + (r.scenes.length ? ' sc' : '') + (r.any_on ? ' lit' : '') + '">' + roomTile(r) + (many ? '<div class="lts">' + subs.map(function (l, li) {
-        var st = l.unavailable ? 'Offline' : l.on ? (l.dim ? l.brightness + '%' : 'On') : 'Off';
-        return '<button class="rt sub' + (l.on ? ' on' : '') + (l.unavailable ? ' gone' : '') + '" data-act="toggle" data-e="' + l.entity + '" aria-pressed="' + l.on + '"' + (l.unavailable ? ' disabled' : '') + (l.dim ? ' data-dim="' + (l.on ? l.brightness : 0) + '"' : '') + ' style="--b:' + (l.on ? l.dim ? l.brightness : 100 : 0) + '%"><span class="rt-i">' + ic('bulb', 24) + '</span><b>' + esc(names[li]) + '</b><span class="ls">' + st + '</span></button>'; }).join('') + kin.join('') + '</div>' : '') +
-        (r.scenes.length ? '<div class="scenes">' + r.scenes.map(function (x) { return '<button class="scene" data-act="scene" data-e="' + x.entity + '">' + esc(x.name) + '</button>'; }).join('') + '</div>' : '') + '</section>';
-    };
-    var none = function (r) { return '<div class="no-r"><span class="rt-i">' + ic(roomIcon(r.name), 21) + '</span><span><b>' + esc(r.name) + '</b><i>Offline</i></span>' + airTag(r.name).replace('<i>No sensor</i>', '') + '</div>'; };
-    return { live: live, gone: gone, room: room, none: none, top: pageTop('lights', V.lights_on ? '<em>' + lightsOn() + ' light' + (lightsOn() > 1 ? 's' : '') + '</em> on in ' + on + ' room' + (on > 1 ? 's' : '') : 'All lights are off', (function () { var t = (V.air || []).map(function (a) { return a.t; }).filter(function (v) { return v != null; }), lo = Math.min.apply(null, t), hi = Math.max.apply(null, t); return t.length > 1 ? 'Rooms are ' + lo.toFixed(1) + '\u00b0 to ' + hi.toFixed(1) + '\u00b0' : live.length ? 'Tap to switch, slide to dim' : ''; })(), o) + (V.rooms.length ? '' : '<div class="empty">No lights found in Home Assistant yet.</div>') };
+    return pageTop('lights', V.lights_on ? '<em>' + lightsOn() + ' light' + (lightsOn() > 1 ? 's' : '') + '</em> on in ' + on + ' room' + (on > 1 ? 's' : '') : 'All lights are off', (function () { var t = (V.air || []).map(function (a) { return a.t; }).filter(function (v) { return v != null; }), lo = Math.min.apply(null, t), hi = Math.max.apply(null, t); return t.length > 1 ? 'Rooms are ' + lo.toFixed(1) + '\u00b0 to ' + hi.toFixed(1) + '\u00b0' : V.rooms.length ? 'Tap to switch, slide to dim' : ''; })(), o) + (V.rooms.length ? '' : '<div class="empty">No lights found in Home Assistant yet.</div>');
   }
 
   var mediaSel = null;
