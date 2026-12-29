@@ -746,27 +746,29 @@ def dry_judge(since, end, rooms, me, again=()):
     def grams(r, t):
         a, b = at(rooms[r]['t'], t), at(rooms[r]['h'], t)
         return None if a is None or b is None else water(a, b)
-    peak = 0.0; level = None; word = 'Damp'; pct = 10.0; seen = False; t = since
+    peak = 0.0; level = None; word = 'Damp'; pct = 0.0; seen = False; t = since
     while t <= end:
         if word == 'Probably dry':
             on = next((a for a in again if t - 300 < a <= t), None)
             if on is None:
                 t += 300; continue
-            since = on; peak = 0.0; level = None; word = 'Damp'; pct = 10.0
+            since = on; peak = 0.0; level = None; word = 'Damp'; pct = 0.0
         mine = grams(me, t); rest = sorted(g for g in (grams(r, t) for r in rooms if r != me) if g is not None)
         if mine is not None and rest:
             seen = True; n = len(rest); over = mine - (rest[n // 2] if n % 2 else (rest[n // 2 - 1] + rest[n // 2]) / 2)
             peak = max(peak, over)
+            # One steady climb: with time alone at first, ever slower and never past 60; to 85 as the extra water goes; on to 99
+            # while the room stays level; and 100 once that has lasted.
+            slow = 60 * (1 - math.exp(-(t - since) / 18000))
             if t - since >= DRY_LEAST:
                 if over <= DRY_LEVEL: level = level or t
                 elif over > DRY_BACK or word == 'Damp': level = None
                 held = t - level if level else 0
                 word = 'Probably dry' if held >= 5400 else 'Nearly dry' if held >= 1200 else 'Damp'
-                # One steady climb: to 85 as the extra water goes, then on to 99 while the room stays level, and 100 once that has lasted.
                 gone = max(0.0, min(1.0, (peak - over) / (peak - DRY_LEVEL))) if peak > DRY_BACK else 1.0 if held else 0.0
-                pct = 100.0 if word == 'Probably dry' else max(pct, 10 + 75 * gone + 14 * min(1.0, held / 5400))
+                pct = 100.0 if word == 'Probably dry' else max(pct, slow, 85 * gone + 14 * min(1.0, held / 5400))
             else:
-                pct = max(pct, 10 + 20 * (t - since) / DRY_LEAST)
+                pct = max(pct, slow)
         t += 300
     return (word, round(pct)) if seen else ('', None)
 
