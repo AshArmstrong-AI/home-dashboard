@@ -982,7 +982,7 @@ SOLAR_COST = 17345      # what the panels and battery cost, in pounds, for the p
 BIN_COLOURS = [('food', '#7A5233'), ('garden', '#6B4E2E'), ('recycl', '#8E959E'), ('glass', '#4FD1C5'), ('rubbish', '#2F7A47'), ('refuse', '#2F7A47'), ('general', '#2F7A47')]
 # Android/Google TV only reports the app's package name: show the app's real name.
 APP_NAMES = {
-    'com.amazon.amazonvideo.livingroom': 'Prime Video', 'com.netflix.ninja': 'Netflix', 'com.disney.disneyplus': 'Disney+',
+    'com.amazon.amazonvideo.livingroom': 'Prime Video', 'com.netflix.ninja': 'Netflix', 'com.wbd.stream': 'HBO Max', 'com.disney.disneyplus': 'Disney+',
     'com.google.android.youtube.tv': 'YouTube', 'com.google.android.youtube.tvkids': 'YouTube Kids', 'bbc.iplayer.android': 'BBC iPlayer', 'uk.co.bbc.iplayer': 'BBC iPlayer',
     'air.ITVMobilePlayer': 'ITVX', 'com.itv.hub': 'ITVX', 'com.channel4.ondemand': 'Channel 4', 'com.spotify.tv.android': 'Spotify',
     'com.plexapp.android': 'Plex', 'com.apple.atve.androidtv.appletv': 'Apple TV', 'com.nowtv.nowtv': 'NOW', 'com.bskyb.nowtv': 'NOW',
