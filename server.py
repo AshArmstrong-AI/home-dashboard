@@ -843,6 +843,8 @@ def gear(S):
         out.append({'entity': e, 'kind': 'plug' if d == 'switch' else d, 'name': a.get('friendly_name') or e, 'area': STATE.get('areas', {}).get(e, ''), 'floor': place(e), 'on': st not in ('off', 'unavailable', 'unknown', 'docked', 'idle', None),
                     'state': st, 'offline': st in ('unavailable', None), 'target': a.get('temperature') if d == 'climate' else a.get('humidity') if d == 'humidifier' else None,
                     'current': a.get('current_temperature') if d == 'climate' else a.get('current_humidity') if d == 'humidifier' else None})
+    for g in out:      # a dehumidifier that says its tank is full (it also says so while the tank is out)
+        if g['kind'] == 'humidifier': g['full'] = (S.get('binary_sensor.' + g['entity'].split('.')[1] + '_tank_full') or {}).get('state') == 'on'
     # The airer and the dehumidifier are devices. Whether washing is up is a status of its own, kept by a switch in Home Assistant.
     w = S.get(WASHING)
     airer = next((g for g in out if g['kind'] == 'plug' and AIRER.search(g['name'])), None)

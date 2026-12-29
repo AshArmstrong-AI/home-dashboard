@@ -508,13 +508,15 @@
     else { var tm = V.agenda.filter(function (e) { return e.cal !== 'Bins' && dayName(e.start) === 'Tomorrow'; })[0]; out = tm ? 'Tomorrow: ' + esc(tm.summary) + '.' : 'Nothing else today.'; }
     return a + ' <span>' + out + '</span>';
   }
+  /* The dehumidifier stops by itself when its tank fills, so Home says so. */
+  function tankLine() { return (V.gear || []).some(function (g) { return g.full && !g.offline; }) ? '<button class="hh-full" data-go="devices">' + ic('drop', 20) + '<b>Empty the dehumidifier</b></button>' : ''; }
   function homeHero() {
     var sc = scene(), w = V.weather, d0 = w && w.daily && w.daily[0], art = sc ? houseArt(sc) : '', sky = sc ? skyArt(sc) : ''; if (sc) findWindows();
     return '<section class="hh' + (sc ? '' : ' bare') + '"><div class="hh-sky" style="background:' + skyCss(wxKind(w && w.state)) + '">' + (sky ? '<img src="' + sky + '" alt="">' : '') + '</div>' +
       (sc ? '<button class="hh-house" data-go="energy" aria-label="Energy"><span>' + (art ? '<img class="hf-art" src="' + art + '" alt="The house">' + winImgs(winLevel) : '') + '</span></button>' : '') +
       '<div class="hh-top"><div><div class="num hh-clk">' + clockText() + '</div><div class="hh-d">' + esc(dateText(true)) + '</div></div>' +
       (w ? '<button class="hh-wx" data-go="weather"><b class="num">' + Math.round(w.temp) + '\u00b0</b><span>' + esc(wxText(w.state)) + (d0 && d0.temperature != null ? '<br>High ' + Math.round(d0.temperature) + '\u00b0 \u00b7 low ' + Math.round(d0.templow) + '\u00b0' : '') + '</span></button>' : '') + '</div>' +
-      '<div class="hh-say"><h1 class="num" data-go="devices" role="button" tabindex="0">' + homeSay() + '</h1>' + fryerLine() + '</div></section>';
+      '<div class="hh-say"><h1 class="num" data-go="devices" role="button" tabindex="0">' + homeSay() + '</h1>' + tankLine() + fryerLine() + '</div></section>';
   }
   /* The next few hours. A tap opens the whole forecast. */
   function homeWx() {
@@ -695,10 +697,10 @@
     // Whether washing is up is a status, not a device, so it is an outline that never fills like one.
     if (g.kind === 'wash') { var wm = washReady(); st = g.offline ? 'Offline' : g.on ? g.dry ? g.dry.word : 'Up' : wm ? 'In the washer' : 'Not up'; return '<button class="rt stat' + (g.on ? ' up' : wm && !g.offline ? ' wait' : '') + (g.offline ? ' gone' : '') + '" style="--b:' + (g.on && g.dry ? g.dry.pct : 100) + '%" data-act="wash" data-e="' + g.entity + '" aria-label="Washing: ' + st + '"' + (g.offline ? ' disabled' : '') + '>' + icon + '<b>Washing</b><span class="ls">' + st + '</span></button>'; }
     // Something that heats asks first, so a stray tap does not start it. Turning it off is one tap.
-    var airer = g.kind === 'airer', lit = g.on; if (airer && !g.offline && g.on && g.since) st = 'On ' + onFor(g.since);
+    var airer = g.kind === 'airer', lit = g.on; if (airer && !g.offline && g.on && g.since) st = 'On ' + onFor(g.since); if (g.full && !g.offline) st = 'Empty tank';
     if (g.kind === 'climate' && g.target != null) return '<div class="rt set">' + icon + '<b>' + esc(g.name) + '</b><span class="ls">' + st + '</span><span class="rt-s"><button class="ib" data-act="target" data-e="' + g.entity + '" data-v="' + (g.target - .5) + '" aria-label="Cooler">\u2212</button><i class="num">' + g.target + '\u00b0</i><button class="ib" data-act="target" data-e="' + g.entity + '" data-v="' + (g.target + .5) + '" aria-label="Warmer">+</button></span></div>';
     if (g.kind === 'vacuum') return '<div class="rt set">' + icon + '<b>' + esc(g.name) + '</b><span class="ls">' + st + '</span></div>';
-    return '<button class="rt cool' + (lit ? ' on' : '') + (g.offline ? ' gone' : '') + '" style="--b:' + (lit ? 100 : 0) + '%" data-act="' + (airer && !g.on ? 'airer' : 'toggle') + '" data-e="' + g.entity + '" aria-pressed="' + lit + '"' + (g.offline ? ' disabled' : '') + '>' + icon + '<b>' + esc(g.name) + '</b><span class="ls">' + st + '</span></button>';
+    return '<button class="rt cool' + (lit ? ' on' : '') + (g.full && !g.offline ? ' full' : '') + (g.offline ? ' gone' : '') + '" style="--b:' + (lit || g.full && !g.offline ? 100 : 0) + '%" data-act="' + (airer && !g.on ? 'airer' : 'toggle') + '" data-e="' + g.entity + '" aria-pressed="' + lit + '"' + (g.offline ? ' disabled' : '') + '>' + icon + '<b>' + esc(g.name) + '</b><span class="ls">' + st + '</span></button>';
   }
   /* The washing machine has finished and nobody has emptied it yet. */
   function washReady() { var g = (V.gear || []).find(function (x) { return x.entity === 'washer'; }); return !!g && machine(g).done; }
