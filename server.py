@@ -2336,6 +2336,12 @@ def do_action(b):
         if not g['on']: call('input_boolean', 'turn_on', {'entity_id': WASHING})
         else: CFG['dry_from'] = time.time(); save_conf()
         if g['on'] and not g['heat']: call('switch', 'turn_on', {'entity_id': g['airer']})
+        # A light to hang it by. Should that fail, the drying has still started.
+        lamps = [x for x in S if x.startswith('light.') and g.get('area') and STATE.get('areas', {}).get(x) == g['area'] and S[x]['state'] == 'off']
+        try:
+            if lamps: call('light', 'turn_on', {'entity_id': lamps})
+        except Exception as ex:
+            print('light for the washing: %r' % ex, flush=True)
         return machine_set(e, False)        # only once Home Assistant has taken it
     if act == 'all_lights_off':
         return call('light', 'turn_off', {'entity_id': 'all'})
