@@ -729,6 +729,8 @@ def room_air(S):
 DRY = {'at': 0, 'busy': False, 'since': None, 'word': '', 'pct': None}
 DRY_LEVEL, DRY_BACK, DRY_LEAST = 0.45, 0.7, 3 * 3600      # g/m3 above the rest that counts as level; back to damp; never before this long
 
+DRY_AUTO = 'automation.laundry_turn_off_when_dry'
+
 def water(temp, hum):
     return 216.7 * (hum / 100 * 6.112 * math.exp(17.62 * temp / (243.12 + temp))) / (273.15 + temp)
 
@@ -767,6 +769,16 @@ def dry_judge(since, end, rooms, me, again=()):
         t += 300
     return (word, round(pct)) if seen else ('', None)
 
+def dry_off(began):
+    """Dry, with the airer still going: Home Assistant's own laundry automation turns it and the dehumidifier off and tells the phone.
+    Once for each drying, so a plug that does not answer brings one message and not one every five minutes. An airer only just
+    turned back on is left alone: it has its three hours first, as any load does."""
+    if abs((DRY.get('off') or 0) - began) < 60 or time.time() - began < DRY_LEAST:
+        return
+    ha('POST', '/api/services/automation/trigger', {'entity_id': DRY_AUTO, 'skip_condition': True})
+    DRY['off'] = began
+    print('washing: probably dry, so the airer and dehumidifier are being turned off', flush=True)
+
 def dry_look(S):
     try:
         A = STATE.get('areas') or {}; F = STATE.get('floors') or {}; me = next((g['area'] for g in gear(S) if g['kind'] == 'wash'), '')
@@ -798,6 +810,8 @@ def dry_look(S):
         word, pct = dry_judge(since.timestamp(), time.time(), R, me, again)
         if (word, pct) != (DRY['word'], DRY['pct']):
             DRY.update(word=word, pct=pct); changed()
+        if word == 'Probably dry' and was == 'on' and (S.get(airer) or {}).get('state') == 'on':
+            dry_off(max([since.timestamp()] + again))
     except Exception as ex:
         print('drying: %r' % ex, flush=True)
     finally:
