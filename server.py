@@ -701,6 +701,10 @@ def air_sensors(S):
             k = {'temperature': 't', 'humidity': 'h'}.get((S[e].get('attributes') or {}).get('device_class'))
             if k: yield e, A[e], k
 
+# The Govee sensors show their calibration on their own screens but send out the uncorrected figures. These were measured
+# against a room sensor overnight, 28 to 29 December 2026, and match what is set in the Govee app: (degrees, per cent).
+TRIM = {'hallway_sensor': (-0.2, -2.4), 'landing_sensor': (-0.3, -2.4), 'h5075_fbfe': (-0.1, -2.7), 'outdoor_office_sensor': (-0.1, -2.7)}
+
 def room_air(S):
     """Temperature and humidity for each room with a sensor of its own. Appliances that only mention theirs are left out."""
     out = {}
@@ -709,7 +713,8 @@ def room_air(S):
         r = out.setdefault(room, {'room': room, 't': None, 'h': None, 'floor': place(e), 'low': None}); v = num(S[e].get('state'))
         if v is None or r[k] is not None:
             continue
-        r[k] = round((v - 32) / 1.8 if a.get('unit_of_measurement') == '\u00b0F' else v, 1)
+        v = (v - 32) / 1.8 if a.get('unit_of_measurement') == '\u00b0F' else v
+        r[k] = round(v + TRIM.get(re.sub(r'^sensor\.|_(temperature|humidity)$', '', e), (0, 0))['th'.index(k)], 1)
         b = num((S.get(re.sub(r'_(temperature|humidity)(_\d+)?$', r'_battery\2', e)) or {}).get('state'))
         if b is not None and b <= 15:
             r['low'] = round(b)
