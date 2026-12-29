@@ -250,6 +250,8 @@ def poll_loop():
             up = (states.get(WASHING) or {}); key = up.get('last_changed') if up.get('state') == 'on' else None
             if key != DRY['since']:
                 DRY.update(since=key, at=0, word='', pct=None)
+            if t - SHAKE['at'] > 20 and not SHAKE['busy'] and SHAKER in states:
+                SHAKE['at'] = t; SHAKE['busy'] = True; threading.Thread(target=shake_look, daemon=True).start()
             if key and t - DRY['at'] > 300 and not DRY['busy']:
                 DRY['at'] = t; DRY['busy'] = True; threading.Thread(target=dry_look, args=(states,), daemon=True).start()
             if t - USUAL['at'] > 21600:
@@ -800,7 +802,7 @@ def dry_look(S):
         DRY['busy'] = False
 
 # Machines with nothing smart about them: someone taps Start on the dashboard, and they count down from their usual length in minutes.
-MACHINES = {'washer': ('Washing machine', 50), 'dishwasher': ('Dishwasher', 160)}
+MACHINES = {'washer': ('Washing machine', 60), 'dishwasher': ('Dishwasher', 160)}
 MACHINE_ROOM = 'Kitchen'
 COFFEE = '/coffee/'      # our copy of Luxe, David Marinangeli's free guide for the Ninja Luxe Cafe (MIT). See coffee/README.md
 COFFEE_FAVS = ['recipe_latte', 'recipe_flat_white']      # until somebody changes the stars
@@ -825,10 +827,81 @@ def machine_set(k, start):
         os.replace(MACHINE_FILE + '.tmp', MACHINE_FILE)
     changed()
 
+# A vibration sensor on the washing machine starts and finishes its countdown. Measured on 29 December 2026: the start is nine short
+# shakes in two minutes (filling it is three in five), the wash can be still for half an hour, and only the last spin shakes without a
+# break (over three minutes). The door unlocks about 100 seconds after that. A tap still works, and is all there is without the sensor.
+SHAKER = 'binary_sensor.washer_vibration'
+SHAKE = {'at': 0, 'busy': False}
+
+def wash_events(shakes, now_, tapped=None):
+    """shakes: [(from, to or None while it is still shaking)], oldest first. Returns (when the last wash began, when it finished), each None if not seen."""
+    run = began = done = None; near = []
+    for a, b in shakes:
+        so_far = run if run is not None else tapped if tapped and tapped < a < tapped + 10800 else None
+        if (b or now_) - a >= 90:
+            # A spin part of the way through a long programme is not the end. Straight after a "start", it was the start that was wrong.
+            if b and now_ - b >= 120 and (so_far is None or a - so_far >= 2400 or a - so_far < 600):
+                done = b + 100; run = None; near = []
+            continue
+        near = [x for x in near if a - x <= 120] + [a]
+        if len(near) >= 6 and (run is None or a - run > 10800) and (done is None or near[0] > done + 300):
+            run = began = near[0] - 20
+    return began, done
+
+def shake_look():
+    try:
+        q = '/api/history/period/' + urllib.parse.quote((now() - datetime.timedelta(hours=3)).isoformat(timespec='seconds')) + '?' + urllib.parse.urlencode({'filter_entity_id': SHAKER, 'end_time': now().isoformat(timespec='seconds'), 'minimal_response': '', 'no_attributes': ''})
+        got = ha('GET', q, timeout=30) or []; got = got[0] if got and isinstance(got[0], list) else got
+        shakes = []; a = None
+        for x in got:
+            at = parse_ts(x.get('last_changed') or x.get('last_updated')); on = x.get('state') == 'on'
+            if not at: continue
+            if on and a is None: a = at.timestamp()
+            elif not on and a is not None: shakes.append((a, at.timestamp())); a = None
+        if a is not None: shakes.append((a, None))
+        shake_apply(shakes, time.time())
+    except Exception as ex:
+        print('washer: %r' % ex, flush=True)
+    finally:
+        SHAKE['busy'] = False
+
+def shake_apply(shakes, t):
+    W = CFG.get('washer') or {}
+    if not W:      # the first time: nothing that has already happened counts
+        CFG['washer'] = {'seen': t, 'track': None}; save_conf(); return
+    began, done = wash_events(shakes, t, RUNNING.get('washer')); mins = MACHINES['washer'][1] * 60; put = None
+    if began and began > W['seen']:
+        tap = RUNNING.get('washer'); W = {'seen': began, 'track': began}
+        # Counting already, from a tap long before: leave it. A tap within a few minutes is this same wash, so the sensor's time is used.
+        if tap and t < tap + mins and tap < began - 900: W['track'] = None
+        else: put = began
+    if done and done > W['seen']:
+        W = {'seen': done, 'track': None}; put = done - mins
+    if W != CFG['washer']:
+        CFG['washer'] = W; save_conf()
+    if put:
+        machine_put('washer', put)
+
+def machine_put(k, began):
+    with MACHINE_LOCK:
+        if began is None: RUNNING.pop(k, None)
+        else: RUNNING[k] = began
+        with open(MACHINE_FILE + '.tmp', 'w') as f:
+            json.dump(RUNNING, f)
+        os.replace(MACHINE_FILE + '.tmp', MACHINE_FILE)
+    changed()
+
+def machine_end(k, mins):
+    if k not in RUNNING: return None
+    end = RUNNING[k] + mins * 60; t = time.time()
+    # Started by the sensor, and no last spin yet: it is not finished just because the time is up. Given half an hour more.
+    if k == 'washer' and (CFG.get('washer') or {}).get('track') == RUNNING[k] and end < t + 60 and t < end + 1800: end = (t // 60 + 2) * 60
+    return round(end)
+
 def machines():
     fl = (STATE.get('floors') or {}).get(MACHINE_ROOM, '')
     room = MACHINE_ROOM if MACHINE_ROOM in (STATE.get('every_room') or []) else ''
-    return [{'entity': k, 'kind': 'machine', 'name': n, 'area': room, 'floor': fl if room else '', 'mins': m, 'end': round(RUNNING[k] + m * 60) if k in RUNNING else None} for k, (n, m) in MACHINES.items()]
+    return [{'entity': k, 'kind': 'machine', 'name': n, 'area': room, 'floor': fl if room else '', 'mins': m, 'end': machine_end(k, m)} for k, (n, m) in MACHINES.items()]
 
 WASHING = 'input_boolean.washing'
 AIRER = re.compile(r'airer|clothes|dryer', re.I)
