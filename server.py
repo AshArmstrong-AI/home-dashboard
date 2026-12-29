@@ -85,6 +85,8 @@ ALEXA_TPL = ("{% set ns = namespace(d=[]) %}{% for e in integration_entities('al
              "{% for e in integration_entities('alexa_devices') %}{% if e.startswith('media_player.') %}#ADMP\t{{ e }}\n{% endif %}{% endfor %}"
              # Lights hidden behind a group ("Hide members"), so the group is shown as one light.
              "{% for d in ['light', 'switch'] %}{% for s in states[d] if is_hidden_entity(s.entity_id) %}#HIDE\t{{ s.entity_id }}\n{% endfor %}{% endfor %}"
+             # Light groups made in Home Assistant, so one that has lost its power is still known to be a group.
+             "{% for e in integration_entities('group') %}{% if e.startswith('light.') %}#GRP\t{{ e }}\n{% endif %}{% endfor %}"
              # The Alexa shopping list, from whichever Alexa integration has one.
              "{% for i in ['alexa_devices', 'alexa_media'] %}{% for e in integration_entities(i) %}{% if e.startswith('todo.') and 'shopping' in e %}#SHOP\t{{ e }}\n{% endif %}{% endfor %}{% endfor %}"
              # Spotify itself, which knows what is playing even when the Echo does not say.
@@ -238,7 +240,7 @@ def poll_loop():
                     STATE['spotify'] = [l.split('\t')[1].strip() for l in lines if l.startswith('#SPOT\t')]
                     every = set(amp.values()) | set(STATE['spotify']) | {l.split('\t')[1].strip() for l in lines if l.startswith('#ADMP\t')}
                     keep = {x['media'] for x in echos} | {x['amp'] for x in echos}
-                    with LOCK: STATE['echos'] = echos; STATE['alexa_skip'] = every - keep; STATE['hidden'] = {l.split('\t')[1].strip() for l in lines if l.startswith('#HIDE\t')}
+                    with LOCK: STATE['echos'] = echos; STATE['alexa_skip'] = every - keep; STATE['hidden'] = {l.split('\t')[1].strip() for l in lines if l.startswith('#HIDE\t')}; STATE['groups'] = {l.split('\t')[1].strip() for l in lines if l.startswith('#GRP\t')}
                     shop_use(next((l.split('\t')[1].strip() for l in lines if l.startswith('#SHOP\t')), ''), states)
                 except Exception as ex:
                     print('alexa devices: %r' % ex, flush=True)
@@ -1545,9 +1547,13 @@ def build():
     # With no power, a group no longer says which lights are its members. They are still hidden, so its room shows the group alone.
     lost = {A.get(s['entity_id']) for s in lights if s['state'] == 'unavailable' and s['entity_id'] not in hidden and not s['attributes'].get('entity_id') and not s['attributes'].get('is_hue_group')} - {None, ''}
     inside |= {s['entity_id'] for s in lights if s['entity_id'] in hidden and A.get(s['entity_id']) in lost}
+    lost_hidden = {A.get(s['entity_id']) for s in lights if s['entity_id'] in hidden}
     for s in sorted(lights, key=lambda s: s['attributes'].get('friendly_name', s['entity_id'])):
         e = s['entity_id']; a = s['attributes']; area = A.get(e) or home_of.get(e) or 'Other'
         if e in inside:
+            continue
+        # A group that only gathers lights already shown (for Alexa, say) stays out of sight when it loses its power too.
+        if e in STATE.get('groups', ()) and e not in pairs and not a.get('entity_id') and area not in lost_hidden:
             continue
         r = rooms.setdefault(area, {'name': area, 'grouped': False, 'lights': [], 'scenes': []})
         modes = a.get('supported_color_modes') or []
