@@ -1030,3 +1030,5 @@ button.hf-tip { width: 100%; text-align: left; cursor: pointer; font: inherit; f
 /* The dehumidifier's tank is full */
 .dt.full { --c: 255,112,104; background: linear-gradient(rgba(var(--c),.1), rgba(var(--c),.1)), #1C242C; box-shadow: inset 0 0 0 1px rgba(var(--c),.45); } .dt.full .ls { color: rgb(var(--c)); } .dt.full .rt-i { background: rgb(var(--c)); color: #0C1217; box-shadow: 0 0 16px rgba(var(--c),.4); }
 .hh .hh-say .hh-full { pointer-events: auto; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; margin-top: 8px; min-height: 44px; padding: 0 18px 0 13px; border: 0; border-radius: 22px; font: inherit; font-size: 16px; color: #FFB3AD; background: rgba(255,112,104,.16); box-shadow: inset 0 0 0 1px rgba(255,112,104,.45); } .hh-full svg { color: #FF7068; }
+/* The washing fills from faint to strong, with a soft edge, as it dries. */
+.dt.stat.up::before { background: linear-gradient(90deg, rgba(var(--c),.08), rgba(var(--c),.4) var(--b, 0%), transparent calc(var(--b, 0%) + 9%)); clip-path: none; } .dt.stat.up .ls { color: #E9E0FF; }

@@ -692,13 +692,15 @@
     };
     document.body.appendChild(el);
   }
+  // How far along the washing is, to the nearest 5 per cent. The first hours say little, so they only say it is drying.
+  function dryWords(d) { return d.pct >= 100 ? 'Probably dry' : d.pct <= 30 ? 'Drying' : 'About ' + Math.min(95, Math.round(d.pct / 5) * 5) + '% dry'; }
   function gearRow(g) {
     if (g.kind === 'machine') return machineRow(g);
     if (g.kind === 'tv') return '<button class="rt cool' + (g.on ? ' on' : '') + '" style="--b:' + (g.on ? 100 : 0) + '%" data-go="media" aria-label="' + esc(g.name + (g.on ? ' is on' : ' is off') + '. Open Media') + '"><span class="rt-i">' + ic('media', 24) + '</span><b>' + esc(g.name) + '</b><span class="ls">' + (g.on ? esc(g.app || 'On') : 'Off') + '</span></button>';
     var cur = g.current != null ? Math.round(g.current * 10) / 10 + (g.kind === 'climate' ? '\u00b0' : '%') : '', icon = '<span class="rt-i">' + ic(GEAR[g.kind] || 'plug', 24) + '</span>';
     var st = g.offline ? 'Offline' : g.kind === 'climate' ? (cur ? cur + ' now' : esc(g.state)) : g.on ? (g.kind === 'vacuum' ? esc(g.state) : 'On') : g.kind === 'vacuum' ? esc(g.state) : 'Off';
     // Whether washing is up is a status, not a device, so it is an outline that never fills like one.
-    if (g.kind === 'wash') { var wm = washReady(); st = g.offline ? 'Offline' : g.on ? g.dry ? g.dry.word : 'Up' : wm ? 'In the washer' : 'Not up'; return '<button class="rt stat' + (g.on ? ' up' : wm && !g.offline ? ' wait' : '') + (g.offline ? ' gone' : '') + '" style="--b:' + (g.on && g.dry ? g.dry.pct : 100) + '%" data-act="wash" data-e="' + g.entity + '" aria-label="Washing: ' + st + '"' + (g.offline ? ' disabled' : '') + '>' + icon + '<b>Washing</b><span class="ls">' + st + '</span></button>'; }
+    if (g.kind === 'wash') { var wm = washReady(); st = g.offline ? 'Offline' : g.on ? g.dry ? dryWords(g.dry) : 'Up' : wm ? 'In the washer' : 'Not up'; return '<button class="rt stat' + (g.on ? ' up' : wm && !g.offline ? ' wait' : '') + (g.offline ? ' gone' : '') + '" style="--b:' + (g.on && g.dry ? g.dry.pct : 100) + '%" data-act="wash" data-e="' + g.entity + '" aria-label="Washing: ' + st + '"' + (g.offline ? ' disabled' : '') + '>' + icon + '<b>Washing</b><span class="ls">' + st + '</span></button>'; }
     // Something that heats asks first, so a stray tap does not start it. Turning it off is one tap.
     var airer = g.kind === 'airer', lit = g.on; if (airer && !g.offline && g.on && g.since) st = 'On ' + onFor(g.since); if (g.full && !g.offline) st = 'Empty tank';
     if (g.kind === 'climate' && g.target != null) return '<div class="rt set">' + icon + '<b>' + esc(g.name) + '</b><span class="ls">' + st + '</span><span class="rt-s"><button class="ib" data-act="target" data-e="' + g.entity + '" data-v="' + (g.target - .5) + '" aria-label="Cooler">\u2212</button><i class="num">' + g.target + '\u00b0</i><button class="ib" data-act="target" data-e="' + g.entity + '" data-v="' + (g.target + .5) + '" aria-label="Warmer">+</button></span></div>';

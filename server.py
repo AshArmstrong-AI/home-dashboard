@@ -762,8 +762,9 @@ def dry_judge(since, end, rooms, me, again=()):
                 elif over > DRY_BACK or word == 'Damp': level = None
                 held = t - level if level else 0
                 word = 'Probably dry' if held >= 5400 else 'Nearly dry' if held >= 1200 else 'Damp'
-                gone = max(0.0, min(1.0, (peak - over) / (peak - DRY_LEVEL))) if peak > DRY_BACK else 0.0
-                pct = 100.0 if word == 'Probably dry' else 85.0 if word == 'Nearly dry' else min(75.0, max(pct, 10 + 65 * gone))
+                # One steady climb: to 85 as the extra water goes, then on to 99 while the room stays level, and 100 once that has lasted.
+                gone = max(0.0, min(1.0, (peak - over) / (peak - DRY_LEVEL))) if peak > DRY_BACK else 1.0 if held else 0.0
+                pct = 100.0 if word == 'Probably dry' else max(pct, 10 + 75 * gone + 14 * min(1.0, held / 5400))
             else:
                 pct = max(pct, 10 + 20 * (t - since) / DRY_LEAST)
         t += 300
