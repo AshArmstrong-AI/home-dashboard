@@ -1033,3 +1033,4 @@ button.hf-tip { width: 100%; text-align: left; cursor: pointer; font: inherit; f
 /* How dry the washing is: a real progress bar, with its number */
 .dt.prog-w::before { display: none; } .dt.prog-w b { grid-column: 2; } .dt .wp-n { grid-column: 3; grid-row: 1; justify-self: end; align-self: end; font: 600 16px/1.2 'Space Grotesk', sans-serif; color: rgb(var(--c)); }
 .dt .wp { grid-column: 2 / 4; grid-row: 2; align-self: start; height: 9px; margin-top: 6px; border-radius: 5px; background: rgba(255,255,255,.13); overflow: hidden; } .wp i { display: block; height: 100%; width: var(--b, 0%); min-width: 9px; border-radius: 5px; background: rgb(var(--c)); transition: width .6s; }
+.dt.prog-w.dried { --c: 79,209,139; }
