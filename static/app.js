@@ -1449,16 +1449,15 @@
   }
 
   var SIGW = ['Offline', 'Weak', 'Fair', 'Good', 'Strong'];
-  function weakOnes() { var H = V.health; return H ? H.wifi.concat(H.sensors, H.things).filter(function (x) { return x.level === 1; }) : []; }
+  function weakOnes() { var H = V.health; return H ? H.wifi.concat.apply(H.wifi, (H.rooms || []).map(function (r) { return r.things; })).filter(function (x) { return x.level === 1; }) : []; }
   function bars(l) { var o = ''; for (var i = 1; i < 5; i++) o += '<i' + (l >= i ? ' class="on"' : '') + '></i>'; return '<span class="bars l' + (l || 0) + '" aria-hidden="true">' + o + '</span>'; }
   function pgHealth() {
-    var H = V.health, bad = weakOnes(), tile = function (x) { return '<div class="dh-t' + (x.level ? '' : ' off') + '" role="img" aria-label="' + esc(x.name) + ': ' + (x.level == null ? 'waiting to hear' : SIGW[x.level]) + '"><b>' + esc(x.name) + '</b>' + (x.level ? bars(x.level) : '<span>' + (x.level == null ? 'Waiting' : 'Offline') + '</span>') + '</div>'; };
-    var part = function (t, l) { return l.length ? '<section class="card"><h2 class="lbl">' + t + '</h2><div class="dh-g">' + l.map(tile).join('') + '</div></section>' : ''; };
-    return pageTop('health', 'Device Health', bad.length ? 'Weak signal: ' + esc(bad.slice(0, 3).map(function (x) { return x.name; }).join(', ')) + (bad.length > 3 ? ' and ' + (bad.length - 3) + ' more' : '') : 'No weak signals', skyBg(true)) + '<div class="dh">' +
+    var H = V.health, bad = weakOnes(), tile = function (x) { return '<div class="dh-t' + (x.level ? '' : ' off') + '" role="img" aria-label="' + esc(x.full) + ': ' + (x.level == null ? 'waiting to hear' : SIGW[x.level]) + '"><b>' + esc(x.name) + '</b>' + (x.level ? bars(x.level) : '<span>' + (x.level == null ? 'Waiting' : 'Offline') + '</span>') + '</div>'; };
+    return pageTop('health', 'Device Health', bad.length ? 'Weak signal: ' + esc(bad.slice(0, 3).map(function (x) { return x.full || x.name; }).join(', ')) + (bad.length > 3 ? ' and ' + (bad.length - 3) + ' more' : '') : 'No weak signals', skyBg(true)) + '<div class="dh">' +
       (H.wifi.length ? '<section class="card"><h2 class="lbl">Phones, TVs and consoles</h2>' + H.wifi.map(function (x) {
         return '<div class="dh-r' + (x.level === 0 ? ' off' : '') + '"><b>' + esc(x.name) + '</b><span>' + esc(x.how) + '</span><em class="num">' + (x.mbps ? (x.upto ? '<small>up to </small>' : '') + x.mbps + '<small> Mbps</small>' : '') + '</em>' + (x.level ? bars(x.level) : '') + '</div>'; }).join('') +
         '<p class="small">The speed of each Wi-Fi link: the most it could do, not what it is using.</p></section>' : '') +
-      part('Room sensors', H.sensors) + part('Lights and plugs', H.things) + netCard() + '</div>';
+      ((H.rooms || []).length ? '<section class="card"><h2 class="lbl">Room by room</h2><div class="dh-ms">' + H.rooms.map(function (r) { return '<div class="dh-m' + (r.things.length < 2 ? ' one' : '') + '"><h3>' + esc(r.name) + '</h3><div class="dh-g">' + r.things.map(tile).join('') + '</div></div>'; }).join('') + '</div></section>' : '') + netCard() + '</div>';
   }
 
   function pgSystem() {

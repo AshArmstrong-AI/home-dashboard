@@ -90,7 +90,7 @@ ALEXA_TPL = ("{% set ns = namespace(d=[]) %}{% for e in integration_entities('al
              # The Alexa shopping list, from whichever Alexa integration has one.
              "{% for i in ['alexa_devices', 'alexa_media'] %}{% for e in integration_entities(i) %}{% if e.startswith('todo.') and 'shopping' in e %}#SHOP\t{{ e }}\n{% endif %}{% endfor %}{% endfor %}"
              # Everything that says how strong its signal is, with the name of the device it belongs to.
-             "{% for i in ['zha', 'govee_ble', 'matter', 'tplink', 'ring'] %}{% for e in integration_entities(i) %}"
+             "{% for i in ['zha', 'govee_ble', 'matter', 'tplink', 'ring', 'mqtt'] %}{% for e in integration_entities(i) %}"
              "{% if states[e] and (state_attr(e, 'device_class') == 'signal_strength' or e is search('_lqi(_[0-9]+)?$')) %}"
              "#SIG\t{{ e }}\t{{ i }}\t{{ device_attr(e, 'name_by_user') or device_attr(e, 'name') }}\n{% endif %}{% endfor %}{% endfor %}"
              # Spotify itself, which knows what is playing even when the Echo does not say.
@@ -179,7 +179,8 @@ def net_note(states, t):
     NET.setdefault('since', t); NET['at'] = t
 
 def net_name(n):
-    n = re.sub(r'\s*\(router\)$', '', str(n or ''))
+    n = re.sub(r'^(?:none|android|espressif|network device)(?:-\d+)?\s+(?=.*\(router\)$)', '', str(n or ''), flags=re.I)   # our own name comes after the router's guess
+    n = re.sub(r'\s*\(router\)$', '', n)
     if not n or re.fullmatch(r'(?:[0-9A-Fa-f]{2}[:_ -]?){6}|network device.*', n, re.I): return 'Unknown device'
     n = re.sub(r'[-_][0-9A-F]{6}$', '', n)                # the end of its hardware address
     if n.lower().startswith('cozyla'): return 'Cozyla'
@@ -204,8 +205,9 @@ PHONE = re.compile(r'fold|ultra|galaxy|iphone|pixel|phone', re.I)
 BANDS = {'2G': '2.4 GHz', '5G': '5 GHz', '6G': '6 GHz', 'MLO': 'Wi-Fi 7'}
 
 def sig_level(v, kind):
-    """1 weak, 2 fair, 3 good, 4 strong. Zigbee gives a score up to 255, the rest decibels below nought."""
-    a, b, c = {'zha': (100, 45, 20), 'govee_ble': (-65, -80, -90)}.get(kind, (-55, -67, -75))
+    """1 weak, 2 fair, 3 good, 4 strong. Zigbee gives a score up to 255, the rest decibels below nought.
+    A bulb or plug sends next to nothing, so it is happy with less than a phone or TV needs."""
+    a, b, c = {'zha': (100, 45, 20), 'govee_ble': (-65, -80, -90), 'matter': (-55, -72, -80), 'tplink': (-55, -72, -80)}.get(kind, (-55, -67, -75))
     return 4 if v >= a else 3 if v >= b else 2 if v >= c else 1
 
 def health_view(S, media):
@@ -243,21 +245,31 @@ def health_view(S, media):
             if says.get('signal_strength') is not None and says['signal_strength'] < 0: row['level'] = sig_level(says['signal_strength'], 'wifi')
         wifi.append(row)
     for m in media:      # a TV the router cannot see for itself is behind the extender
-        if m.get('cat') == 'tv' and not any(w['name'].lower() in m['name'].lower() or m['name'].lower() in w['name'].lower() for w in wifi) and not re.search('fire', m['name'], re.I):
+        if m.get('cat') == 'video' and re.search(r'\btv\b', m['name'], re.I) and not re.search('fire', m['entity'] + m['name'], re.I) and not any(w['name'].lower() == m['name'].lower() for w in wifi):
             wifi.append(dict({'name': m['name']}, **(via if m['state'] not in ('off', 'unavailable', 'unknown', 'standby') else {'how': 'Off', 'level': 0})))
-    sensors, things = [], []
+    # Everything else sits with its room, so things side by side in the house are side by side here.
+    A, FL, rooms = STATE.get('areas') or {}, STATE.get('floors') or {}, {}
+    def add(room, name, level):
+        full = re.sub(r' (Sensor|Bulb)$', '', name)
+        kind = 0 if name.endswith(' Sensor') and 'washer' not in name.lower() else 1 if re.search(r'light|lamp|pendant', name, re.I) else 2
+        if kind == 0: short = 'Sensor'
+        else:
+            short = full.replace('Wall Display Plug', 'Cozyla Plug').replace('Stairway ', 'Stairs ').replace('Stairs %s ' % room, 'Stairs ').replace('Pendant Light', 'Pendant').replace('Front Door Light', 'Front Door')
+            for w in (room, room.split()[0], room.split()[-1], 'Bedroom' if room == 'Our Room' else room):
+                if short.lower().startswith(w.lower() + ' '): short = short[len(w) + 1:]; break
+        rooms.setdefault(room, []).append((kind, short, {'name': short, 'full': full if kind else room + ' sensor', 'level': level}))
     for e, kind, name in STATE.get('signals', []):
         x = S.get(e)
-        if not x: continue
-        v = num(x.get('state')); room = kind in ('zha', 'govee_ble') and 'plug' not in name.lower()
-        row = {'name': 'Doorbell' if kind == 'ring' else re.sub(r' (Sensor|Light Bulb)$', '', name), 'level': sig_level(v, kind) if v is not None else 0 if x.get('state') == 'unavailable' else None}
-        if not room and len(row['name'].split()) > 2: row['name'] = re.sub(r' Light$', '', row['name']).replace('Wall Display Plug', 'Cozyla Plug').replace('Stairway ', 'Stairs ')
-        (sensors if room else things).append(row)
+        if not x or (kind == 'mqtt' and not e.endswith('_wireless')): continue
+        v = num(x.get('state'))
+        add(A.get(e) or 'Other', 'Doorbell' if kind in ('ring', 'mqtt') else name, sig_level(v, kind) if v is not None else 0 if x.get('state') == 'unavailable' else None)
     for x in R:
         n = net_name(at(x, 'friendly_name'))
-        if re.search('dehumidifier', n, re.I): things.append({'name': n, 'level': sig_level(at(x, 'signal'), 'wifi') if x['state'] == 'home' and at(x, 'signal') else 0})
-    key = lambda w: ({None: 5, 0: 6}.get(w['level'], w['level']), w['name'])
-    return {'wifi': sorted(wifi, key=lambda w: (w['level'] == 0, 'extender' in w['name'].lower(), w['name'])), 'sensors': sorted(sensors, key=key), 'things': sorted(things, key=key)}
+        if re.search('dehumidifier', n, re.I): add(next((A[e] for e in S if e.startswith('humidifier.') and A.get(e)), 'Other'), n, sig_level(at(x, 'signal'), 'tplink') if x['state'] == 'home' and at(x, 'signal') else 0)
+    rank = lambda r: (0 if re.search('down|ground', FL.get(r, ''), re.I) else 1 if re.search('up|first', FL.get(r, ''), re.I) else 2, r == 'Other', len(rooms[r]) == 1, r)
+    # The empty lists are for a screen still running the page from before rooms.
+    return {'wifi': sorted(wifi, key=lambda w: (w['level'] == 0, 'extender' in w['name'].lower(), w['name'])), 'sensors': [], 'things': [],
+            'rooms': [{'name': r, 'things': [t for _, _, t in sorted(rooms[r], key=lambda t: t[:2])]} for r in sorted(rooms, key=rank)]}
 
 def poll_loop():
     last_area = last_cal = last_wx = last_hist = last_states = last_cam = 0
