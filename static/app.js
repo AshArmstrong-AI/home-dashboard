@@ -663,15 +663,17 @@
       return { kind: 'tv', entity: m.entity, name: n, area: m.area || '', floor: (V.room_floors || {})[m.area] || '', on: on, app: on && m.app && m.app !== 'Home screen' ? m.app : '' };
     });
   }
-  /* The washing machine and dishwasher: tap when one starts, and it counts down from its usual length. */
+  /* The washing machine and dishwasher: tap when one starts, and it counts down from its usual length.
+     Once finished it stays finished, with the day and time, until somebody says it is emptied: so the tile says whether it is full. */
   function machine(g) {
     var now = Date.now() / 1000, left = g.end ? Math.min(g.mins, Math.ceil((g.end - now) / 60)) : 0, h = Math.floor(left / 60), at = g.end ? new Date(g.end * 1000) : null;
-    return { left: left, on: !!g.end && g.end > now, done: !!g.end && g.end <= now && now - g.end < 43200, at: at ? String(at.getHours()).padStart(2, '0') + ':' + String(at.getMinutes()).padStart(2, '0') : '',
+    return { left: left, on: !!g.end && g.end > now, done: !!g.end && g.end <= now, day: at ? at.toLocaleDateString('en-GB', now - g.end < 518400 ? { weekday: 'short' } : { day: 'numeric', month: 'short' }) : '',
+      when: at ? at.toDateString() === new Date().toDateString() ? 'today' : 'on ' + at.toLocaleDateString('en-GB', now - g.end < 518400 ? { weekday: 'long' } : { day: 'numeric', month: 'long' }) : '', at: at ? String(at.getHours()).padStart(2, '0') + ':' + String(at.getMinutes()).padStart(2, '0') : '',
       text: h ? h + 'h' + (left % 60 ? ' ' + left % 60 + 'm' : '') + ' left' : left + ' min left' };
   }
   function machineRow(g) {
-    var m = machine(g), st = m.on ? m.text : m.done ? 'Finished ' + m.at : 'Tap to start', b = m.on ? Math.round(100 - m.left / g.mins * 100) : m.done ? 100 : 0;
-    return '<button class="rt cool' + (m.on ? ' mach' : m.done ? ' on' : '') + '" style="--b:' + b + '%" data-act="machine" data-e="' + g.entity + '" aria-label="' + esc(g.name + ', ' + st) + '"><span class="rt-i">' + ic(g.entity === 'washer' ? 'washer' : 'dishes', 24) + '</span><b>' + (g.entity === 'washer' ? 'Washer' : esc(g.name)) + '</b><span class="ls">' + st + '</span></button>';
+    var m = machine(g), st = m.on ? m.text : m.done ? 'Full ' + m.day + (/\d/.test(m.day) ? '' : ' ' + m.at) : 'Empty', b = m.on ? Math.round(100 - m.left / g.mins * 100) : m.done ? 100 : 0;
+    return '<button class="rt cool' + (m.on ? ' mach' : m.done ? ' on' : '') + '" style="--b:' + b + '%" data-act="machine" data-e="' + g.entity + '" aria-label="' + esc(g.name + ', ' + st + (m.on || m.done ? '' : '. Tap when it starts')) + '"><span class="rt-i">' + ic(g.entity === 'washer' ? 'washer' : 'dishes', 24) + '</span><b>' + (g.entity === 'washer' ? 'Washer' : esc(g.name)) + '</b><span class="ls">' + st + '</span></button>';
   }
   function machineTap(e) {
     var g = (V.gear || []).find(function (x) { return x.kind === 'machine' && x.entity === e; }); if (!g) return;
@@ -683,9 +685,9 @@
     if (!m.on && !m.done) return go('machine_start', g.name + ' started');
     var el = document.createElement('div'), t = setTimeout(function () { el.remove(); }, 30000); el.className = 'ask-wrap'; el.id = 'ask';
     el.innerHTML = '<div class="card ask" role="dialog" aria-label="' + esc(g.name) + '"><div class="ask-h"><b>' + esc(g.name) + (m.on ? ': ' + m.text : ' finished') + '</b><button class="ib" data-x aria-label="Close">' + ic('close', 20) + '</button></div>' +
-      '<p class="ask-p">' + (m.on ? 'It should finish at about ' + m.at + '.' : dry ? 'Are you hanging it up now? ' + (dark ? lampName.charAt(0).toUpperCase() + lampName.slice(1) + ' comes on, and ' : cut ? lampName.charAt(0).toUpperCase() + lampName.slice(1) + ' is off at the wall. ' : '') + (dry.heat ? dark ? 'this load joins what is already drying.' : 'This load joins what is already drying.' : dark ? 'the airer and dehumidifier start.' : 'The airer and dehumidifier start.') : 'It should have finished at about ' + m.at + '.') + '</p><div class="ask-2">' +
+      '<p class="ask-p">' + (m.on ? 'It should finish at about ' + m.at + '.' : dry ? 'Are you hanging it up now? ' + (dark ? lampName.charAt(0).toUpperCase() + lampName.slice(1) + ' comes on, and ' : cut ? lampName.charAt(0).toUpperCase() + lampName.slice(1) + ' is off at the wall. ' : '') + (dry.heat ? dark ? 'this load joins what is already drying.' : 'This load joins what is already drying.' : dark ? 'the airer and dehumidifier start.' : 'The airer and dehumidifier start.') : 'It finished ' + m.when + ' at about ' + m.at + '. Has it been emptied?') + '</p><div class="ask-2">' +
       (m.on ? '<button class="btn" data-m="machine_clear">Cancel it</button><button class="btn pri" data-x>Keep counting</button>' : dry ? '<button class="btn pri wide" data-m="machine_dry">Yes, hanging it up</button><button class="btn wide" data-x>Not yet</button><button class="btn" data-m="machine_clear">It is not for the airer</button><button class="btn" data-m="machine_start">Washing again</button>'
-        : '<button class="btn" data-m="machine_start">Start again</button><button class="btn pri" data-m="machine_clear">It is emptied</button>') + '</div></div>';
+        : '<button class="btn" data-m="machine_start">Start again</button><button class="btn pri" data-m="machine_clear">Yes, it is empty</button>') + '</div></div>';
     el.onclick = function (ev) {
       var b = ev.target.closest('[data-m]');
       if (b) go(b.dataset.m, b.dataset.m === 'machine_start' ? g.name + ' started' : b.dataset.m === 'machine_dry' ? (dark ? 'Light on, ' + (dry.heat ? 'added to the drying' : 'drying started') : dry.heat ? 'Added to the drying' : 'Drying started') : m.on ? 'Countdown cancelled' : g.name + ' emptied'); else if (ev.target !== el && !ev.target.closest('[data-x]')) return;
