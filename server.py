@@ -92,7 +92,7 @@ ALEXA_TPL = ("{% set ns = namespace(d=[]) %}{% for e in integration_entities('al
              # Everything that says how strong its signal is, with the name of the device it belongs to.
              "{% for i in ['zha', 'govee_ble', 'matter', 'tplink', 'ring', 'mqtt'] %}{% for e in integration_entities(i) %}"
              "{% if states[e] and (state_attr(e, 'device_class') == 'signal_strength' or e is search('_lqi(_[0-9]+)?$')) %}"
-             "#SIG\t{{ e }}\t{{ i }}\t{{ device_attr(e, 'name_by_user') or device_attr(e, 'name') }}\n{% endif %}{% endfor %}{% endfor %}"
+             "#SIG\t{{ e }}\t{{ i }}\t{{ device_attr(e, 'name_by_user') or device_attr(e, 'name') }}\t{{ area_name(e) or '' }}\n{% endif %}{% endfor %}{% endfor %}"
              # Spotify itself, which knows what is playing even when the Echo does not say.
              "{% for e in integration_entities('spotify') %}{% if e.startswith('media_player.') %}#SPOT\t{{ e }}\n{% endif %}{% endfor %}")
 
@@ -258,11 +258,11 @@ def health_view(S, media):
             for w in (room, room.split()[0], room.split()[-1], 'Bedroom' if room == 'Our Room' else room):
                 if short.lower().startswith(w.lower() + ' '): short = short[len(w) + 1:]; break
         rooms.setdefault(room, []).append((kind, short, {'name': short, 'full': full if kind else room + ' sensor', 'level': level}))
-    for e, kind, name in STATE.get('signals', []):
+    for e, kind, name, area in STATE.get('signals', []):
         x = S.get(e)
         if not x or (kind == 'mqtt' and not e.endswith('_wireless')): continue
         v = num(x.get('state'))
-        add(A.get(e) or 'Other', 'Doorbell' if kind in ('ring', 'mqtt') else name, sig_level(v, kind) if v is not None else 0 if x.get('state') == 'unavailable' else None)
+        add(area.strip() or A.get(e) or 'Other', 'Doorbell' if kind in ('ring', 'mqtt') else name, sig_level(v, kind) if v is not None else 0 if x.get('state') == 'unavailable' else None)
     for x in R:
         n = net_name(at(x, 'friendly_name'))
         if re.search('dehumidifier', n, re.I): add(next((A[e] for e in S if e.startswith('humidifier.') and A.get(e)), 'Other'), n, sig_level(at(x, 'signal'), 'tplink') if x['state'] == 'home' and at(x, 'signal') else 0)
@@ -350,7 +350,7 @@ def poll_loop():
                                       'area': p2[5].strip(), 'announce': p2[6].strip(), 'group': 'group' in model.lower()})
                     echos.sort(key=lambda x: (x['group'], x['name']))
                     # Every other Alexa player (a Fire TV stick, for one) stays off the dashboard.
-                    STATE['signals'] = [tuple(l.split('\t')[1:4]) for l in lines if l.startswith('#SIG\t')]
+                    STATE['signals'] = [tuple((l + '\t').split('\t')[1:5]) for l in lines if l.startswith('#SIG\t')]
                     STATE['spotify'] = [l.split('\t')[1].strip() for l in lines if l.startswith('#SPOT\t')]
                     every = set(amp.values()) | set(STATE['spotify']) | {l.split('\t')[1].strip() for l in lines if l.startswith('#ADMP\t')}
                     keep = {x['media'] for x in echos} | {x['amp'] for x in echos}
