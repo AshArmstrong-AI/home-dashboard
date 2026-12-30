@@ -962,14 +962,19 @@ def machine_set(k, start):
 
 # A vibration sensor on the washing machine starts and finishes its countdown. Measured on 29 December 2026: the start is nine short
 # shakes in two minutes (filling it is three in five), the wash can be still for half an hour, and only the last spin shakes without a
-# break (over three minutes). The door unlocks about 100 seconds after that. A tap still works, and is all there is without the sensor.
+# break (over three minutes; on 30 December the same spin came as eleven bursts a few seconds apart, so those are joined). The door unlocks about 100 seconds after that. A tap still works, and is all there is without the sensor.
 SHAKER = 'binary_sensor.washer_vibration'
 SHAKE = {'at': 0, 'busy': False}
 
 def wash_events(shakes, now_, tapped=None):
     """shakes: [(from, to or None while it is still shaking)], oldest first. Returns (when the last wash began, when it finished), each None if not seen."""
-    run = began = done = None; near = []
+    run = began = done = None; near = []; spins = []
     for a, b in shakes:
+        if spins and spins[-1][1] is not None and a - spins[-1][1] <= 5: spins[-1][1] = b; spins[-1][2] += (b or now_) - a
+        else: spins.append([a, b, (b or now_) - a])
+    spins = [(a, b) for a, b, shook in spins if (b or now_) - a >= 90 and shook >= .75 * ((b or now_) - a)]
+    rest = [(a, b) for a, b in shakes if not any(x <= a and (y is None or a <= y) for x, y in spins)]
+    for a, b in sorted(rest + spins):
         so_far = run if run is not None else tapped if tapped and tapped < a < tapped + 10800 else None
         if (b or now_) - a >= 90:
             # A spin part of the way through a long programme is not the end. Straight after a "start", it was the start that was wrong.
