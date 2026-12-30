@@ -188,16 +188,28 @@ def net_name(n):
     n = re.sub(r'(?<=[a-z])-s-', "'s ", n) if ' ' not in n else n
     return re.sub(r'[-_]+', ' ', n) if ' ' not in n or "'s " in n else n
 
-def net_view(S):
+LOCAL = {'dashboard', 'home dashboard', 'timetable', 'homepage', 'matter hub', 'uptimekuma', 'hue bridge', 'officeap'}      # these talk inside the house, not to the internet
+
+def net_view(S, wifi=()):
     """The busiest devices, in megabits a second as internet speeds are sold. A phone the router lists several times is one line."""
     span = min(NET_SPAN, NET.get('at', 0) - NET.get('since', 0))
     if span < 60: return {'ready': False, 'rows': [], 'total': 0} if NET['seen'] else None
     by = {}
     for e, rows in NET['use'].items():
         n = net_name(((S.get(e) or {}).get('attributes') or {}).get('friendly_name')); by[n] = by.get(n, 0) + sum(b for _, b in rows) * 8 / 1e6 / span
-    top = sorted(((v, n) for n, v in by.items() if v >= 0.1), reverse=True)
+    by = {n: v for n, v in by.items() if n.lower() not in LOCAL}
+    # The router counts everything behind the extender as the extender's. Say what is there and likely to be using it, or leave it out.
+    rows = dict(by)
+    for n in [n for n in rows if 'extender' in n.lower()]:
+        v = rows.pop(n); who = [w['name'] for w in wifi if w['how'].startswith('Through the extender') and 'cozyla' not in w['name'].lower()]
+        if who or v >= 1: k = ' or '.join(who[:2]) or 'Something on the extender'; rows[k] = rows.get(k, 0) + v
+    top = sorted(((v, n) for n, v in rows.items() if v >= 0.1), reverse=True)
     f = lambda v: round(v) if v >= 10 else round(v, 1)
     return {'ready': True, 'rows': [{'name': n, 'mbps': f(v)} for v, n in top[:5]], 'total': f(sum(by.values()))}
+
+# The wall screen times a download from here now and then: its real speed, extender and all.
+SPEED = {'mbps': None, 'at': 0}
+SPEED_BLOB = os.urandom(1024 * 1024)
 
 # Device Health: how well each thing is connected. Phones, TVs, consoles and the wall screen also show the speed of their Wi-Fi link.
 PROPER = re.compile(r'fold|ultra|galaxy|iphone|ipad|pixel|phone|tablet|laptop|\bps\d|playstation|xbox|\btv\b|cozyla|extender', re.I)
@@ -243,6 +255,8 @@ def health_view(S, media):
             row['mbps'] = round(says['link_speed'])
             if not row['level'] and not here: row['how'] = 'Through the extender' if ext else 'Wi-Fi'
             if says.get('signal_strength') is not None and says['signal_strength'] < 0: row['level'] = sig_level(says['signal_strength'], 'wifi')
+        if re.search('cozyla', n, re.I) and row['how'].startswith('Through') and time.time() - SPEED['at'] < 10800:
+            row.update(mbps=SPEED['mbps'], timed=True)      # the router cannot see it there, so it has timed itself
         wifi.append(row)
     for m in media:      # a TV the router cannot see for itself is behind the extender
         if m.get('cat') == 'video' and re.search(r'\btv\b', m['name'], re.I) and not re.search('fire', m['entity'] + m['name'], re.I) and not any(w['name'].lower() == m['name'].lower() for w in wifi):
@@ -1904,9 +1918,10 @@ def build():
                    'sun_up': S.get('sun.sun', {}).get('state') == 'above_horizon', 'sun_el': None if sun.get('elevation') is None else round(sun['elevation']),
                    'hourly': WX.get('hourly', []), 'daily': WX.get('daily', [])}
 
+    health = health_view(S, media)
     return {'ok': ok, 'error': err, 'updated': upd, 'now': now().isoformat(timespec='seconds'), 'rooms': room_list, 'lights_on': lights_on,
             'media': media, 'bins': bins, 'calendars': cals, 'agenda': agenda, 'elec': elec, 'gas': gas, 'energy': ENERGY['view'], 'payback': {'cost': SOLAR_COST},
-            'solar': solar, 'battery': battery, 'system': system, 'net': net_view(S), 'health': health_view(S, media), 'weather': weather, 'power': power, 'house': house, 'house_v': house_v, 'windows': CFG.get('windows') or [], 'every_room': STATE.get('every_room', []), 'room_floors': {r: (STATE.get('floors') or {}).get(r, '') for r in set(STATE.get('every_room', [])) | set((STATE.get('areas') or {}).values()) if r}, 'night': dict(NIGHT, **(CFG.get('night') or {})), 'darts': darts, 'coffee': CFG.get('coffee_url', COFFEE), 'timetable': CFG.get('timetable_url') or '',
+            'solar': solar, 'battery': battery, 'system': system, 'net': net_view(S, (health or {}).get('wifi') or ()), 'health': health, 'weather': weather, 'power': power, 'house': house, 'house_v': house_v, 'windows': CFG.get('windows') or [], 'every_room': STATE.get('every_room', []), 'room_floors': {r: (STATE.get('floors') or {}).get(r, '') for r in set(STATE.get('every_room', [])) | set((STATE.get('areas') or {}).values()) if r}, 'night': dict(NIGHT, **(CFG.get('night') or {})), 'darts': darts, 'coffee': CFG.get('coffee_url', COFFEE), 'timetable': CFG.get('timetable_url') or '',
             'dinner': dinner_view(), 'echo_recent': ECHO_RECENT, 'played': PLAYED[:12], 'night_usual': dict(NIGHT, **(CFG.get('night') or {}))['usual'] or USUAL['watts'], 'night_auto': USUAL['watts'],
             'shopping': {'items': SHOP['items']} if SHOP['entity'] else None,
             'cameras': cameras(S), 'gear': gear(S) + machines(), 'air': room_air(S), 'boys': TT['now'],
@@ -2672,6 +2687,9 @@ class H(BaseHTTPRequestHandler):
         m = re.match(r'^/pics/([a-z0-9_]+)/([0-9TZ]+-[a-z]+)(\.jpg|\.mp4)$', p)
         if m:
             return self.pic(*m.groups())
+        m = re.match(r'^/api/speed/([1-8])$', p)
+        if m:
+            return self.send(200, SPEED_BLOB * int(m.group(1)), 'application/octet-stream')
         if p == '/api/view':
             q = urllib.parse.parse_qs(urlparse(self.path).query)
             have = (q.get('v') or [''])[0]
@@ -2763,6 +2781,12 @@ class H(BaseHTTPRequestHandler):
             b = json.loads(raw or b'{}')
         except ValueError:
             return self.send(400, {'error': 'bad request'})
+        if p == '/api/speed':
+            v = b.get('mbps')
+            if isinstance(v, bool) or not isinstance(v, (int, float)) or not 0.1 <= v <= 10000:
+                return self.send(400, {'error': 'bad request'})
+            SPEED.update(mbps=round(v) if v >= 1 else 1, at=time.time()); changed()
+            return self.send(200, {'ok': True})
         if p == '/api/windows':
             # Which room is behind each window of the house picture. Kept with the settings, never in the code.
             out = []

@@ -1457,8 +1457,8 @@
     var H = V.health, bad = weakOnes(), tile = function (x) { return '<div class="dh-t' + (x.level ? '' : ' off') + '" role="img" aria-label="' + esc(x.full) + ': ' + (x.level == null ? 'waiting to hear' : SIGW[x.level]) + '"><b>' + esc(x.name) + '</b>' + (x.level ? bars(x.level) : '<span>' + (x.level == null ? 'Waiting' : 'Offline') + '</span>') + '</div>'; };
     return pageTop('health', 'Device Health', bad.length ? 'Weak signal: ' + esc(bad.slice(0, 3).map(function (x) { return x.full || x.name; }).join(', ')) + (bad.length > 3 ? ' and ' + (bad.length - 3) + ' more' : '') : 'No weak signals', skyBg(true)) + '<div class="dh">' +
       (H.wifi.length ? '<section class="card"><h2 class="lbl">Phones, TVs and consoles</h2>' + H.wifi.map(function (x) {
-        return '<div class="dh-r' + (x.level === 0 ? ' off' : '') + '"><b>' + esc(x.name) + '</b><span>' + esc(x.how) + '</span><em class="num">' + (x.mbps ? x.mbps + '<small> Mbps</small>' : '') + '</em>' + (x.level ? bars(x.level) : '') + '</div>'; }).join('') +
-        '<p class="small">The speed of each Wi-Fi link: the most it could do, not what it is using.</p></section>' : '') +
+        return '<div class="dh-r' + (x.level === 0 ? ' off' : '') + '"><b>' + esc(x.name) + '</b><span>' + esc(x.how) + (x.timed ? ', measured' : '') + '</span><em class="num">' + (x.mbps ? x.mbps + '<small> Mbps</small>' : '') + '</em>' + (x.level ? bars(x.level) : '') + '</div>'; }).join('') +
+        '<p class="small">The most each Wi-Fi link could do, not what it is using. Real downloads are slower, and Measured is a real one.</p></section>' : '') +
       ((H.rooms || []).length ? '<section class="card"><h2 class="lbl">Room by room</h2><div class="dh-ms">' + H.rooms.map(function (r) { return '<div class="dh-m' + (r.things.length < 2 ? ' one' : '') + '"><h3>' + esc(r.name) + '</h3><div class="dh-g">' + r.things.map(tile).join('') + '</div></div>'; }).join('') + '</div></section>' : '') + netCard() + '</div>';
   }
 
@@ -1862,6 +1862,18 @@
   document.addEventListener('visibilitychange', function () {
     if (document.hidden) { liveClose(); if (inFlight) inFlight.abort(); } else { fails = 0; setTimeout(load, 50); }
   });
+  /* The wall screen is behind the extender, where the router cannot see its speed. It times a download from the dashboard instead:
+     a small one to get going, then 8 MB. Every half hour, and on opening Device Health if the last is over five minutes old. */
+  var spedAt = 0;
+  function speedLook(gap) {
+    if (!(WALL.matches || TALL.matches) || document.hidden || Date.now() - spedAt < gap) return;
+    spedAt = Date.now(); var t0, get = function (n) { return fetch('/api/speed/' + n, { cache: 'no-store' }).then(function (r) { if (!r.ok) throw 0; return r.arrayBuffer(); }); };
+    get(1).then(function () { t0 = performance.now(); return get(8); }).then(function (b) {
+      var mbps = b.byteLength * 8 / 1e6 / Math.max(.001, (performance.now() - t0) / 1000);
+      return fetch('/api/speed', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mbps: Math.round(mbps * 10) / 10 }) });
+    }).catch(function () {});
+  }
+  setTimeout(function () { speedLook(0); }, 8000); setInterval(function () { speedLook(page === 'health' ? 300000 : 1800000); }, 15000);
   function toast(t) { var el = $('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(function () { el.classList.remove('show'); }, 2400); }
   function act(body) {
     busyUntil = Date.now() + 900;
