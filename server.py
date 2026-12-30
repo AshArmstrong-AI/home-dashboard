@@ -233,7 +233,7 @@ def health_view(S, media):
         if x:
             row.update(how='To the router, ' + BANDS.get(at(x, 'band'), 'Wi-Fi'), mbps=round(at(x, 'tx_rate') / 1000) if at(x, 'tx_rate') else None, level=sig_level(at(x, 'signal'), 'wifi'))
         elif here:
-            row.update({'how': 'Office Wi-Fi', 'level': None} if PHONE.search(n) or 'office' in n.lower() else {'how': 'Cable', 'level': 4})
+            row.update(how='Office Wi-Fi', level=None)      # the office has its own Wi-Fi on the end of a cable, so the router calls everything there wired
         elif who and who['state'] != 'home': row.update(how='Out', level=0)
         elif who or re.search('cozyla', n, re.I): row.update(via)
         else: row.update(how='Off', level=0)
