@@ -158,6 +158,41 @@ def stream_loop():
             STREAM['live'] = False; POKE.set()
         time.sleep(wait); wait = min(300, wait * 2)
 
+# Who is using the internet: the router says how much each device has used so far, so its use over the last few minutes is an honest
+# average. The speed it gives for one moment jumps between nothing and a lot while a film fills up in bursts.
+NET = {'seen': {}, 'use': {}}
+NET_SPAN = 300
+
+def net_note(states, t):
+    for e, x in states.items():
+        a = x.get('attributes') or {}
+        if not e.startswith('device_tracker.') or a.get('source_type') != 'router' or not isinstance(a.get('traffic_usage'), (int, float)): continue
+        u = a['traffic_usage']; had = NET['seen'].get(e)
+        rows = NET['use'].setdefault(e, [])
+        if had is not None and u > had: rows.append((t, u - had))        # a smaller total is the router starting again
+        NET['seen'][e] = u
+        while rows and rows[0][0] < t - NET_SPAN: rows.pop(0)
+    NET.setdefault('since', t); NET['at'] = t
+
+def net_name(n):
+    n = re.sub(r'\s*\(router\)$', '', str(n or ''))
+    if not n or re.fullmatch(r'(?:[0-9A-Fa-f]{2}[:_ -]?){6}|network device.*', n, re.I): return 'Unknown device'
+    n = re.sub(r'[-_][0-9A-F]{6}$', '', n)                # the end of its hardware address
+    if n.lower() == 'homeassistant': return 'Home Assistant'
+    n = re.sub(r'(?<=[a-z])-s-', "'s ", n) if ' ' not in n else n
+    return re.sub(r'[-_]+', ' ', n) if ' ' not in n or "'s " in n else n
+
+def net_view(S):
+    """The busiest devices, in megabits a second as internet speeds are sold. A phone the router lists several times is one line."""
+    span = min(NET_SPAN, NET.get('at', 0) - NET.get('since', 0))
+    if span < 60: return {'ready': False, 'rows': [], 'total': 0} if NET['seen'] else None
+    by = {}
+    for e, rows in NET['use'].items():
+        n = net_name(((S.get(e) or {}).get('attributes') or {}).get('friendly_name')); by[n] = by.get(n, 0) + sum(b for _, b in rows) * 8 / 1e6 / span
+    top = sorted(((v, n) for n, v in by.items() if v >= 0.1), reverse=True)
+    f = lambda v: round(v) if v >= 10 else round(v, 1)
+    return {'ready': True, 'rows': [{'name': n, 'mbps': f(v)} for v, n in top[:5]], 'total': f(sum(by.values()))}
+
 def poll_loop():
     last_area = last_cal = last_wx = last_hist = last_states = last_cam = 0
     states = {}
@@ -172,7 +207,7 @@ def poll_loop():
                 POKE.clear()
                 states = {s['entity_id']: s for s in ha('GET', '/api/states')}
                 with LOCK:
-                    STATE['states'] = states; STATE['ok'] = True; STATE['error'] = ''; STATE['updated'] = t
+                    STATE['states'] = states; STATE['ok'] = True; STATE['error'] = ''; STATE['updated'] = t; net_note(states, t)
                 last_states = t
                 changed()
                 find_dart_base(states)
@@ -1787,7 +1822,7 @@ def build():
 
     return {'ok': ok, 'error': err, 'updated': upd, 'now': now().isoformat(timespec='seconds'), 'rooms': room_list, 'lights_on': lights_on,
             'media': media, 'bins': bins, 'calendars': cals, 'agenda': agenda, 'elec': elec, 'gas': gas, 'energy': ENERGY['view'], 'payback': {'cost': SOLAR_COST},
-            'solar': solar, 'battery': battery, 'system': system, 'weather': weather, 'power': power, 'house': house, 'house_v': house_v, 'windows': CFG.get('windows') or [], 'every_room': STATE.get('every_room', []), 'room_floors': {r: (STATE.get('floors') or {}).get(r, '') for r in set(STATE.get('every_room', [])) | set((STATE.get('areas') or {}).values()) if r}, 'night': dict(NIGHT, **(CFG.get('night') or {})), 'darts': darts, 'coffee': CFG.get('coffee_url', COFFEE), 'timetable': CFG.get('timetable_url') or '',
+            'solar': solar, 'battery': battery, 'system': system, 'net': net_view(S), 'weather': weather, 'power': power, 'house': house, 'house_v': house_v, 'windows': CFG.get('windows') or [], 'every_room': STATE.get('every_room', []), 'room_floors': {r: (STATE.get('floors') or {}).get(r, '') for r in set(STATE.get('every_room', [])) | set((STATE.get('areas') or {}).values()) if r}, 'night': dict(NIGHT, **(CFG.get('night') or {})), 'darts': darts, 'coffee': CFG.get('coffee_url', COFFEE), 'timetable': CFG.get('timetable_url') or '',
             'dinner': dinner_view(), 'echo_recent': ECHO_RECENT, 'played': PLAYED[:12], 'night_usual': dict(NIGHT, **(CFG.get('night') or {}))['usual'] or USUAL['watts'], 'night_auto': USUAL['watts'],
             'shopping': {'items': SHOP['items']} if SHOP['entity'] else None,
             'cameras': cameras(S), 'gear': gear(S) + machines(), 'air': room_air(S), 'boys': TT['now'],

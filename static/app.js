@@ -1438,6 +1438,15 @@
     return html;
   }
 
+  function netCard() {
+    var n = V.net; if (!n) return '';
+    var most = n.rows.length ? n.rows[0].mbps : 1;
+    return '<section class="card net"><div class="net-h"><h2 class="lbl">Using the internet now</h2><span class="small">' + (n.ready && n.rows.length ? n.total + ' Mbps in all' : '') + '</span></div>' +
+      (!n.ready ? '<div class="small">Measuring. Look again in a minute.</div>' : !n.rows.length ? '<div class="small">Nothing much. No device is using a noticeable amount.</div>' :
+        n.rows.map(function (r) { return '<div class="net-r"><span>' + esc(r.name) + '</span><b>' + r.mbps + ' Mbps</b><i style="--b:' + Math.max(2, Math.round(r.mbps / most * 100)) + '%"></i></div>'; }).join('')) +
+      '<div class="small">The average of the last 5 minutes. A film is usually 5 to 25.</div></section>';
+  }
+
   function pgSystem() {
     var html = pageTop('sys', V.ok ? 'Everything is connected' : '<em>Not connected</em>', 'Settings for this dashboard', skyBg(true)) + '<section class="card"><div class="room-h"><span class="dot' + (V.ok ? '' : ' bad') + '"></span><h2>' + (V.ok ? 'Connected to Home Assistant' : 'Not connected') + '</h2></div><div class="small" style="margin-top:6px">' + esc(V.error || 'Updated ' + new Date(V.updated * 1000).toLocaleTimeString('en-GB')) + '</div>' +
       '<div style="display:flex;gap:10px;margin-top:12px;flex-wrap:wrap"><a class="btn" href="/setup" style="display:inline-flex;align-items:center;text-decoration:none;color:var(--ink)">Change token</a><button class="btn" data-act="update">Check for app update</button>' + (findWindows().length ? '<button class="btn" data-act="windows">House windows and rooms</button>' : '') + '</div></section>';
@@ -1447,6 +1456,7 @@
       '<div class="small">Comes on after 2 minutes without a touch. Touch the screen to wake it. The doorbell wakes it too.</div><div class="small" id="nightwhy" style="margin-top:6px;color:var(--ink)">' + nightWhy() + '</div></section>';
     if (V.system.length) html += '<section class="card"><h2 class="lbl">Ad blocking (AdGuard)</h2>' + V.system.map(function (s) {
       return '<div class="light" style="grid-template-columns:1fr auto"><span class="nm">' + esc(s.name) + '</span><button class="sw blue' + (s.on ? ' on' : '') + '" data-act="toggle" data-e="' + s.entity + '" aria-label="' + esc(s.name) + '" aria-pressed="' + s.on + '"></button></div>'; }).join('') + '</section>';
+    html += netCard();
     return html;
   }
 
