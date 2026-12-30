@@ -94,7 +94,11 @@ ALEXA_TPL = ("{% set ns = namespace(d=[]) %}{% for e in integration_entities('al
              "{% if states[e] and (state_attr(e, 'device_class') == 'signal_strength' or e is search('_lqi(_[0-9]+)?$')) %}"
              "#SIG\t{{ e }}\t{{ i }}\t{{ device_attr(e, 'name_by_user') or device_attr(e, 'name') }}\t{{ area_name(e) or '' }}\n{% endif %}{% endfor %}{% endfor %}"
              # Spotify itself, which knows what is playing even when the Echo does not say.
-             "{% for e in integration_entities('spotify') %}{% if e.startswith('media_player.') %}#SPOT\t{{ e }}\n{% endif %}{% endfor %}")
+             "{% for e in integration_entities('spotify') %}{% if e.startswith('media_player.') %}#SPOT\t{{ e }}\n{% endif %}{% endfor %}"
+             # What can be kept up to date, and what cannot say.
+             "{% for s in states.update %}#UPD\t{{ s.entity_id }}\t{{ config_entry_attr(config_entry_id(s.entity_id), 'domain') or '' }}\t{{ device_attr(s.entity_id, 'name_by_user') or device_attr(s.entity_id, 'name') or s.name }}\n{% endfor %}"
+             "{% for i in ['tplink_router', 'tplink', 'hue', 'alexa_devices'] %}{% for d in integration_entities(i) | map('device_id') | unique | list %}{% if d and device_attr(d, 'sw_version') %}#SW\t{{ i }}\t{{ device_attr(d, 'name_by_user') or device_attr(d, 'name') }}\t{{ device_attr(d, 'sw_version') }}\n{% endif %}{% endfor %}{% endfor %}"
+             "{% for e in integration_entities('homedarts') %}{% if e.endswith('_operating_system') or e.endswith('_local_connection') %}#PI\t{{ e }}\n{% endif %}{% endfor %}")
 
 AREA_TPL_SIMPLE = ("{% for d in ['light','media_player','scene','switch'] %}{% for s in states[d] %}"
                    "{{ s.entity_id }}\t{{ area_name(s.entity_id) or '' }}\n{% endfor %}{% endfor %}")
@@ -290,6 +294,104 @@ def health_view(S, media):
     return {'wifi': sorted(wifi, key=lambda w: (w['level'] == 0, 'extender' in w['name'].lower(), w['name'])), 'sensors': [], 'things': [],
             'rooms': [{'name': r, 'things': [t for _, _, t in sorted(rooms[r], key=lambda t: t[:2])]} for r in sorted(rooms, key=rank)]}
 
+# Security: who is new on the Wi-Fi, wrong passwords, and what is waiting for an update.
+WIFI_FILE = os.path.join(DATA_DIR, 'wifi_known.json')       # hardware addresses stay on this machine and are never shown
+try:
+    with open(WIFI_FILE) as f: WIFI = json.load(f)
+except Exception:
+    WIFI = {}
+PW_FILE = os.path.join(DATA_DIR, 'wrong_password.json')
+try:
+    with open(PW_FILE) as f: PW = {'watch': False, 'last': float(json.load(f)['last'])}
+except Exception:
+    PW = {'watch': False, 'last': 0}
+
+def pw_note(msg):
+    """Home Assistant puts up a notice called http-login when a password is wrong. Remember when."""
+    ev = msg.get('event') or {}
+    if msg.get('type') != 'event' or ev.get('type') not in ('current', 'added', 'updated'): return False
+    n = (ev.get('notifications') or {}).get('http-login')
+    d = parse_ts(n.get('created_at')) if n else None
+    if not d or d.timestamp() <= PW['last']: return False
+    PW['last'] = d.timestamp()
+    with open(PW_FILE + '.tmp', 'w') as f: json.dump({'last': PW['last']}, f)
+    os.replace(PW_FILE + '.tmp', PW_FILE); return True
+
+def pw_loop():
+    wait = 10
+    while True:
+        ws = None
+        try:
+            ws = HAWS(); ws.s.settimeout(90); ws.send({'type': 'persistent_notification/subscribe'})
+            while True:
+                try: m = ws.recv()
+                except TimeoutError: raise OSError('quiet')
+                if m.get('type') == 'result':
+                    if not m.get('success'): raise OSError('not allowed to watch notices')
+                    PW['watch'] = True; wait = 10; ws.s.settimeout(None); ws.s.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1); changed()
+                elif pw_note(m): changed()
+        except Exception as ex:
+            print('wrong passwords: %r' % ex, flush=True)
+        if PW['watch']: PW['watch'] = False
+        if ws:
+            try: ws.close()
+            except OSError: pass
+        time.sleep(wait); wait = min(300, wait * 2)
+
+def wifi_save():
+    with open(WIFI_FILE + '.tmp', 'w') as f: json.dump(WIFI, f)
+    os.replace(WIFI_FILE + '.tmp', WIFI_FILE)
+
+def wifi_note(states, t):
+    """Remember every device the router has seen. Whatever is there the first time is taken as ours."""
+    R = [(x.get('attributes') or {}, x) for e, x in states.items() if e.startswith('device_tracker.') and (x.get('attributes') or {}).get('source_type') == 'router']
+    first = not WIFI
+    if first and len([1 for a, x in R if x['state'] == 'home']) < 5: return      # the router is not answering yet
+    new = False
+    for a, x in R:
+        mac = str(a.get('mac') or '').upper()
+        if not mac or mac in WIFI or not (first or x['state'] == 'home'): continue
+        n = net_name(a.get('friendly_name'))
+        # Phones make up a new address for each network, so one with a name we know is the same phone.
+        ok = first or (n != 'Unknown device' and PHONE.search(n) and ' ' in n and any(w['n'] == n and w['ok'] for w in WIFI.values()))
+        WIFI[mac] = {'n': n, 't': int(t), 'ok': bool(ok)}; new = True
+    if new:
+        try: wifi_save()
+        except Exception as ex: print('wifi: %r' % ex, flush=True)
+
+def wifi_id(mac): return hashlib.sha256(mac.encode()).hexdigest()[:10]
+
+def safe_view(S):
+    soft = STATE.get('soft') or []
+    if not soft: return None
+    U = [(e, d, n, S.get(e) or {}) for k, e, d, n in soft if k == '#UPD']
+    ver = lambda x: (lambda v: '' if v in ('None', 'unknown') else v)(str((x.get('attributes') or {}).get('installed_version') or ''))
+    def row(name, items, note=''):
+        """One line for several things: how many, and which are behind."""
+        if not items: return None
+        behind = [n for _, _, n, x in items if x.get('state') == 'on']; says = [1 for _, _, _, x in items if x.get('state') in ('on', 'off')]
+        return {'name': name, 'n': len(says) or len(items), 'ver': ver(items[0][3]) if len(items) == 1 else '', 'state': 'new' if behind else 'ok' if says else 'none', 'behind': [short(b) for b in behind], 'note': note}
+    short = lambda n: re.sub(r'[^\w\s&().,\'/+-]', '', str(n)).strip().split('  ')[0]
+    of = lambda *ds: [u for u in U if u[1] in ds]
+    core = [u for u in U if re.search(r'home_assistant_(core|supervisor|operating_system)', u[0])]
+    pi = {e.rsplit('_', 2)[-1]: (S.get(e) or {}).get('state') for k, e, _, _ in soft if k == '#PI'}
+    main = row('Home Assistant', core)
+    if main: main['ver'] = ver(next((u[3] for u in core if 'core' in u[0]), {})); main['n'] = 1
+    darts = row('Darts Raspberry Pi', of('homedarts'))
+    if darts:
+        os_ = pi.get('system'); darts.update(ver=os_ if os_ not in (None, 'unknown', 'unavailable') else '', note='Autodarts ' + darts['ver'] if darts['ver'] else '')
+        if pi.get('connection') == 'off' or darts['state'] == 'none': darts['state'] = 'gone'
+    dev = lambda i: [(n, v) for k, d, n, v in soft if k == '#SW' and d == i]
+    other = lambda name, i, state, note='': {'name': name, 'n': len(dev(i)), 'ver': dev(i)[0][1].split(' ')[0] if len(dev(i)) == 1 else '', 'state': state, 'behind': [], 'note': note} if dev(i) else None
+    groups = [{'name': 'Computers and software', 'rows': [main, row('Home Assistant apps', [u for u in of('hassio') if u not in core]), row('Add-ons', of('marketplace', 'hacs')), row('AdGuard', of('adguard')), darts]},
+              {'name': 'Network and devices', 'rows': [other('Router', 'tplink_router', 'none', 'Check in Tether'), row('Zigbee sensors and plug', of('zha')), row('Govee bulbs', of('matter')), row('Air fryer', of('vesync')),
+                                                       other('Tapo plugs', 'tplink', 'none', 'Check in Tapo'), other('Hue lights', 'hue', 'none', 'Check in Hue'), other('Echo and Fire TV', 'alexa_devices', 'auto')]}]
+    for g in groups: g['rows'] = [x for x in g['rows'] if x]
+    new = [{'id': wifi_id(m), 'name': w['n'], 'at': w['t'], 'guest': m[1:2] in '26AE'} for m, w in WIFI.items() if not w['ok'] and time.time() - w['t'] < 14 * 86400]
+    ads = next((num(x.get('state')) for e, x in S.items() if e.startswith('sensor.adguard') and e.endswith('blocked_ratio')), None)
+    return {'groups': [g for g in groups if g['rows']], 'waiting': sum(len(x['behind']) for g in groups for x in g['rows']), 'new': sorted(new, key=lambda x: -x['at']),
+            'pw': {'watch': PW['watch'], 'last': datetime.datetime.fromtimestamp(PW['last'], datetime.timezone.utc).isoformat() if PW['last'] else '', 'recent': time.time() - PW['last'] < 7 * 86400}, 'ads': round(ads) if ads is not None else None}
+
 def poll_loop():
     last_area = last_cal = last_wx = last_hist = last_states = last_cam = 0
     states = {}
@@ -304,7 +406,7 @@ def poll_loop():
                 POKE.clear()
                 states = {s['entity_id']: s for s in ha('GET', '/api/states')}
                 with LOCK:
-                    STATE['states'] = states; STATE['ok'] = True; STATE['error'] = ''; STATE['updated'] = t; net_note(states, t)
+                    STATE['states'] = states; STATE['ok'] = True; STATE['error'] = ''; STATE['updated'] = t; net_note(states, t); wifi_note(states, t)
                 last_states = t
                 changed()
                 find_dart_base(states)
@@ -370,6 +472,7 @@ def poll_loop():
                     echos.sort(key=lambda x: (x['group'], x['name']))
                     # Every other Alexa player (a Fire TV stick, for one) stays off the dashboard.
                     STATE['signals'] = [tuple((l + '\t').split('\t')[1:5]) for l in lines if l.startswith('#SIG\t')]
+                    STATE['soft'] = [tuple((l + '\t\t\t').split('\t')[:4]) for l in lines if l.startswith(('#UPD\t', '#SW\t', '#PI\t'))]
                     STATE['spotify'] = [l.split('\t')[1].strip() for l in lines if l.startswith('#SPOT\t')]
                     every = set(amp.values()) | set(STATE['spotify']) | {l.split('\t')[1].strip() for l in lines if l.startswith('#ADMP\t')}
                     keep = {x['media'] for x in echos} | {x['amp'] for x in echos}
@@ -1926,7 +2029,7 @@ def build():
     health = health_view(S, media)
     return {'ok': ok, 'error': err, 'updated': upd, 'now': now().isoformat(timespec='seconds'), 'rooms': room_list, 'lights_on': lights_on,
             'media': media, 'bins': bins, 'calendars': cals, 'agenda': agenda, 'elec': elec, 'gas': gas, 'energy': ENERGY['view'], 'payback': {'cost': SOLAR_COST},
-            'solar': solar, 'battery': battery, 'system': system, 'net': net_view(S, (health or {}).get('wifi') or ()), 'health': health, 'weather': weather, 'power': power, 'house': house, 'house_v': house_v, 'windows': CFG.get('windows') or [], 'every_room': STATE.get('every_room', []), 'room_floors': {r: (STATE.get('floors') or {}).get(r, '') for r in set(STATE.get('every_room', [])) | set((STATE.get('areas') or {}).values()) if r}, 'night': dict(NIGHT, **(CFG.get('night') or {})), 'darts': darts, 'coffee': CFG.get('coffee_url', COFFEE), 'timetable': CFG.get('timetable_url') or '',
+            'solar': solar, 'battery': battery, 'system': system, 'net': net_view(S, (health or {}).get('wifi') or ()), 'health': health, 'safe': safe_view(S), 'weather': weather, 'power': power, 'house': house, 'house_v': house_v, 'windows': CFG.get('windows') or [], 'every_room': STATE.get('every_room', []), 'room_floors': {r: (STATE.get('floors') or {}).get(r, '') for r in set(STATE.get('every_room', [])) | set((STATE.get('areas') or {}).values()) if r}, 'night': dict(NIGHT, **(CFG.get('night') or {})), 'darts': darts, 'coffee': CFG.get('coffee_url', COFFEE), 'timetable': CFG.get('timetable_url') or '',
             'dinner': dinner_view(), 'echo_recent': ECHO_RECENT, 'played': PLAYED[:12], 'night_usual': dict(NIGHT, **(CFG.get('night') or {}))['usual'] or USUAL['watts'], 'night_auto': USUAL['watts'],
             'shopping': {'items': SHOP['items']} if SHOP['entity'] else None,
             'cameras': cameras(S), 'gear': gear(S) + machines(), 'air': room_air(S), 'boys': TT['now'],
@@ -2786,6 +2889,11 @@ class H(BaseHTTPRequestHandler):
             b = json.loads(raw or b'{}')
         except ValueError:
             return self.send(400, {'error': 'bad request'})
+        if p == '/api/known':
+            mac = next((m for m in WIFI if wifi_id(m) == b.get('id')), None)
+            if not mac: return self.send(404, {'error': 'not found'})
+            WIFI[mac]['ok'] = True; wifi_save(); changed()
+            return self.send(200, {'ok': True})
         if p == '/api/speed':
             v = b.get('mbps')
             if isinstance(v, bool) or not isinstance(v, (int, float)) or not 0.1 <= v <= 10000:

@@ -80,7 +80,7 @@
     return ['home', 'dinner', 'devices', 'media', 'cameras', 'energy'].filter(function (p) { return has.indexOf(p) >= 0; }).slice(0, 4);
   }
   function drawNav() {
-    var four = firstFour(), here = page === 'weather' ? 'home' : page, rest = four.indexOf(here) < 0;
+    var four = firstFour(), here = page === 'weather' ? 'home' : page === 'safe' ? 'health' : page, rest = four.indexOf(here) < 0;
     $('nav').innerHTML = pages().map(function (p) {
       return '<button class="nav' + (four.indexOf(p[0]) < 0 ? ' rest' : '') + '" data-go="' + p[0] + '"' + (here === p[0] ? ' aria-current="page"' : '') + '>' + ic(p[0]) + '<span class="lab">' + p[1] + '</span><span class="val">' + esc(p[2]) + '</span></button>';
     }).join('') + '<button class="nav nav-more" data-act="more" aria-haspopup="dialog"' + (rest ? ' aria-current="page"' : '') + '>' + ic('more') + '<span class="lab">More</span></button>' +
@@ -1455,11 +1455,28 @@
   function bars(l) { var o = ''; for (var i = 1; i < 5; i++) o += '<i' + (l >= i ? ' class="on"' : '') + '></i>'; return '<span class="bars l' + (l || 0) + '" aria-hidden="true">' + o + '</span>'; }
   function pgHealth() {
     var H = V.health, bad = weakOnes(), tile = function (x) { return '<div class="dh-t' + (x.level ? '' : ' off') + '" role="img" aria-label="' + esc(x.full) + ': ' + (x.level == null ? 'waiting to hear' : SIGW[x.level]) + '"><b>' + esc(x.name) + '</b>' + (x.level ? bars(x.level) : '<span>' + (x.level == null ? 'Waiting' : 'Offline') + '</span>') + '</div>'; };
-    return pageTop('health', 'Device Health', bad.length ? 'Weak signal: ' + esc(bad.slice(0, 3).map(function (x) { return x.full || x.name; }).join(', ')) + (bad.length > 3 ? ' and ' + (bad.length - 3) + ' more' : '') : 'No weak signals', skyBg(true)) + '<div class="dh">' +
+    return pageTop('health', 'Device Health', bad.length ? 'Weak signal: ' + esc(bad.slice(0, 3).map(function (x) { return x.full || x.name; }).join(', ')) + (bad.length > 3 ? ' and ' + (bad.length - 3) + ' more' : '') : 'No weak signals', skyBg(true)) + '<div class="dh">' + (V.safe ? '<button class="card sf-go' + (safeBad() ? ' bad' : '') + '" data-go="safe"><b>Security</b><span>' + esc(safeSay()) + '</span><i>\u203a</i></button>' : '') +
       (H.wifi.length ? '<section class="card"><h2 class="lbl">Phones, TVs and consoles</h2>' + H.wifi.map(function (x) {
         return '<div class="dh-r' + (x.level === 0 ? ' off' : '') + '"><b>' + esc(x.name) + '</b><span>' + esc(x.how) + (x.timed ? ', measured' : '') + '</span><em class="num">' + (x.mbps ? x.mbps + '<small> Mbps</small>' : '') + '</em>' + (x.level ? bars(x.level) : '') + '</div>'; }).join('') +
         '<p class="small">The most each Wi-Fi link could do, not what it is using. Real downloads are slower, and Measured is a real one.</p></section>' : '') +
       ((H.rooms || []).length ? '<section class="card"><h2 class="lbl">Room by room</h2><div class="dh-ms">' + H.rooms.map(function (r) { return '<div class="dh-m' + (r.things.length < 2 ? ' one' : '') + '"><h3>' + esc(r.name) + '</h3><div class="dh-g">' + r.things.map(tile).join('') + '</div></div>'; }).join('') + '</div></section>' : '') + netCard() + '</div>';
+  }
+
+  /* Security: anyone new or guessing, then what is waiting for an update. "Cannot check" is said plainly, never shown as fine. */
+  function safeBad() { return V.safe.new.length || V.safe.pw.recent; }
+  function safeSay() {
+    var F = V.safe, a = []; if (F.pw.recent) a.push('Wrong password tried'); if (F.new.length) a.push(F.new.length + ' new on the Wi-Fi'); if (F.waiting) a.push(F.waiting + (F.waiting === 1 ? ' update waiting' : ' updates waiting'));
+    return a.length ? a.join(', ') : 'All clear';
+  }
+  function pgSafe() {
+    var F = V.safe, W = { ok: 'Up to date', auto: 'Updates itself', none: 'Cannot tell', gone: 'Offline' };
+    var line = function (c, t, v, x) { return '<div class="sf-r ' + c + '"><i class="sf-d"></i><b>' + t + '</b><span>' + v + '</span>' + (x || '') + '</div>'; };
+    return pageTop('safe', 'Security', esc(safeSay()), skyBg(true)) + '<div class="dh sf"><section class="card"><h2 class="lbl">Getting in</h2>' +
+      line(!F.pw.watch ? 'none' : F.pw.recent ? 'bad' : 'ok', 'Wrong passwords', !F.pw.watch ? 'Not watching' : F.pw.last ? 'Last on ' + new Date(F.pw.last).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }) + ' at ' + tHM(F.pw.last) : 'None') +
+      (F.new.length ? F.new.slice(0, 4).map(function (n) { return line('bad', esc(n.name), 'Joined ' + dayName(new Date(n.at * 1000).toISOString()).replace(/^(Today|Yesterday)/, function (d) { return d.toLowerCase(); }) + ' ' + tHM(n.at * 1000) + (n.guest ? ', probably a phone' : ''), '<button class="btn" data-act="known" data-id="' + esc(n.id) + '">I know it</button>'); }).join('') + (F.new.length > 4 ? line('bad', (F.new.length - 4) + ' more', 'new on the Wi-Fi') : '') : line('ok', 'New on the Wi-Fi', 'Nobody new')) +
+      (F.ads != null ? line('ok', 'Adverts and trackers', F.ads + '% of requests blocked') : '') + '</section>' +
+      F.groups.map(function (g) { return '<section class="card"><h2 class="lbl">' + esc(g.name) + '</h2>' + g.rows.map(function (x) {
+        return line(x.state, esc(x.name) + (x.n > 1 ? ' <small>' + x.n + '</small>' : ''), x.state === 'new' ? 'Update waiting: ' + esc(x.behind.join(', ')) : (x.state === 'ok' && /^Autodarts/.test(x.note) ? 'Autodarts is up to date' : W[x.state]) + (x.state === 'none' && x.note ? '. ' + esc(x.note) : ''), '<em>' + esc([x.ver, x.state === 'none' ? '' : x.note].filter(Boolean).join(' \u00b7 ')) + '</em>'); }).join('') + '</section>'; }).join('') + '</div>';
   }
 
   function pgSystem() {
@@ -1789,7 +1806,7 @@
   }
   /* Someone making a coffee is given half an hour before the screen dims or reloads. */
   function brewing() { return page === 'coffee' && Date.now() - touched < 1800000; }
-  var PAGES = { coffee: pgCoffee, dinner: pgDinner, cameras: pgCameras, timetable: pgTimetable, home: pgHome, devices: pgDevices, media: pgMedia, gaming: pgGaming, calendar: pgCalendar, energy: pgEnergy, weather: pgWeather, health: pgHealth, system: pgSystem };
+  var PAGES = { coffee: pgCoffee, dinner: pgDinner, cameras: pgCameras, timetable: pgTimetable, home: pgHome, devices: pgDevices, media: pgMedia, gaming: pgGaming, calendar: pgCalendar, energy: pgEnergy, weather: pgWeather, health: pgHealth, safe: pgSafe, system: pgSystem };
 
   /* ---------------- drawing and data ---------------- */
   function clockText() { return new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }); }
@@ -1800,6 +1817,7 @@
     if (page === 'dinner' && !V.dinner) page = 'home';
     if (page === 'coffee' && !V.coffee) page = 'home';
     if (page === 'health' && !V.health) page = 'home';
+    if (page === 'safe' && !V.safe) page = 'home';
     if (!PAGES[page] || (page === 'weather' && !V.weather) || (page === 'cameras' && !(V.cameras || []).length)) page = 'home';
     if (document.body.classList.contains('asleep')) { bellBanner(); return; }
     drawNav(); bellBanner();
@@ -1919,6 +1937,7 @@
     else if (a === 'm_launch') { act({ entity: e, action: 'launch', value: b.dataset.app }); toast('Opening ' + b.textContent.replace('On now', '')); }
     else if (a === 'm_source') { act({ entity: e, action: 'source', value: b.dataset.src }); toast(b.dataset.src); }
     else if (a.indexOf('m_') === 0) { act({ entity: e, action: a.slice(2), value: b.dataset.v === '1' }); }
+    else if (a === 'known') { fetch('/api/known', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: b.dataset.id }) }).then(function (r) { if (!r.ok) throw 0; toast('Remembered'); load(); }).catch(function () { toast('That did not save'); }); }
     else if (a === 'update') { fetch('/api/admin/update', { method: 'POST', body: '{}' }).then(function () { toast('Checking for an update. The page reloads if there is one.'); setTimeout(function () { location.reload(); }, 20000); }); }
   });
   /* Slide across a bulb to dim it. A tap still switches it. */
