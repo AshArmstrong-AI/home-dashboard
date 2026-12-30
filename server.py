@@ -233,7 +233,7 @@ def health_view(S, media):
     by = {}
     for x in R:
         n = net_name(at(x, 'friendly_name'))
-        if PROPER.search(n): by.setdefault(n, []).append(x)
+        if PROPER.search(n) and not re.search(r'light|lamp|plug', n, re.I): by.setdefault(n, []).append(x)      # a TV's backlight is not a TV
     # The router lists the extender under whatever is behind it, and now and then misses it for one look. It has to be gone a few minutes to be off.
     exts = [x for n, l in by.items() if 'extender' in n.lower() for x in l]
     ext = next((x for x in exts if x['state'] == 'home'), None) or next(iter(exts), None)
