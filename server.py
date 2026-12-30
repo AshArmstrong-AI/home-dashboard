@@ -202,7 +202,7 @@ def net_view(S, wifi=()):
     rows = dict(by)
     for n in [n for n in rows if 'extender' in n.lower()]:
         v = rows.pop(n); who = [w['name'] for w in wifi if w['how'].startswith('Through the extender') and 'cozyla' not in w['name'].lower()]
-        if who or v >= 1: k = ' or '.join(who[:2]) or 'Something on the extender'; rows[k] = rows.get(k, 0) + v
+        if who or v >= 1: k = who[0] if len(who) == 1 else 'Things on the extender'; rows[k] = rows.get(k, 0) + v
     top = sorted(((v, n) for n, v in rows.items() if v >= 0.1), reverse=True)
     f = lambda v: round(v) if v >= 10 else round(v, 1)
     return {'ready': True, 'rows': [{'name': n, 'mbps': f(v)} for v, n in top[:5]], 'total': f(sum(by.values()))}
@@ -230,21 +230,26 @@ def health_view(S, media):
     for x in R:
         n = net_name(at(x, 'friendly_name'))
         if PROPER.search(n): by.setdefault(n, []).append(x)
-    ext = next((x for n, l in by.items() if 'extender' in n.lower() for x in l if x['state'] == 'home' and at(x, 'signal')), None)
+    # The extender drops its link and comes straight back, many times a day. That is not "off": it has to be gone a few minutes.
+    exts = [x for n, l in by.items() if 'extender' in n.lower() for x in l]
+    ext = next((x for x in exts if x['state'] == 'home'), None) or next(iter(exts), None)
+    gone = not ext or (ext['state'] != 'home' and time.time() - (lambda d: d.timestamp() if d else 0)(parse_ts(ext.get('last_changed') or '')) > 300)
     # The extender has a radio for each band, and the router names the second after some device behind it.
-    if ext and at(ext, 'mac'):
+    if ext and at(ext, 'mac'):      # true whether it is on or off, or that second radio turns up as a phone
         for n in list(by):
             by[n] = [x for x in by[n] if x is ext or str(at(x, 'mac'))[:14] != str(at(ext, 'mac'))[:14]]
             if not by[n]: del by[n]
-    via = {'how': 'Through the extender', 'level': None} if ext else {'how': 'Not on the Wi-Fi', 'level': 0}
+    via = {'how': 'Through the extender', 'level': None} if not gone else {'how': 'Not on the Wi-Fi', 'level': 0}
     people = [x for e, x in S.items() if e.startswith('person.')]
     wifi = []
     for n, l in by.items():
         here = [x for x in l if x['state'] == 'home']; x = next((x for x in here if at(x, 'signal')), None); row = {'name': n}
+        if n.lower().startswith('iphone') and not here: continue      # a visitor's, long gone
         who = next((q for q in people if PHONE.search(n) and n.lower().startswith(str(at(q, 'friendly_name') or '?').split()[0].lower())), None)
         app = next(iter(at(who, 'device_trackers') or []), '').partition('.')[2] if who else ''
         says = {k: num((S.get('sensor.%s_wi_fi_%s' % (app, k)) or {}).get('state')) for k in ('link_speed', 'signal_strength')} if app else {}
-        if x:
+        if ext in l and not here: row.update({'how': 'Offline', 'level': 0} if gone else {'how': 'Reconnecting', 'level': None})
+        elif x:
             row.update(how='To the router, ' + BANDS.get(at(x, 'band'), 'Wi-Fi'), mbps=round(at(x, 'tx_rate') / 1000) if at(x, 'tx_rate') else None, level=sig_level(at(x, 'signal'), 'wifi'))
         elif here:
             row.update(how='Office Wi-Fi', level=None)      # the office has its own Wi-Fi on the end of a cable, so the router calls everything there wired
@@ -253,7 +258,7 @@ def health_view(S, media):
         else: row.update(how='Off', level=0)
         if row['how'] not in ('Out', 'Off') and says.get('link_speed') and says['link_speed'] > 0:      # the phone's own word, wherever it is
             row['mbps'] = round(says['link_speed'])
-            if not row['level'] and not here: row['how'] = 'Through the extender' if ext else 'Wi-Fi'
+            if not row['level'] and not here: row['how'] = 'Through the extender' if not gone else 'Wi-Fi'
             if says.get('signal_strength') is not None and says['signal_strength'] < 0: row['level'] = sig_level(says['signal_strength'], 'wifi')
         if re.search('cozyla', n, re.I) and row['how'].startswith('Through') and time.time() - SPEED['at'] < 10800:
             row.update(mbps=SPEED['mbps'], timed=True)      # the router cannot see it there, so it has timed itself
