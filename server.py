@@ -234,7 +234,7 @@ def health_view(S, media):
     for x in R:
         n = net_name(at(x, 'friendly_name'))
         if PROPER.search(n): by.setdefault(n, []).append(x)
-    # The extender drops its link and comes straight back, many times a day. That is not "off": it has to be gone a few minutes.
+    # The router lists the extender under whatever is behind it, and now and then misses it for one look. It has to be gone a few minutes to be off.
     exts = [x for n, l in by.items() if 'extender' in n.lower() for x in l]
     ext = next((x for x in exts if x['state'] == 'home'), None) or next(iter(exts), None)
     gone = not ext or (ext['state'] != 'home' and time.time() - (lambda d: d.timestamp() if d else 0)(parse_ts(ext.get('last_changed') or '')) > 300)
@@ -252,7 +252,8 @@ def health_view(S, media):
         who = next((q for q in people if PHONE.search(n) and n.lower().startswith(str(at(q, 'friendly_name') or '?').split()[0].lower())), None)
         app = next(iter(at(who, 'device_trackers') or []), '').partition('.')[2] if who else ''
         says = {k: num((S.get('sensor.%s_wi_fi_%s' % (app, k)) or {}).get('state')) for k in ('link_speed', 'signal_strength')} if app else {}
-        if ext in l and not here: row.update({'how': 'Offline', 'level': 0} if gone else {'how': 'Reconnecting', 'level': None})
+        if ext in l and not here and not gone: x = ext if at(ext, 'signal') else None
+        if ext in l and not here and not x: row.update(how='Offline' if gone else 'To the router', level=0 if gone else None)
         elif x:
             row.update(how='To the router, ' + BANDS.get(at(x, 'band'), 'Wi-Fi'), mbps=round(at(x, 'tx_rate') / 1000) if at(x, 'tx_rate') else None, level=sig_level(at(x, 'signal'), 'wifi'))
         elif here:
