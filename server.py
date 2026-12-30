@@ -224,7 +224,7 @@ def health_view(S, media):
         for n in list(by):
             by[n] = [x for x in by[n] if x is ext or str(at(x, 'mac'))[:14] != str(at(ext, 'mac'))[:14]]
             if not by[n]: del by[n]
-    via = {'how': 'Through the extender', 'mbps': round(at(ext, 'tx_rate') / 1000) if at(ext, 'tx_rate') else None, 'upto': True, 'level': None} if ext else {'how': 'Not on the Wi-Fi', 'level': 0}
+    via = {'how': 'Through the extender', 'level': None} if ext else {'how': 'Not on the Wi-Fi', 'level': 0}
     people = [x for e, x in S.items() if e.startswith('person.')]
     wifi = []
     for n, l in by.items():
@@ -240,7 +240,7 @@ def health_view(S, media):
         elif who or re.search('cozyla', n, re.I): row.update(via)
         else: row.update(how='Off', level=0)
         if row['how'] not in ('Out', 'Off') and says.get('link_speed') and says['link_speed'] > 0:      # the phone's own word, wherever it is
-            row['mbps'] = round(says['link_speed']); row.pop('upto', None)
+            row['mbps'] = round(says['link_speed'])
             if not row['level'] and not here: row['how'] = 'Through the extender' if ext else 'Wi-Fi'
             if says.get('signal_strength') is not None and says['signal_strength'] < 0: row['level'] = sig_level(says['signal_strength'], 'wifi')
         wifi.append(row)
