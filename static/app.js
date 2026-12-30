@@ -10,7 +10,7 @@
   function kwh(s) { return s && s.value != null ? f1(s.value) : '–'; }
 
   var I = {
-    home: 'M3 11l9-7 9 7v9H3zM9 20v-6h6v6', devices: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4', gaming: 'M6 9h12a4 4 0 0 1 3.9 4.9l-.8 3.4a2.3 2.3 0 0 1-4 1L15 16H9l-2.1 2.3a2.3 2.3 0 0 1-4-1l-.8-3.4A4 4 0 0 1 6 9zM8 11v4M6 13h4M15.5 12.5h.01M17.5 14.5h.01', cog: 'M9.9 5.3L10.2 2.8L13.8 2.8L14.1 5.3L15.3 5.8L17.3 4.2L19.8 6.7L18.2 8.7L18.7 9.9L21.2 10.2L21.2 13.8L18.7 14.1L18.2 15.3L19.8 17.3L17.3 19.8L15.3 18.2L14.1 18.7L13.8 21.2L10.2 21.2L9.9 18.7L8.7 18.2L6.7 19.8L4.2 17.3L5.8 15.3L5.3 14.1L2.8 13.8L2.8 10.2L5.3 9.9L5.8 8.7L4.2 6.7L6.7 4.2L8.7 5.8zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z', plug: 'M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4',
+    health: 'M3 12h4l2.5-6 4 12 2.5-6h5', home: 'M3 11l9-7 9 7v9H3zM9 20v-6h6v6', devices: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4', gaming: 'M6 9h12a4 4 0 0 1 3.9 4.9l-.8 3.4a2.3 2.3 0 0 1-4 1L15 16H9l-2.1 2.3a2.3 2.3 0 0 1-4-1l-.8-3.4A4 4 0 0 1 6 9zM8 11v4M6 13h4M15.5 12.5h.01M17.5 14.5h.01', cog: 'M9.9 5.3L10.2 2.8L13.8 2.8L14.1 5.3L15.3 5.8L17.3 4.2L19.8 6.7L18.2 8.7L18.7 9.9L21.2 10.2L21.2 13.8L18.7 14.1L18.2 15.3L19.8 17.3L17.3 19.8L15.3 18.2L14.1 18.7L13.8 21.2L10.2 21.2L9.9 18.7L8.7 18.2L6.7 19.8L4.2 17.3L5.8 15.3L5.3 14.1L2.8 13.8L2.8 10.2L5.3 9.9L5.8 8.7L4.2 6.7L6.7 4.2L8.7 5.8zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z', plug: 'M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4',
     lights: 'M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z',
     media: 'M3 5h18v12H3zM8 21h8M12 17v4',
     energy: 'M13 2L4 14h7l-1 8 9-12h-7z',
@@ -63,6 +63,7 @@
     if (V.media.some(function (x) { return x.cat === 'game'; }) || (V.darts || []).length) p.push(['gaming', 'Gaming', V.media.some(function (x) { return x.cat === 'game' && isOn(x); }) ? 'on' : '']);
     if (V.cameras && V.cameras.length) p.push(['cameras', 'Cameras', '']);
     p.push(['energy', 'Energy', gbp(spentToday())], ['calendar', 'Calendar', bin || (todayCount() ? todayCount() + ' today' : '')]);
+    if (V.health) p.push(['health', 'Health', weakOnes().length ? weakOnes().length + ' weak' : '']);
     if (V.timetable) p.push(['timetable', 'Timetable', V.boys && V.boys.now && !V.boys.done ? V.boys.now : '']);
     if (V.coffee) p.push(['coffee', 'Coffee', '']);
     return p;
@@ -1443,8 +1444,21 @@
     var most = n.rows.length ? n.rows[0].mbps : 1;
     return '<section class="card net"><div class="net-h"><h2 class="lbl">Using the internet now</h2><span class="small">' + (n.ready && n.rows.length ? n.total + ' Mbps in all' : '') + '</span></div>' +
       (!n.ready ? '<div class="small">Measuring. Look again in a minute.</div>' : !n.rows.length ? '<div class="small">Nothing much. No device is using a noticeable amount.</div>' :
-        n.rows.map(function (r) { return '<div class="net-r"><span>' + esc(r.name) + '</span><b>' + r.mbps + ' Mbps</b><i style="--b:' + Math.max(2, Math.round(r.mbps / most * 100)) + '%"></i></div>'; }).join('')) +
+        n.rows.slice(0, 3).map(function (r) { return '<div class="net-r"><span>' + esc(r.name) + '</span><b>' + r.mbps + ' Mbps</b><i style="--b:' + Math.max(2, Math.round(r.mbps / most * 100)) + '%"></i></div>'; }).join('')) +
       '<div class="small">The average of the last 5 minutes. A film is usually 5 to 25.</div></section>';
+  }
+
+  var SIGW = ['Offline', 'Weak', 'Fair', 'Good', 'Strong'];
+  function weakOnes() { var H = V.health; return H ? H.wifi.concat(H.sensors, H.things).filter(function (x) { return x.level === 1; }) : []; }
+  function bars(l) { var o = ''; for (var i = 1; i < 5; i++) o += '<i' + (l >= i ? ' class="on"' : '') + '></i>'; return '<span class="bars l' + (l || 0) + '" aria-hidden="true">' + o + '</span>'; }
+  function pgHealth() {
+    var H = V.health, bad = weakOnes(), tile = function (x) { return '<div class="dh-t' + (x.level ? '' : ' off') + '" role="img" aria-label="' + esc(x.name) + ': ' + (x.level == null ? 'waiting to hear' : SIGW[x.level]) + '"><b>' + esc(x.name) + '</b>' + (x.level ? bars(x.level) : '<span>' + (x.level == null ? 'Waiting' : 'Offline') + '</span>') + '</div>'; };
+    var part = function (t, l) { return l.length ? '<section class="card"><h2 class="lbl">' + t + '</h2><div class="dh-g">' + l.map(tile).join('') + '</div></section>' : ''; };
+    return pageTop('health', 'Device Health', bad.length ? 'Weak signal: ' + esc(bad.slice(0, 3).map(function (x) { return x.name; }).join(', ')) + (bad.length > 3 ? ' and ' + (bad.length - 3) + ' more' : '') : 'No weak signals', skyBg(true)) + '<div class="dh">' +
+      (H.wifi.length ? '<section class="card"><h2 class="lbl">Phones, TVs and consoles</h2>' + H.wifi.map(function (x) {
+        return '<div class="dh-r' + (x.level === 0 ? ' off' : '') + '"><b>' + esc(x.name) + '</b><span>' + esc(x.how) + '</span><em class="num">' + (x.mbps ? (x.upto ? '<small>up to </small>' : '') + x.mbps + '<small> Mbps</small>' : '') + '</em>' + (x.level ? bars(x.level) : '') + '</div>'; }).join('') +
+        '<p class="small">The speed of each Wi-Fi link: the most it could do, not what it is using.</p></section>' : '') +
+      part('Room sensors', H.sensors) + part('Lights and plugs', H.things) + netCard() + '</div>';
   }
 
   function pgSystem() {
@@ -1456,7 +1470,6 @@
       '<div class="small">Comes on after 2 minutes without a touch. Touch the screen to wake it. The doorbell wakes it too.</div><div class="small" id="nightwhy" style="margin-top:6px;color:var(--ink)">' + nightWhy() + '</div></section>';
     if (V.system.length) html += '<section class="card"><h2 class="lbl">Ad blocking (AdGuard)</h2>' + V.system.map(function (s) {
       return '<div class="light" style="grid-template-columns:1fr auto"><span class="nm">' + esc(s.name) + '</span><button class="sw blue' + (s.on ? ' on' : '') + '" data-act="toggle" data-e="' + s.entity + '" aria-label="' + esc(s.name) + '" aria-pressed="' + s.on + '"></button></div>'; }).join('') + '</section>';
-    html += netCard();
     return html;
   }
 
@@ -1775,7 +1788,7 @@
   }
   /* Someone making a coffee is given half an hour before the screen dims or reloads. */
   function brewing() { return page === 'coffee' && Date.now() - touched < 1800000; }
-  var PAGES = { coffee: pgCoffee, dinner: pgDinner, cameras: pgCameras, timetable: pgTimetable, home: pgHome, devices: pgDevices, media: pgMedia, gaming: pgGaming, calendar: pgCalendar, energy: pgEnergy, weather: pgWeather, system: pgSystem };
+  var PAGES = { coffee: pgCoffee, dinner: pgDinner, cameras: pgCameras, timetable: pgTimetable, home: pgHome, devices: pgDevices, media: pgMedia, gaming: pgGaming, calendar: pgCalendar, energy: pgEnergy, weather: pgWeather, health: pgHealth, system: pgSystem };
 
   /* ---------------- drawing and data ---------------- */
   function clockText() { return new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }); }
@@ -1785,6 +1798,7 @@
     if (OLD_PAGES[page]) page = OLD_PAGES[page];
     if (page === 'dinner' && !V.dinner) page = 'home';
     if (page === 'coffee' && !V.coffee) page = 'home';
+    if (page === 'health' && !V.health) page = 'home';
     if (!PAGES[page] || (page === 'weather' && !V.weather) || (page === 'cameras' && !(V.cameras || []).length)) page = 'home';
     if (document.body.classList.contains('asleep')) { bellBanner(); return; }
     drawNav(); bellBanner();
