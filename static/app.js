@@ -514,7 +514,7 @@
   function homeHero() {
     var sc = scene(), w = V.weather, d0 = w && w.daily && w.daily[0], art = sc ? houseArt(sc) : '', sky = sc ? skyArt(sc) : ''; if (sc) findWindows();
     return '<section class="hh' + (sc ? '' : ' bare') + '"><div class="hh-sky" style="background:' + skyCss(wxKind(w && w.state)) + '">' + (sky ? '<img src="' + sky + '" alt="">' : '') + '</div>' +
-      (sc ? '<button class="hh-house" data-go="' + (V.home3d ? 'house3d" aria-label="The house in 3D' : 'energy" aria-label="Energy') + '"><span>' + (art ? '<img class="hf-art" src="' + art + '" alt="The house">' + winImgs(winLevel) : '') + '</span></button>' : '') +
+      (sc ? '<button class="hh-house" data-go="' + (V.home3d ? 'house3d" aria-label="The house in 3D' : 'energy" aria-label="Energy') + '"><span>' + (art ? '<img class="hf-art" src="' + art + '" alt="The house">' + winImgs(winLevel) : '') + '</span>' + (V.home3d ? '<i class="hh-3d">3D</i>' : '') + '</button>' : '') +
       '<div class="hh-top"><div><div class="num hh-clk">' + clockText() + '</div><div class="hh-d">' + esc(dateText(true)) + '</div></div>' +
       (w ? '<button class="hh-wx" data-go="weather"><b class="num">' + Math.round(w.temp) + '\u00b0</b><span>' + esc(wxText(w.state)) + (d0 && d0.temperature != null ? '<br>High ' + Math.round(d0.temperature) + '\u00b0 \u00b7 low ' + Math.round(d0.templow) + '\u00b0' : '') + '</span></button>' : '') + '</div>' +
       '<div class="hh-say"><h1 class="num" data-go="devices" role="button" tabindex="0">' + homeSay() + '</h1>' + tankLine() + fryerLine() + '</div></section>';

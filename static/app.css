@@ -636,6 +636,7 @@ button.hf-tip { width: 100%; text-align: left; cursor: pointer; font: inherit; f
 .hh button { background: none; border: 0; color: inherit; font: inherit; cursor: pointer; padding: 0; }
 .hh-sky { position: absolute; inset: 0; overflow: hidden; -webkit-mask-image: linear-gradient(#000 55%, transparent 96%); mask-image: linear-gradient(#000 55%, transparent 96%); } .hh-sky img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .hh-house { position: absolute; left: 53%; top: 118px; width: 700px; transform: translateX(-50%); aspect-ratio: 1080 / 542; }
+.hh-3d { position: absolute; z-index: 2; left: 73%; top: 17%; padding: 5px 11px; border-radius: 99px; background: rgba(11,14,18,.62); border: 1px solid rgba(255,255,255,.28); color: #fff; font: 600 14px/1.2 Inter, system-ui, sans-serif; }
 .hh-house span { position: absolute; inset: 0; display: block; -webkit-mask-image: radial-gradient(56% 74% at 47% 47%, #000 64%, transparent); mask-image: radial-gradient(56% 74% at 47% 47%, #000 64%, transparent); }
 .hh-top { position: absolute; left: 24px; right: 24px; top: 14px; display: flex; justify-content: space-between; align-items: flex-start; pointer-events: none; text-shadow: 0 2px 16px rgba(0,0,0,.45); } .hh-top button { pointer-events: auto; }
 .hh-clk { font-size: 118px; line-height: 1; font-weight: 500; letter-spacing: -.045em; margin-left: -5px; } .hh-d { font-size: 18px; color: #E6EAF0; margin-top: 2px; }
