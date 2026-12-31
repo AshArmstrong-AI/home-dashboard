@@ -52,7 +52,11 @@ async function start() {
   await import('/api/home_3d/files/home-3d.js'); await customElements.whenDefined('home-3d-panel');
   panel = document.createElement('home-3d-panel');
   Object.assign(panel, { panel: { config: {} }, hass, narrow: innerWidth < 870, route: { prefix: '/home3d', path: '' } });
-  document.body.append(panel); say.remove(); follow();
+  document.body.append(panel);
+  // The whole house keeps its roof on, however near: each floor has a button of its own. The screen's own choice in Settings wins.
+  let own = null; try { own = localStorage.getItem('home3d.roof'); } catch { /* no storage here */ }
+  if (!own) panel._roofOpens = '1';
+  say.remove(); follow();
 }
 async function follow() {
   for (;;) {
