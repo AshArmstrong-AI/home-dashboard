@@ -5,7 +5,7 @@ only talk to this server. Devices are found automatically (lights by area, media
 players, bins, Octopus, solar forecast, calendars, AdGuard), so nothing personal is
 kept in the code.
 """
-import base64, datetime, email.utils, hashlib, json, math, os, re, secrets, shutil, socket, ssl, struct, subprocess, threading, time, urllib.error, urllib.parse, urllib.request
+import base64, datetime, email.utils, gzip, hashlib, json, math, os, re, secrets, shutil, socket, ssl, struct, subprocess, threading, time, urllib.error, urllib.parse, urllib.request
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse
 
@@ -2030,7 +2030,7 @@ def build():
     health = health_view(S, media)
     return {'ok': ok, 'error': err, 'updated': upd, 'now': now().isoformat(timespec='seconds'), 'rooms': room_list, 'lights_on': lights_on,
             'media': media, 'bins': bins, 'calendars': cals, 'agenda': agenda, 'elec': elec, 'gas': gas, 'energy': ENERGY['view'], 'payback': {'cost': SOLAR_COST},
-            'solar': solar, 'battery': battery, 'system': system, 'net': net_view(S, (health or {}).get('wifi') or ()), 'health': health, 'safe': safe_view(S), 'weather': weather, 'power': power, 'house': house, 'house_v': house_v, 'windows': CFG.get('windows') or [], 'every_room': STATE.get('every_room', []), 'room_floors': {r: (STATE.get('floors') or {}).get(r, '') for r in set(STATE.get('every_room', [])) | set((STATE.get('areas') or {}).values()) if r}, 'night': dict(NIGHT, **(CFG.get('night') or {})), 'darts': darts, 'coffee': CFG.get('coffee_url', COFFEE), 'timetable': CFG.get('timetable_url') or '',
+            'solar': solar, 'battery': battery, 'system': system, 'net': net_view(S, (health or {}).get('wifi') or ()), 'health': health, 'safe': safe_view(S), 'weather': weather, 'power': power, 'home3d': bool(H3D['data']), 'house': house, 'house_v': house_v, 'windows': CFG.get('windows') or [], 'every_room': STATE.get('every_room', []), 'room_floors': {r: (STATE.get('floors') or {}).get(r, '') for r in set(STATE.get('every_room', [])) | set((STATE.get('areas') or {}).values()) if r}, 'night': dict(NIGHT, **(CFG.get('night') or {})), 'darts': darts, 'coffee': CFG.get('coffee_url', COFFEE), 'timetable': CFG.get('timetable_url') or '',
             'dinner': dinner_view(), 'echo_recent': ECHO_RECENT, 'played': PLAYED[:12], 'night_usual': dict(NIGHT, **(CFG.get('night') or {}))['usual'] or USUAL['watts'], 'night_auto': USUAL['watts'],
             'shopping': {'items': SHOP['items']} if SHOP['entity'] else None,
             'cameras': cameras(S), 'gear': gear(S) + machines(), 'air': room_air(S), 'boys': TT['now'],
@@ -2481,6 +2481,111 @@ class HAWS:
 LIVE = {}           # one entry per live view being watched
 LIVE_MAX = 180      # seconds; a battery doorbell should not be left streaming
 
+# ---------------------------------------------------------------- the house in 3D
+# Home 3D (a Home Assistant integration) draws the house. This server hands its page the plan, the program files and the
+# states of what is in the house, so no screen needs to sign in to Home Assistant. The plan is only ever kept in memory.
+H3D = {'rev': None, 'data': None, 'ids': (), 'at': 0}
+H3D_FILES = {}
+H3D_ID = re.compile(r'"((?:light|media_player|climate|humidifier|switch|sensor|binary_sensor|cover|fan)\.[a-z0-9_]+)"')
+H3D_ROOM = re.compile(r'^(light|media_player|climate|humidifier|sensor)\.')
+H3D_DO = {'light': ('turn_on', 'turn_off', 'toggle'), 'humidifier': ('turn_on', 'turn_off', 'toggle'), 'climate': ('set_temperature', 'set_hvac_mode'),
+          'media_player': ('turn_on', 'turn_off', 'toggle', 'media_play', 'media_pause', 'media_play_pause', 'media_stop', 'media_next_track', 'media_previous_track', 'volume_set', 'volume_mute', 'volume_up', 'volume_down')}
+H3D_WITH = ('brightness', 'brightness_pct', 'color_temp_kelvin', 'rgb_color', 'hs_color', 'xy_color', 'transition', 'volume_level', 'is_volume_muted', 'temperature', 'hvac_mode')
+
+def h3d_look():
+    """Fetch the plan when it has changed."""
+    ws = HAWS()
+    try:
+        def ask(kind):
+            n = ws.send({'type': kind})
+            while True:
+                m = ws.recv()
+                if m.get('id') == n and m.get('type') == 'result':
+                    if not m.get('success'):
+                        raise LookupError((m.get('error') or {}).get('code'))
+                    return m['result']
+        homes = ask('home_3d/homes/list'); home = next((h for h in homes['homes'] if h['id'] == homes['active']), None)
+        if not home: raise LookupError('no home')
+        if H3D['data'] and home['revision'] == H3D['rev'] and time.time() - H3D['at'] < 3600: return
+        got = ask('home_3d/building/get'); areas = {a['area_id']: a['name'] for a in ask('config/area_registry/list')}
+    finally:
+        ws.close()
+    plan = got['building']
+    if not any(f.get('rooms') for f in plan.get('floors', [])): raise LookupError('nothing drawn')
+    used = {r.get('area_id') for f in plan['floors'] for r in f['rooms']} - {None}
+    named = set(H3D_ID.findall(json.dumps({k: v for k, v in plan.items() if k != 'recipes'})))
+    fresh = got['revision'] != H3D['rev']
+    H3D.update(rev=got['revision'], at=time.time(), named=named, areas={k: v for k, v in areas.items() if k in used},
+               data={k: got.get(k) for k in ('building', 'revision', 'version', 'build', 'protocol', 'home_id', 'home_name', 'pack_styles')})
+    if fresh: print('house in 3D: plan %s' % got['revision'], flush=True)
+    changed()
+
+def h3d_loop():
+    while True:
+        try:
+            if STATE['ok']: h3d_look()
+        except LookupError:                   # not installed, or nothing drawn yet
+            if H3D['data']: H3D.update(rev=None, data=None); changed()
+        except Exception as ex:
+            print('house in 3D: %r' % ex, flush=True)
+        time.sleep(30 if STATE['ok'] else 3)
+
+def h3d_ids(S):
+    """What the house may show and switch: what is placed in the plan, and what is in its rooms. Lights that are only a group of others stay out."""
+    if not H3D['data']: return {}
+    by = {v: k for k, v in H3D['areas'].items()}; where = STATE.get('areas', {}); skip = set(STATE.get('hidden', ())) | set(STATE.get('groups', ()))
+    out = {}
+    for e in S:
+        a = by.get(where.get(e))
+        if e in H3D['named'] or (a and H3D_ROOM.match(e) and e not in skip and 'entity_id' not in S[e]['attributes']):
+            out[e] = a
+    return out
+
+def h3d_state(have, wait=25):
+    """The states of those, held back until one of them changes."""
+    end = time.time() + wait
+    while True:
+        seen = STATE['version']; S = STATE['states']; ids = h3d_ids(S)
+        st = {e: {'entity_id': e, 'state': S[e]['state'], 'last_changed': S[e].get('last_changed'), 'last_updated': S[e].get('last_changed'),
+                  'attributes': {k: v for k, v in S[e]['attributes'].items() if 'token' not in k and 'picture' not in k}} for e in ids}
+        if 'sun.sun' in S:
+            u = S['sun.sun']; st['sun.sun'] = {'entity_id': 'sun.sun', 'state': u['state'], 'last_changed': u.get('last_changed'), 'last_updated': u.get('last_changed'),
+                                               'attributes': {k: round(v) if isinstance(v, float) else v for k, v in u['attributes'].items() if k in ('elevation', 'azimuth', 'rising')}}
+        out = {'rev': H3D['rev'], 'states': st, 'where': ids}
+        h = hashlib.md5(json.dumps(out, sort_keys=True).encode()).hexdigest()[:16]; left = end - time.time()
+        if h != have: return dict(out, v=h)
+        if left <= 0: return {'same': True}
+        with COND:
+            if STATE['version'] == seen: COND.wait(left)
+        time.sleep(0.08)
+
+def h3d_do(b):
+    """A press in the house: only on what the house shows, and only the plain things a light, a speaker or a heater does."""
+    d, s = str(b.get('domain', '')), str(b.get('service', '')); data = b.get('data') if isinstance(b.get('data'), dict) else {}
+    t = b.get('target') if isinstance(b.get('target'), dict) else {}
+    es = data.get('entity_id') or t.get('entity_id') or []; es = [es] if isinstance(es, str) else es
+    ids = h3d_ids(STATE['states'])
+    if not isinstance(es, list) or not es or not all(isinstance(e, str) and e in ids for e in es): raise ValueError('That cannot be switched from here')
+    for k in {e.split('.')[0] for e in es}:
+        if d not in (k, 'homeassistant') or s not in H3D_DO.get(k, ()): raise ValueError('That cannot be switched from here')
+    send = {k: data[k] for k in H3D_WITH if k in data}
+    for k in sorted({e.split('.')[0] for e in es}):
+        ha('POST', '/api/services/%s/%s' % (k, s), dict(send, entity_id=[e for e in es if e.split('.')[0] == k]))
+    return {'ok': True}
+
+def h3d_file(path, query):
+    """One of Home 3D's program files. Those named after their content are kept, packed, so a second screen gets them at once."""
+    keep = bool(re.search(r'-[A-Z0-9]{8}\.js$', path)) or 'v=' in query
+    if (path, query) in H3D_FILES: return H3D_FILES[(path, query)]
+    with urllib.request.urlopen(CFG['ha_url'].rstrip('/') + '/api/home_3d/files/' + path + ('?' + query if query else ''), timeout=15) as r:
+        raw, kind, cache = r.read(), r.headers.get('Content-Type', 'application/octet-stream'), r.headers.get('Cache-Control', 'no-store')
+    pack = re.search(r'\.(js|json|css|svg)$', path) is not None
+    out = (gzip.compress(raw, 6) if pack else raw, kind, cache, pack)
+    if keep:
+        if len(H3D_FILES) > 250: H3D_FILES.clear()
+        H3D_FILES[(path, query)] = out
+    return out
+
 class LiveView(threading.Thread):
     """Passes a browser's video set-up messages to Home Assistant and back. The video itself does not go through here."""
     def __init__(self, entity):
@@ -2805,6 +2910,23 @@ class H(BaseHTTPRequestHandler):
             return self.send(200, view_when_changed(have) if have else view()[1])
         if p == '/health':
             return self.send(200, {'ok': True, 'ha': STATE['ok']})
+        if p == '/home3d':
+            return self.static('home3d.html')
+        if p == '/api/home3d/plan':
+            if not H3D['data']: return self.send(404, {'error': 'no plan'})
+            return self.send(200, dict(H3D['data'], areas=H3D['areas']))
+        if p == '/api/home3d/state':
+            return self.send(200, h3d_state((urllib.parse.parse_qs(urlparse(self.path).query).get('v') or [''])[0]))
+        m = re.match(r'^/api/home_3d/files/((?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-][A-Za-z0-9_.-]*)$', p)
+        if m:
+            q = urlparse(self.path).query
+            if not re.fullmatch(r'[A-Za-z0-9_=&.%-]{0,200}', q): return self.send(404, {'error': 'not found'})
+            try:
+                body, kind, cache, packed = h3d_file(m.group(1), q)
+            except Exception:
+                return self.send(404, {'error': 'not found'})
+            if packed and 'gzip' not in self.headers.get('Accept-Encoding', ''): body, packed = gzip.decompress(body), False
+            return self.send(200, body, kind, dict({'Cache-Control': cache}, **({'Content-Encoding': 'gzip'} if packed else {})))
         m = re.match(r'^/api/live/([0-9a-f]{16})$', p)
         if m:
             v = LIVE.get(m.group(1)); q = urllib.parse.parse_qs(urlparse(self.path).query)
@@ -2959,6 +3081,15 @@ class H(BaseHTTPRequestHandler):
                 f.write(data)
             os.replace(tmp, os.path.join(HOUSE_DIR, name + '.jpg'))
             return self.send(200, {'ok': True})
+        if p == '/api/home3d/do':
+            try:
+                h3d_do(b)
+                if not STREAM['live']: threading.Timer(0.4, POKE.set).start()
+                return self.send(200, {'ok': True})
+            except ValueError as e:
+                return self.send(400, {'error': str(e)})
+            except Exception as e:
+                return self.send(502, {'error': 'Home Assistant did not accept that (%s)' % e.__class__.__name__})
         if p == '/api/do':
             try:
                 do_action(b)
@@ -3003,5 +3134,6 @@ if __name__ == '__main__':
     threading.Thread(target=timetable_loop, daemon=True).start()
     threading.Thread(target=stream_loop, daemon=True).start()
     threading.Thread(target=live_sweeper, daemon=True).start()
+    threading.Thread(target=h3d_loop, daemon=True).start()
     print('Home dashboard on port %d, data in %s' % (PORT, DATA_DIR), flush=True)
     ThreadingHTTPServer(('0.0.0.0', PORT), H).serve_forever()

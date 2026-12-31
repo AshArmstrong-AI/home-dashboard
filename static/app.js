@@ -80,7 +80,7 @@
     return ['home', 'dinner', 'devices', 'media', 'cameras', 'energy'].filter(function (p) { return has.indexOf(p) >= 0; }).slice(0, 4);
   }
   function drawNav() {
-    var four = firstFour(), here = page === 'weather' ? 'home' : page === 'safe' ? 'health' : page, rest = four.indexOf(here) < 0;
+    var four = firstFour(), here = page === 'weather' || page === 'house3d' ? 'home' : page === 'safe' ? 'health' : page, rest = four.indexOf(here) < 0;
     $('nav').innerHTML = pages().map(function (p) {
       return '<button class="nav' + (four.indexOf(p[0]) < 0 ? ' rest' : '') + '" data-go="' + p[0] + '"' + (here === p[0] ? ' aria-current="page"' : '') + '>' + ic(p[0]) + '<span class="lab">' + p[1] + '</span><span class="val">' + esc(p[2]) + '</span></button>';
     }).join('') + '<button class="nav nav-more" data-act="more" aria-haspopup="dialog"' + (rest ? ' aria-current="page"' : '') + '>' + ic('more') + '<span class="lab">More</span></button>' +
@@ -514,7 +514,7 @@
   function homeHero() {
     var sc = scene(), w = V.weather, d0 = w && w.daily && w.daily[0], art = sc ? houseArt(sc) : '', sky = sc ? skyArt(sc) : ''; if (sc) findWindows();
     return '<section class="hh' + (sc ? '' : ' bare') + '"><div class="hh-sky" style="background:' + skyCss(wxKind(w && w.state)) + '">' + (sky ? '<img src="' + sky + '" alt="">' : '') + '</div>' +
-      (sc ? '<button class="hh-house" data-go="energy" aria-label="Energy"><span>' + (art ? '<img class="hf-art" src="' + art + '" alt="The house">' + winImgs(winLevel) : '') + '</span></button>' : '') +
+      (sc ? '<button class="hh-house" data-go="' + (V.home3d ? 'house3d" aria-label="The house in 3D' : 'energy" aria-label="Energy') + '"><span>' + (art ? '<img class="hf-art" src="' + art + '" alt="The house">' + winImgs(winLevel) : '') + '</span></button>' : '') +
       '<div class="hh-top"><div><div class="num hh-clk">' + clockText() + '</div><div class="hh-d">' + esc(dateText(true)) + '</div></div>' +
       (w ? '<button class="hh-wx" data-go="weather"><b class="num">' + Math.round(w.temp) + '\u00b0</b><span>' + esc(wxText(w.state)) + (d0 && d0.temperature != null ? '<br>High ' + Math.round(d0.temperature) + '\u00b0 \u00b7 low ' + Math.round(d0.templow) + '\u00b0' : '') + '</span></button>' : '') + '</div>' +
       '<div class="hh-say"><h1 class="num" data-go="devices" role="button" tabindex="0">' + homeSay() + '</h1>' + tankLine() + fryerLine() + '</div></section>';
@@ -1771,7 +1771,7 @@
       // The touch that wakes the screen only wakes it: nothing underneath is pressed.
       el.addEventListener('click', function (ev) { ev.stopPropagation(); touched = Date.now(); nightShow = false; nightOff(); });
       document.body.appendChild(el); el.offsetWidth; el.classList.add('on');
-      setTimeout(function () { if (nightEl === el) { var a = $('ask'); if (a) a.remove(); document.body.classList.add('asleep'); } }, 2100);
+      setTimeout(function () { if (nightEl === el) { var a = $('ask'); if (a) a.remove(); if (page === 'house3d') { page = 'home'; history.replaceState(null, '', '#home'); draw(); } document.body.classList.add('asleep'); } }, 2100);
     }
     var t = clockText(), l = nightLine(), pw = nightPower(), k = t + l + pw[0]; if (k === nightKey) return; nightKey = k;
     var box = nightEl.firstChild, m = Math.floor(Date.now() / 60000);
@@ -1804,9 +1804,13 @@
     // The Luxe coffee guide (coffee/README.md), in a frame. Shots and settings stay on this screen; the stars are shared.
     return '<iframe class="tt-frame dark" src="' + esc(V.coffee) + '" title="Coffee guide" allow="microphone; screen-wake-lock; autoplay; camera"></iframe>';
   }
+  function pgHouse3d() {
+    // The house in 3D (home3d.html), in a frame, so leaving the page also puts the drawing away.
+    return '<iframe class="tt-frame dark" src="/home3d?tablet" title="The house in 3D"></iframe>';
+  }
   /* Someone making a coffee is given half an hour before the screen dims or reloads. */
   function brewing() { return page === 'coffee' && Date.now() - touched < 1800000; }
-  var PAGES = { coffee: pgCoffee, dinner: pgDinner, cameras: pgCameras, timetable: pgTimetable, home: pgHome, devices: pgDevices, media: pgMedia, gaming: pgGaming, calendar: pgCalendar, energy: pgEnergy, weather: pgWeather, health: pgHealth, safe: pgSafe, system: pgSystem };
+  var PAGES = { house3d: pgHouse3d, coffee: pgCoffee, dinner: pgDinner, cameras: pgCameras, timetable: pgTimetable, home: pgHome, devices: pgDevices, media: pgMedia, gaming: pgGaming, calendar: pgCalendar, energy: pgEnergy, weather: pgWeather, health: pgHealth, safe: pgSafe, system: pgSystem };
 
   /* ---------------- drawing and data ---------------- */
   function clockText() { return new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }); }
@@ -1816,6 +1820,7 @@
     if (OLD_PAGES[page]) page = OLD_PAGES[page];
     if (page === 'dinner' && !V.dinner) page = 'home';
     if (page === 'coffee' && !V.coffee) page = 'home';
+    if (page === 'house3d' && !V.home3d) page = 'home';
     if (page === 'health' && !V.health) page = 'home';
     if (page === 'safe' && !V.safe) page = 'home';
     if (!PAGES[page] || (page === 'weather' && !V.weather) || (page === 'cameras' && !(V.cameras || []).length)) page = 'home';
@@ -1829,7 +1834,7 @@
     }
     var main = $('main');
     if (main.dataset.page !== page) { main.innerHTML = ''; main.dataset.page = page; }
-    if (page === 'timetable' || page === 'coffee') delete main.dataset.full; else main.dataset.full = '1';
+    if (page === 'timetable' || page === 'coffee' || page === 'house3d') delete main.dataset.full; else main.dataset.full = '1';
     morphKids(main, tmp); shopFill();
   }
   /* Update the page in place: unchanged pictures, sliders and animations are left alone. */
