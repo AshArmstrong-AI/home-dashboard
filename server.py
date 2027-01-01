@@ -719,6 +719,7 @@ def energy_ids(S):
            'gas': e(OG + 'current_total_consumption_kwh$'), 'gas_cost': e(OG + 'current_total_consumption_kwh_cost$')}
     for k, p in SIG_TOTALS.items():
         ids[k] = (first_of(S, p) or {}).get('entity_id')
+    ids['out'] = e(r'^sensor\.outside_temperature$')
     # Octopus's own record of each finished day. It can be filled back to before Home Assistant was set up, so it covers the time before ours starts.
     for k, tail in (('grid', 'consumption'), ('grid_cost', 'cost'), ('gas', 'consumption_kwh'), ('gas_cost', 'cost')):
         m = re.match(r'sensor\.octopus_energy_((?:electricity|gas)_.+)_current_total_consumption', ids.get(k) or '')
@@ -740,7 +741,7 @@ def energy_stats(ids, start, period):
     ws = HAWS()
     try:
         i = ws.send({'type': 'recorder/statistics_during_period', 'start_time': start.isoformat(), 'statistic_ids': list(ids.values()),
-                     'period': period, 'types': ['change'], 'units': {'energy': 'kWh'}})
+                     'period': period, 'types': ['change', 'mean'], 'units': {'energy': 'kWh'}})
         m = ws.recv()
         while m.get('id') != i:
             m = ws.recv()
@@ -749,7 +750,8 @@ def energy_stats(ids, start, period):
     if not m.get('success', True):
         raise ValueError(str(m.get('error'))[:200])
     res = m.get('result') or {}
-    return {k: {r['start'] / 1000: max(0.0, r['change']) for r in res.get(e, []) if r.get('change') is not None} for k, e in ids.items()}
+    return {k: {r['start'] / 1000: r['mean'] for r in res.get(e, []) if r.get('mean') is not None} if k == 'out' else
+            {r['start'] / 1000: max(0.0, r['change']) for r in res.get(e, []) if r.get('change') is not None} for k, e in ids.items()}
 
 def energy_rates(S, day):
     """Remembers each day's prices, so days before a new deal keep the old ones."""
@@ -776,6 +778,18 @@ def day_of(ts):
 
 def free_part(ts, spans):
     return min(1.0, sum(max(0, min(ts + 3600, b) - max(ts, a)) for a, b in spans) / 3600)
+
+WARM, GAS_DAYS = 15.5, 21       # no heating is needed above this outside; whole days wanted before gas is judged by the weather
+
+def gas_by_cold(days, cold, since):
+    """(a day's gas whatever the weather, gas for each degree of cold) from the whole days after `since`, or None until there are enough."""
+    L = [(max(0.0, WARM - cold[d]), g) for d, g in days.items() if d > since and d in cold]
+    n = len(L); sx, sy = sum(x for x, y in L), sum(y for x, y in L)
+    if n < GAS_DAYS or sx < n or sy <= 0:
+        return None                      # too few days, or hardly any of them cold
+    mx, my = sx / n, sy / n; vx = sum((x - mx) ** 2 for x, y in L) / n
+    k = sum((x - mx) * (y - my) for x, y in L) / n / vx if vx >= 2 else 0      # days all alike say nothing about the slope
+    return (my - k * mx, k) if k > 0 and my - k * mx >= 0 else (0.0, sy / sx)
 
 def energy_build(S, t=None):
     """What the Energy page shows. Money includes the standing charges and leaves out free hours."""
@@ -869,6 +883,17 @@ def energy_build(S, t=None):
             gas_h[h] = round((gas_h[h] or 0) + v, 3)
         elif first_day <= d < today:
             ga[h][0] += v; ga[h][1] += 1
+    # How today's gas compares with what this much cold usually takes: a fair test in any season, which an average is not.
+    fit, gas_cold = gas_by_cold({d: v for d, v in by.get('gas', {}).items() if d != today}, by.get('out', {}), K.get('gas_from') or '9999'), None
+    last = [v for ts, v in H.get('out', {}).items() if t - 90000 <= ts <= t]
+    if fit and len(last) >= 20:
+        out = sum(last) / len(last); shape = [0.0] * 24
+        for ts, v in H.get('gas', {}).items():
+            if K['gas_from'] < day_of(ts) < today:
+                shape[datetime.datetime.fromtimestamp(ts, TZ).hour] += v
+        share = (sum(shape[:n.hour]) + shape[n.hour] * part) / sum(shape) if sum(shape) else 0
+        due = (fit[0] + fit[1] * max(0.0, WARM - out)) * share
+        gas_cold = {'out': round(out), 'due': round(due, 2)} if due >= 3 else None      # too early in the day to say
     gas_h[n.hour] = round((gas_h[n.hour] or 0) + max(0, x['g'] - sum(v or 0 for v in gas_h)), 3)
     usual_g = [round(a / c, 3) for a, c in ga] if min(c for a, c in ga) >= 3 else None
     by_usual_g = round(sum(usual_g[:n.hour]) + usual_g[n.hour] * part, 2) if usual_g else None
@@ -881,7 +906,7 @@ def energy_build(S, t=None):
             if k != 'd' and v is not None:
                 m[k] = m.get(k, 0) + v
     return {'days': [rnd(days[d]) for d in sorted(days)][-28:], 'months': [rnd(months[m]) for m in sorted(months)][-12:], 'hours': hrs[today], 'usual': usual if week else None,
-            'saved': [round(sum(x[n] for x in K['saved'].values()), 2) for n in range(3)] if K['saved'] else None, 'since': min(K['saved']) if K['saved'] else None, 'free': free, 'by_usual': round(by_usual, 2) if week else None, 'gas_hours': gas_h if H.get('gas') else None, 'gas_usual': usual_g, 'gas_by_usual': by_usual_g, 'solar': solar, 'gas_at': (find(S, OG + 'current_total_consumption_kwh$') or {}).get('last_changed')}
+            'saved': [round(sum(x[n] for x in K['saved'].values()), 2) for n in range(3)] if K['saved'] else None, 'since': min(K['saved']) if K['saved'] else None, 'free': free, 'by_usual': round(by_usual, 2) if week else None, 'gas_hours': gas_h if H.get('gas') else None, 'gas_usual': usual_g, 'gas_by_usual': by_usual_g, 'gas_cold': gas_cold, 'gas_fit': bool(fit), 'solar': solar, 'gas_at': (find(S, OG + 'current_total_consumption_kwh$') or {}).get('last_changed')}
 
 def energy_look(S, full):
     """Reads the statistics. The last two days every five minutes, everything four times a day."""
@@ -890,7 +915,7 @@ def energy_look(S, full):
         if 'grid' not in ids and 'used' not in ids:
             return
         K = ENERGY['keep']; mid = now().replace(hour=0, minute=0, second=0, microsecond=0); was = json.dumps(K, sort_keys=True)
-        energy_rates(S, mid.date().isoformat())
+        energy_rates(S, mid.date().isoformat()); K.setdefault('gas_from', mid.date().isoformat())
         if full or not ENERGY['days']:
             back = mid - datetime.timedelta(days=30); q = '?' + urllib.parse.urlencode({'start': back.isoformat(), 'end': (mid + datetime.timedelta(days=8)).isoformat()})
             for e in [e for e in S if e.startswith('calendar.')]:

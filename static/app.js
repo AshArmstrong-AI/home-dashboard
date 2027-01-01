@@ -1294,13 +1294,19 @@
     var days = Math.max(1, pick ? pick.n : C.reduce(function (n, c) { return n + c.n; }, 0)), aday = function (v) { return sp === 'today' || days < 2 ? '' : gbp(v / days) + ' a day'; };
     var box = function (cls, icon, label, k, money, note) { return '<div class="en-b ' + cls + '"><span class="en-n">' + icon + label + '</span><b class="num">' + money + '</b><span class="en-k num">' + k + '</span><span class="small">' + (note || '') + '</span></div>'; };
     var kwh = function (v) { return (v >= 99.95 ? Math.round(v).toLocaleString('en-GB') : (v || 0).toFixed(1)) + ' kWh'; }, big = function (v) { return Math.abs(v) >= 1000 ? '\u00a3' + Math.round(v).toLocaleString('en-GB') : gbp(v); };
-    var diff = function (v, u, near) { return u == null ? '' : Math.abs(v - u) < near ? 'About average so far' : kw1(Math.abs(v - u)) + ' kWh ' + (v < u ? 'below' : 'above') + ' average'; };
+    var yn = E.by_usual, diff = yn == null ? '' : Math.abs(t.e - yn) < .25 ? 'About average so far' : kw1(Math.abs(t.e - yn)) + ' kWh ' + (t.e < yn ? 'below' : 'above') + ' average';
     html += '<div class="en-seg wide">' + [['today', 'Today'], ['week', '7 days'], ['month', '4 weeks'], ['year', 'Year']].map(function (x) { return '<button data-act="en_span" data-v="' + x[0] + '" aria-pressed="' + (sp === x[0]) + '"' + (sp === x[0] ? ' class="on"' : '') + '>' + x[1] + '</button>'; }).join('') + '</div>';
     html += '<section class="en-t">' + box('to', '', name, '', big((S.ec || 0) + (S.gc || 0) - (S.sc || 0)), '<i class="key" style="background:var(--stand)"></i>' + big(S.st || 0) + ' standing charges') +
-      box('el', ic('energy', 17), 'Electricity', kwh(S.e), big(S.eu || 0), S.f > .05 ? kw1(S.f) + ' kWh of it free' : sp === 'today' ? diff(t.e, E.by_usual, .25) : aday(S.eu)) +
-      box('ga', ic('flame', 17), 'Gas', kwh(S.g), big(S.gu || 0), sp !== 'today' ? aday(S.gu) : S.g < .05 ? 'None used yet today' : diff(t.g, E.gas_by_usual, 1)) +
+      box('el', ic('energy', 17), 'Electricity', kwh(S.e), big(S.eu || 0), S.f > .05 ? kw1(S.f) + ' kWh of it free' : sp === 'today' ? diff : aday(S.eu)) +
+      box('ga', ic('flame', 17), 'Gas', kwh(S.g), big(S.gu || 0), sp !== 'today' ? aday(S.gu) : S.g < .05 ? 'None used yet today' : gasNote(t.g, E)) +
       (solar ? box('su', ic('solar', 17), 'Solar', kwh(S.made), S.sc != null ? '+' + big(S.sc) : kwh(S.sold), S.sc != null ? kw1(S.sold || 0) + ' kWh sold' : 'sold to the grid') : '') + '</section>';
     return html + (sp === 'today' ? enToday3(E) : enBars(C, sp, pick)) + enSun(so, t, solar);
+  }
+  /* Gas follows the weather, so once enough days have been seen it is judged by how cold it is, not by an average. */
+  function gasNote(g, E) {
+    var c = E.gas_cold, u = E.gas_by_usual;
+    if (c) { var p = Math.round((g / c.due - 1) * 100), at = ' for ' + (c.out < 0 ? '\u2212' : '') + Math.abs(c.out) + '\u00b0 outside'; return Math.abs(p) < 15 ? 'Right' + at : (p > 100 ? 'Over double' : Math.abs(p) + '% ' + (p < 0 ? 'low' : 'high')) + at; }
+    return E.gas_fit || u == null ? '' : Math.abs(g - u) < 1 ? 'About average so far' : kw1(Math.abs(g - u)) + ' kWh ' + (g < u ? 'below' : 'above') + ' average';
   }
   function enAdd(L) { var o = { n: 0 }; L.forEach(function (d) { o.n += d.n || 0; ['e', 'ec', 'eu', 'g', 'gc', 'gu', 'st', 'made', 'sold', 'sc', 'f', 'fc'].forEach(function (k) { if (d[k] != null) o[k] = (o[k] || 0) + d[k]; }); }); return o; }
   /* The columns of the chart: a day, a week or a month each. */
