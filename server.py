@@ -1187,7 +1187,8 @@ def shake_apply(shakes, t):
     if not W:      # the first time: nothing that has already happened counts
         CFG['washer'] = {'seen': t, 'track': None}; save_conf(); return
     began, done = wash_events(shakes, t, RUNNING.get('washer')); mins = MACHINES['washer'][1] * 60; put = None
-    if began and began > W['seen']:
+    # Only the last three hours are read, so once the real start slips out of sight a later shuffle can look like one. A true start is always recent.
+    if began and began > W['seen'] and began > t - 5400:
         tap = RUNNING.get('washer'); W = {'seen': began, 'track': began}
         # Counting already, from a tap long before: leave it. A tap within a few minutes is this same wash, so the sensor's time is used.
         if tap and t < tap + mins and tap < began - 900: W['track'] = None
