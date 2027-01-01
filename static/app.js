@@ -1298,17 +1298,18 @@
     html += '<div class="en-seg wide">' + [['today', 'Today'], ['week', '7 days'], ['month', '4 weeks'], ['year', 'Year']].map(function (x) { return '<button data-act="en_span" data-v="' + x[0] + '" aria-pressed="' + (sp === x[0]) + '"' + (sp === x[0] ? ' class="on"' : '') + '>' + x[1] + '</button>'; }).join('') + '</div>';
     html += '<section class="en-t">' + box('to', '', name, '', big((S.ec || 0) + (S.gc || 0) - (S.sc || 0)), '<i class="key" style="background:var(--stand)"></i>' + big(S.st || 0) + ' standing charges') +
       box('el', ic('energy', 17), 'Electricity', kwh(S.e), big(S.eu || 0), S.f > .05 ? kw1(S.f) + ' kWh of it free' : sp === 'today' ? diff : aday(S.eu)) +
-      box('ga', ic('flame', 17), 'Gas', kwh(S.g), big(S.gu || 0), sp !== 'today' ? aday(S.gu) : S.g < .05 ? 'None used yet today' : gasNote(t.g, E)) +
+      box('ga', ic('flame', 17), 'Gas', kwh(S.g), big(S.gu || 0), gasNote(S, E, sp, aday)) +
       (solar ? box('su', ic('solar', 17), 'Solar', kwh(S.made), S.sc != null ? '+' + big(S.sc) : kwh(S.sold), S.sc != null ? kw1(S.sold || 0) + ' kWh sold' : 'sold to the grid') : '') + '</section>';
     return html + (sp === 'today' ? enToday3(E) : enBars(C, sp, pick)) + enSun(so, t, solar);
   }
-  /* Gas follows the weather, so once enough days have been seen it is judged by how cold it is, not by an average. */
-  function gasNote(g, E) {
+  /* Gas follows the weather, so it is judged by how cold it was, not by an average. Today is set beside a whole day of this weather, as the heating comes on at all hours. */
+  function gasNote(S, E, sp, aday) {
     var c = E.gas_cold, u = E.gas_by_usual;
-    if (c) { var p = Math.round((g / c.due - 1) * 100), at = ' for ' + (c.out < 0 ? '\u2212' : '') + Math.abs(c.out) + '\u00b0 outside'; return Math.abs(p) < 15 ? 'Right' + at : (p > 100 ? 'Over double' : Math.abs(p) + '% ' + (p < 0 ? 'low' : 'high')) + at; }
-    return E.gas_fit || u == null ? '' : Math.abs(g - u) < 1 ? 'About average so far' : kw1(Math.abs(g - u)) + ' kWh ' + (g < u ? 'below' : 'above') + ' average';
+    if (sp !== 'today') { var p = S.gx > 0 ? Math.round((S.gy / S.gx - 1) * 100) : null; return p == null ? aday(S.gu) : Math.abs(p) < (S.n > 6 ? 5 : 15) ? 'Right for the weather' : (p > 99 ? 'Double' : Math.abs(p) + '% ' + (p < 0 ? 'less' : 'more')) + ' for the weather'; }
+    if (c) return 'Usual day at ' + (c.out < 0 ? '\u2212' : '') + Math.abs(c.out) + '\u00b0: ' + Math.round(c.due) + ' kWh';
+    return S.g < .05 ? 'None used yet today' : u == null ? '' : Math.abs(S.g - u) < 1 ? 'About average so far' : kw1(Math.abs(S.g - u)) + ' kWh ' + (S.g < u ? 'below' : 'above') + ' average';
   }
-  function enAdd(L) { var o = { n: 0 }; L.forEach(function (d) { o.n += d.n || 0; ['e', 'ec', 'eu', 'g', 'gc', 'gu', 'st', 'made', 'sold', 'sc', 'f', 'fc'].forEach(function (k) { if (d[k] != null) o[k] = (o[k] || 0) + d[k]; }); }); return o; }
+  function enAdd(L) { var o = { n: 0 }; L.forEach(function (d) { o.n += d.n || 0; ['e', 'ec', 'eu', 'g', 'gc', 'gu', 'st', 'made', 'sold', 'sc', 'f', 'fc', 'gy', 'gx'].forEach(function (k) { if (d[k] != null) o[k] = (o[k] || 0) + d[k]; }); }); return o; }
   /* The columns of the chart: a day, a week or a month each. */
   function enCols(E, sp) {
     var day = function (iso, o) { return new Date((iso.length < 8 ? iso + '-01' : iso) + 'T12:00').toLocaleDateString('en-GB', o); }, today = localISO();
