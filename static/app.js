@@ -1266,7 +1266,7 @@
   }
 
   /* Energy: what is being used, what has been used, and once the panels are in, what they make and sell. */
-  var enPick = null, enSet = { span: 'today' };
+  var enPick = null, enSet = { span: 'today', fuel: 'e' };
   try { enSet = Object.assign(enSet, JSON.parse(localStorage.getItem('energyspan') || '{}')); } catch (e) {}
   function gbp(v) { return v == null ? '\u2013' : (v < -.004 ? '\u2212' : '') + '\u00a3' + Math.abs(v).toFixed(2); }
   function kw1(v) { return v == null ? '\u2013' : v >= 99.95 ? String(Math.round(v)) : v.toFixed(1); }
@@ -1294,11 +1294,11 @@
     var days = Math.max(1, pick ? pick.n : C.reduce(function (n, c) { return n + c.n; }, 0)), aday = function (v) { return sp === 'today' || days < 2 ? '' : gbp(v / days) + ' a day'; };
     var box = function (cls, icon, label, k, money, note) { return '<div class="en-b ' + cls + '"><span class="en-n">' + icon + label + '</span><b class="num">' + money + '</b><span class="en-k num">' + k + '</span><span class="small">' + (note || '') + '</span></div>'; };
     var kwh = function (v) { return (v >= 99.95 ? Math.round(v).toLocaleString('en-GB') : (v || 0).toFixed(1)) + ' kWh'; }, big = function (v) { return Math.abs(v) >= 1000 ? '\u00a3' + Math.round(v).toLocaleString('en-GB') : gbp(v); };
-    var yn = E.by_usual, diff = yn == null ? '' : Math.abs(t.e - yn) < .25 ? 'About average so far' : kw1(Math.abs(t.e - yn)) + ' kWh ' + (t.e < yn ? 'below' : 'above') + ' average';
+    var diff = function (v, u, near) { return u == null ? '' : Math.abs(v - u) < near ? 'About average so far' : kw1(Math.abs(v - u)) + ' kWh ' + (v < u ? 'below' : 'above') + ' average'; };
     html += '<div class="en-seg wide">' + [['today', 'Today'], ['week', '7 days'], ['month', '4 weeks'], ['year', 'Year']].map(function (x) { return '<button data-act="en_span" data-v="' + x[0] + '" aria-pressed="' + (sp === x[0]) + '"' + (sp === x[0] ? ' class="on"' : '') + '>' + x[1] + '</button>'; }).join('') + '</div>';
     html += '<section class="en-t">' + box('to', '', name, '', big((S.ec || 0) + (S.gc || 0) - (S.sc || 0)), '<i class="key" style="background:var(--stand)"></i>' + big(S.st || 0) + ' standing charges') +
-      box('el', ic('energy', 17), 'Electricity', kwh(S.e), big(S.eu || 0), S.f > .05 ? kw1(S.f) + ' kWh of it free' : sp === 'today' ? diff : aday(S.eu)) +
-      box('ga', ic('flame', 17), 'Gas', kwh(S.g), big(S.gu || 0), sp === 'today' && S.g < .05 ? 'None used yet today' : aday(S.gu)) +
+      box('el', ic('energy', 17), 'Electricity', kwh(S.e), big(S.eu || 0), S.f > .05 ? kw1(S.f) + ' kWh of it free' : sp === 'today' ? diff(t.e, E.by_usual, .25) : aday(S.eu)) +
+      box('ga', ic('flame', 17), 'Gas', kwh(S.g), big(S.gu || 0), sp !== 'today' ? aday(S.gu) : S.g < .05 ? 'None used yet today' : diff(t.g, E.gas_by_usual, 1)) +
       (solar ? box('su', ic('solar', 17), 'Solar', kwh(S.made), S.sc != null ? '+' + big(S.sc) : kwh(S.sold), S.sc != null ? kw1(S.sold || 0) + ' kWh sold' : 'sold to the grid') : '') + '</section>';
     return html + (sp === 'today' ? enToday3(E) : enBars(C, sp, pick)) + enSun(so, t, solar);
   }
@@ -1314,11 +1314,11 @@
   }
   /* Today in blocks of three hours, each beside what is average for it, with the figure on every bar. */
   function enToday3(E) {
-    var A = E.usual, now = new Date().getHours(), B = [], fr = E.free || [];
-    for (var h = 0; h < 24; h += 3) { var s = function (L) { return (L || []).slice(h, h + 3).reduce(function (x, v) { return x + (v || 0); }, 0); }; B.push({ h: h, t: s(E.hours), a: A ? s(A) : null, on: h <= now, now: now >= h && now < h + 3, free: [h, h + 1, h + 2].every(function (x) { return fr.indexOf(x) >= 0; }) }); }
-    var top = Math.max.apply(null, B.map(function (b) { return Math.max(b.t, b.a || 0); })) || 1, one = function (v) { return v >= 9.95 ? String(Math.round(v)) : v.toFixed(1); }, two = function (x) { return ('0' + x % 24).slice(-2); };
-    return '<section class="card en-c"><div class="sec-h"><h2>Electricity through the day<small>kWh</small></h2><span class="en-lg"><i class="key" style="background:var(--grid)"></i>Today' + (A ? '<i class="key" style="background:#6C7887"></i>Average' : '') + '</span></div><div class="en-3">' + B.map(function (b) {
-      return '<div class="' + (b.now ? 'now' : '') + '" aria-label="' + two(b.h) + ' to ' + two(b.h + 3) + ': ' + (b.on ? one(b.t) + ' kWh today' : 'still to come') + (A ? ', average ' + one(b.a) : '') + '"><span class="pl">' + (b.on ? '<i class="t' + (b.free ? ' fr' : '') + '" style="height:' + b.t / top * 100 + '%"><b>' + one(b.t) + '</b></i>' : '<i class="t"></i>') + (A ? '<i class="a" style="height:' + b.a / top * 100 + '%"><b>' + one(b.a) + '</b></i>' : '') + '</span><em>' + two(b.h) + '\u2013' + two(b.h + 3) + '</em></div>';
+    var gas = enSet.fuel === 'g' && !!E.gas_hours, A = gas ? E.gas_usual : E.usual, now = new Date().getHours(), B = [], fr = gas ? [] : E.free || [];
+    for (var h = 0; h < 24; h += 3) { var s = function (L) { return (L || []).slice(h, h + 3).reduce(function (x, v) { return x + (v || 0); }, 0); }; B.push({ h: h, t: s(gas ? E.gas_hours : E.hours), a: A ? s(A) : null, on: h <= now, now: now >= h && now < h + 3, free: [h, h + 1, h + 2].every(function (x) { return fr.indexOf(x) >= 0; }) }); }
+    var top = Math.max.apply(null, B.map(function (b) { return Math.max(b.t, b.a || 0); })) || 1, one = function (v) { return v >= 9.95 ? String(Math.round(v)) : v.toFixed(1); }, two = function (x) { return ('0' + x % 24).slice(-2); }, fig = function (v) { return gas && v < .05 ? '' : '<b>' + one(v) + '</b>'; };     // gas is off for hours at a time, so nothing is written for nothing
+    return '<section class="card en-c' + (gas ? ' gas' : '') + '"><div class="sec-h">' + (E.gas_hours ? '<h2 class="en-fu"><span class="en-seg">' + [['e', 'Electricity'], ['g', 'Gas']].map(function (x) { var on = gas === (x[0] === 'g'); return '<button data-act="en_fuel" data-v="' + x[0] + '" aria-pressed="' + on + '"' + (on ? ' class="on"' : '') + '>' + x[1] + '</button>'; }).join('') + '</span><small>kWh through the day</small></h2>' : '<h2>Electricity through the day<small>kWh</small></h2>') + '<span class="en-lg"><i class="key" style="background:var(--' + (gas ? 'warm' : 'grid') + ')"></i>Today' + (A ? '<i class="key" style="background:#6C7887"></i>Average' : '') + '</span></div><div class="en-3">' + B.map(function (b) {
+      return '<div class="' + (b.now ? 'now' : '') + '" aria-label="' + two(b.h) + ' to ' + two(b.h + 3) + ': ' + (b.on ? one(b.t) + ' kWh today' : 'still to come') + (A ? ', average ' + one(b.a) : '') + '"><span class="pl">' + (b.on ? '<i class="t' + (b.free ? ' fr' : '') + '" style="height:' + b.t / top * 100 + '%">' + fig(b.t) + '</i>' : '<i class="t"></i>') + (A ? '<i class="a" style="height:' + b.a / top * 100 + '%">' + fig(b.a) + '</i>' : '') + '</span><em>' + two(b.h) + '\u2013' + two(b.h + 3) + '</em></div>';
     }).join('') + '</div></section>';
   }
   /* What each day, week or month cost, with the pounds and the kWh written on the bars. A phone lists them instead, newest first. Tap one for its own figures. */
@@ -1925,7 +1925,7 @@
     else if (a === 'shop_open') shopOpen();
     else if (a === 'shop_tick') { var dn = b.classList.toggle('done'); b.setAttribute('aria-checked', dn); act({ action: 'shop_tick', uid: b.dataset.u, done: dn }); }
     else if (a === 'windows') winSetup();
-    else if (a === 'en_span') { enSet[a.slice(3)] = b.dataset.v; enPick = null; try { localStorage.setItem('energyspan', JSON.stringify(enSet)); } catch (x) {} draw(); }
+    else if (a === 'en_span' || a === 'en_fuel') { enSet[a.slice(3)] = b.dataset.v; enPick = null; try { localStorage.setItem('energyspan', JSON.stringify(enSet)); } catch (x) {} draw(); }
     else if (a === 'en_pick') { enPick = enPick === b.dataset.v ? null : b.dataset.v; draw(); }
     else if (a === 'night_on') nightSave({ on: !NIGHT.on });
     else if (a === 'night_show') { nightShow = true; nightTick(); }

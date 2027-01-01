@@ -861,6 +861,17 @@ def energy_build(S, t=None):
             a = seenh[datetime.datetime.fromtimestamp(ts, TZ).hour]; a[0] += v; a[1] += 1
     usual = [round(a / c, 3) if c else 0 for a, c in seenh]; week = min(c for a, c in seenh) >= 3
     by_usual = sum(usual[:n.hour]) + usual[n.hour] * part
+    # The same two things for gas.
+    gas_h, ga = [None] * 24, [[0.0, 0] for _ in range(24)]
+    for ts, v in H.get('gas', {}).items():
+        d, h = day_of(ts), datetime.datetime.fromtimestamp(ts, TZ).hour
+        if d == today:
+            gas_h[h] = round((gas_h[h] or 0) + v, 3)
+        elif first_day <= d < today:
+            ga[h][0] += v; ga[h][1] += 1
+    gas_h[n.hour] = round((gas_h[n.hour] or 0) + max(0, x['g'] - sum(v or 0 for v in gas_h)), 3)
+    usual_g = [round(a / c, 3) for a, c in ga] if min(c for a, c in ga) >= 3 else None
+    by_usual_g = round(sum(usual_g[:n.hour]) + usual_g[n.hour] * part, 2) if usual_g else None
     rnd = lambda o: {k: round(v, 3) if isinstance(v, float) else v for k, v in o.items()}
     months = {}
     for d in sorted(days):
@@ -870,7 +881,7 @@ def energy_build(S, t=None):
             if k != 'd' and v is not None:
                 m[k] = m.get(k, 0) + v
     return {'days': [rnd(days[d]) for d in sorted(days)][-28:], 'months': [rnd(months[m]) for m in sorted(months)][-12:], 'hours': hrs[today], 'usual': usual if week else None,
-            'saved': [round(sum(x[n] for x in K['saved'].values()), 2) for n in range(3)] if K['saved'] else None, 'since': min(K['saved']) if K['saved'] else None, 'free': free, 'by_usual': round(by_usual, 2) if week else None, 'solar': solar, 'gas_at': (find(S, OG + 'current_total_consumption_kwh$') or {}).get('last_changed')}
+            'saved': [round(sum(x[n] for x in K['saved'].values()), 2) for n in range(3)] if K['saved'] else None, 'since': min(K['saved']) if K['saved'] else None, 'free': free, 'by_usual': round(by_usual, 2) if week else None, 'gas_hours': gas_h if H.get('gas') else None, 'gas_usual': usual_g, 'gas_by_usual': by_usual_g, 'solar': solar, 'gas_at': (find(S, OG + 'current_total_consumption_kwh$') or {}).get('last_changed')}
 
 def energy_look(S, full):
     """Reads the statistics. The last two days every five minutes, everything four times a day."""
