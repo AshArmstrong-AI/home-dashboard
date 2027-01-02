@@ -486,6 +486,11 @@ def poll_loop():
                     shop_refresh()
                 except Exception as ex:
                     SHOP['at'] = t - 240; print('shopping list: %r' % ex, flush=True)
+            if PROJ_LIST not in states:
+                PROJ.update(items=None, at=0)
+            elif t - PROJ['at'] > 60:
+                try: proj_refresh()
+                except Exception as ex: print('projects: %r' % ex, flush=True)
             up = (states.get(WASHING) or {}); key = up.get('last_changed') if up.get('state') == 'on' else None
             if key != DRY['since']:
                 DRY.update(since=key, at=0, word='', pct=None)
@@ -635,6 +640,50 @@ def shop_tick(uid, done):
     if done:
         t = threading.Timer(SHOP_KEEP + .3, shop_tidy); t.daemon = True; t.start()
     return r
+
+# ---------------------------------------------------------------- projects
+
+# The jobs themselves live in a Home Assistant to-do list called Projects, never in this code. Each item is one step,
+# and the lines of its description say the rest: Project, Aim, Who, Wait (why it cannot start yet), Buy, Cost, Link, Note.
+PROJ_LIST = 'todo.projects'
+PROJ = {'items': None, 'at': 0, 'sent': {}}
+PROJ_KEYS = ('project', 'aim', 'who', 'wait', 'buy', 'cost', 'link', 'note')
+
+def proj_item(i):
+    x = {'uid': str(i.get('uid') or i['summary']), 'name': str(i['summary']).strip()[:120], 'done': i.get('status') == 'completed', 'due': str(i.get('due') or '')[:10]}
+    for line in str(i.get('description') or '').splitlines():
+        k, _, v = line.partition(':'); k = k.strip().lower(); v = v.strip()[:300]
+        if k in PROJ_KEYS and v: x[k] = v
+    try: x['cost'] = round(float(x['cost'].lstrip('\u00a3')), 2)
+    except (KeyError, ValueError): x.pop('cost', None)
+    if not re.match(r'https?://', x.get('link', '')): x.pop('link', None)
+    x['buy'] = x.get('buy', '').lower() == 'yes'; x.setdefault('project', 'Ideas')
+    return x
+
+def proj_refresh():
+    PROJ['at'] = time.time()
+    r = ha('POST', '/api/services/todo/get_items?return_response', {'entity_id': PROJ_LIST, 'status': ['needs_action', 'completed']})
+    rows = [proj_item(i) for i in ((r.get('service_response') or {}).get(PROJ_LIST) or {}).get('items') or [] if i.get('summary')]
+    with LOCK:
+        # What was just ticked here stays as tapped until Home Assistant has caught up.
+        t = time.time(); PROJ['sent'] = {u: w for u, w in PROJ['sent'].items() if t - w[1] < 10}
+        rows = [dict(x, done=PROJ['sent'][x['uid']][0]) if x['uid'] in PROJ['sent'] else x for x in rows]
+        same = rows == PROJ['items']; PROJ['items'] = rows
+    if not same: changed()
+
+def proj_mark(uid, done):
+    with LOCK:
+        PROJ['items'] = [dict(x, done=done) if x['uid'] == uid else x for x in PROJ['items'] or []]; PROJ['sent'][uid] = (done, time.time())
+    changed()
+
+def proj_tick(uid, done):
+    if uid not in [x['uid'] for x in PROJ['items'] or []]:
+        raise ValueError('That is no longer on the list')
+    proj_mark(uid, done)
+    try:
+        return ha('POST', '/api/services/todo/update_item', {'entity_id': PROJ_LIST, 'item': uid, 'status': 'completed' if done else 'needs_action'})
+    except Exception:
+        proj_mark(uid, not done); raise
 
 # ---------------------------------------------------------------- what the house usually uses at night
 
@@ -2090,6 +2139,7 @@ def build():
             'solar': solar, 'battery': battery, 'system': system, 'net': net_view(S, (health or {}).get('wifi') or ()), 'health': health, 'safe': safe_view(S), 'weather': weather, 'power': power, 'home3d': bool(H3D['data']), 'house': house, 'house_v': house_v, 'windows': CFG.get('windows') or [], 'every_room': STATE.get('every_room', []), 'room_floors': {r: (STATE.get('floors') or {}).get(r, '') for r in set(STATE.get('every_room', [])) | set((STATE.get('areas') or {}).values()) if r}, 'night': dict(NIGHT, **(CFG.get('night') or {})), 'darts': darts, 'coffee': CFG.get('coffee_url', COFFEE), 'timetable': CFG.get('timetable_url') or '',
             'dinner': dinner_view(), 'echo_recent': ECHO_RECENT, 'played': PLAYED[:12], 'night_usual': dict(NIGHT, **(CFG.get('night') or {}))['usual'] or USUAL['watts'], 'night_auto': USUAL['watts'],
             'shopping': {'items': SHOP['items']} if SHOP['entity'] else None,
+            'projects': PROJ['items'],
             'cameras': cameras(S), 'gear': gear(S) + machines(), 'air': room_air(S), 'boys': TT['now'],
             'fryer': {'baskets': sorted(FRYER['baskets'].values(), key=lambda b: b['n']), 'sync': FRYER['sync'], 'floor': next((f for f in (place(e) for e in S if 'air_fryer' in e or 'airfryer' in e) if f), ''), 'area': next((STATE['areas'][e] for e in S if re.search('air_?fryer', e) and STATE['areas'].get(e)), '')} if FRYER['seen'] else None,
             'echos': echos,
@@ -2744,6 +2794,14 @@ def do_action(b):
         if not text or not SHOP['entity']:
             raise ValueError('Nothing to add')
         r = call('todo', 'add_item', {'entity_id': SHOP['entity'], 'item': text}); SHOP['stale'] = True; POKE.set()
+        return r
+    if act == 'proj_tick':
+        return proj_tick(str(b.get('uid', '')), bool(b.get('done')))
+    if act == 'proj_add':
+        text = re.sub(r'\s+', ' ', str(b.get('text', ''))).strip()[:120]
+        if not text or PROJ['items'] is None:
+            raise ValueError('Nothing to add')
+        r = call('todo', 'add_item', {'entity_id': PROJ_LIST, 'item': text, 'description': 'Project: Ideas'}); PROJ['at'] = 0; POKE.set()
         return r
     if act in ('machine_start', 'machine_clear'):
         if e not in MACHINES:

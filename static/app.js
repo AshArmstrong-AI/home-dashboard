@@ -10,7 +10,7 @@
   function kwh(s) { return s && s.value != null ? f1(s.value) : '–'; }
 
   var I = {
-    health: 'M3 12h4l2.5-6 4 12 2.5-6h5', home: 'M3 11l9-7 9 7v9H3zM9 20v-6h6v6', devices: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4', gaming: 'M6 9h12a4 4 0 0 1 3.9 4.9l-.8 3.4a2.3 2.3 0 0 1-4 1L15 16H9l-2.1 2.3a2.3 2.3 0 0 1-4-1l-.8-3.4A4 4 0 0 1 6 9zM8 11v4M6 13h4M15.5 12.5h.01M17.5 14.5h.01', cog: 'M9.9 5.3L10.2 2.8L13.8 2.8L14.1 5.3L15.3 5.8L17.3 4.2L19.8 6.7L18.2 8.7L18.7 9.9L21.2 10.2L21.2 13.8L18.7 14.1L18.2 15.3L19.8 17.3L17.3 19.8L15.3 18.2L14.1 18.7L13.8 21.2L10.2 21.2L9.9 18.7L8.7 18.2L6.7 19.8L4.2 17.3L5.8 15.3L5.3 14.1L2.8 13.8L2.8 10.2L5.3 9.9L5.8 8.7L4.2 6.7L6.7 4.2L8.7 5.8zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z', plug: 'M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4',
+    projects: 'M9 6h11M9 12h11M9 18h11M3.5 6l1.2 1.2L7 5M3.5 12l1.2 1.2L7 11M3.5 18l1.2 1.2L7 17', health: 'M3 12h4l2.5-6 4 12 2.5-6h5', home: 'M3 11l9-7 9 7v9H3zM9 20v-6h6v6', devices: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4', gaming: 'M6 9h12a4 4 0 0 1 3.9 4.9l-.8 3.4a2.3 2.3 0 0 1-4 1L15 16H9l-2.1 2.3a2.3 2.3 0 0 1-4-1l-.8-3.4A4 4 0 0 1 6 9zM8 11v4M6 13h4M15.5 12.5h.01M17.5 14.5h.01', cog: 'M9.9 5.3L10.2 2.8L13.8 2.8L14.1 5.3L15.3 5.8L17.3 4.2L19.8 6.7L18.2 8.7L18.7 9.9L21.2 10.2L21.2 13.8L18.7 14.1L18.2 15.3L19.8 17.3L17.3 19.8L15.3 18.2L14.1 18.7L13.8 21.2L10.2 21.2L9.9 18.7L8.7 18.2L6.7 19.8L4.2 17.3L5.8 15.3L5.3 14.1L2.8 13.8L2.8 10.2L5.3 9.9L5.8 8.7L4.2 6.7L6.7 4.2L8.7 5.8zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z', plug: 'M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4',
     lights: 'M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z',
     media: 'M3 5h18v12H3zM8 21h8M12 17v4',
     energy: 'M13 2L4 14h7l-1 8 9-12h-7z',
@@ -63,6 +63,7 @@
     if (V.media.some(function (x) { return x.cat === 'game'; }) || (V.darts || []).length) p.push(['gaming', 'Gaming', V.media.some(function (x) { return x.cat === 'game' && isOn(x); }) ? 'on' : '']);
     if (V.cameras && V.cameras.length) p.push(['cameras', 'Cameras', '']);
     p.push(['energy', 'Energy', gbp(spentToday())], ['calendar', 'Calendar', bin || (todayCount() ? todayCount() + ' today' : '')]);
+    if (V.projects) p.push(['projects', 'Projects', projNow().length ? projNow().length + ' to do' : '']);
     if (V.health) p.push(['health', 'Health', weakOnes().length ? weakOnes().length + ' weak' : '']);
     if (V.timetable) p.push(['timetable', 'Timetable', V.boys && V.boys.now && !V.boys.done ? V.boys.now : '']);
     if (V.coffee) p.push(['coffee', 'Coffee', '']);
@@ -1469,6 +1470,62 @@
       ((H.rooms || []).length ? '<section class="card"><h2 class="lbl">Room by room</h2><div class="dh-ms">' + H.rooms.map(function (r) { return '<div class="dh-m' + (r.things.length < 2 ? ' one' : '') + '"><h3>' + esc(r.name) + '</h3><div class="dh-g">' + r.things.map(tile).join('') + '</div></div>'; }).join('') + '</div></section>' : '') + netCard() + '</div>';
   }
 
+  /* Projects: what can be done now, what to buy, and how far along each one is. The list itself is kept in Home Assistant. */
+  function projMine(x) { return !x.who || x.who === 'You'; }
+  function projNow() { return V.projects.filter(function (x) { return !x.done && !x.buy && !x.wait && projMine(x) && x.project !== 'Ideas'; }).sort(function (p, q) { return (p.due || '9') < (q.due || '9') ? -1 : (p.due || '9') > (q.due || '9') ? 1 : 0; }); }
+  function projBuy(later) { return V.projects.filter(function (x) { return x.buy && !x.done && !x.wait === !later; }); }
+  function projSum(L) { return Math.round(L.reduce(function (n, x) { return n + (x.cost || 0); }, 0)); }
+  function projDue(x) { return x.due ? dayName(x.due, true) : ''; }
+  function projRow(x, full) {
+    var bits = [full === 'all' || projMine(x) ? '' : x.who, full ? '' : x.project, projDue(x)];
+    if (full) bits = [x.buy ? '' : projMine(x) ? 'You' : x.who, full === 'all' ? x.project : '', projDue(x), x.wait && !x.done ? 'Waiting for ' + x.wait : ''];
+    bits = bits.filter(Boolean).map(esc).join(' \u00b7 ');
+    return '<div class="pj-i' + (x.done ? ' done' : '') + (x.wait && !x.done ? ' wait' : '') + '"><button class="pj-t" data-act="proj_tick" data-u="' + esc(x.uid) + '" role="checkbox" aria-checked="' + !!x.done + '" aria-label="' + esc(x.name) + '"><span class="sh-t"></span></button><div><b>' + esc(x.name) + '</b>' +
+      (bits ? '<span>' + bits + '</span>' : '') + (full && x.note ? '<span>' + esc(x.note) + '</span>' : '') + '</div>' + (x.cost != null ? '<em class="num">\u00a3' + Math.round(x.cost) + '</em>' : '') + (full && x.link ? '<a class="btn" href="' + esc(x.link) + '" target="_blank" rel="noopener">View</a>' : '') + '</div>';
+  }
+  function projGroups() {
+    var by = {}, out = [];
+    V.projects.forEach(function (x) { var g = by[x.project]; if (!g) { g = by[x.project] = { name: x.project, aim: '', all: [] }; out.push(g); } if (x.aim) g.aim = x.aim; g.all.push(x); });
+    return out;
+  }
+  function pgProjects() {
+    var now = projNow(), buy = projBuy(), later = projBuy(true), G = projGroups(), ideas = G.find(function (g) { return g.name === 'Ideas'; });
+    G = G.filter(function (g) { return g !== ideas; });
+    var crew = {}; V.projects.forEach(function (x) { if (!x.done && !x.buy && !projMine(x) && x.who !== 'Claude') (crew[x.who] = crew[x.who] || []).push(x); });
+    var more = function (n, k, t) { return '<button class="sh-add" data-act="proj_open" data-k="' + k + '">' + t + (n ? ' ' + n : '') + '</button>'; };
+    return pageTop('projects', 'Projects', (now.length ? now.length + (now.length === 1 ? ' job' : ' jobs') + ' you can do now' : 'Nothing waiting on you') + (buy.length ? ', \u00a3' + projSum(buy) + ' to buy' : ''), skyBg(true)) + '<div class="pj"><div class="pj-2">' +
+      '<section class="card"><div class="sec-h"><h2>Do next</h2>' + (now.length > 5 ? more(now.length, 'now', 'See all') : '') + '</div>' + (now.length ? now.slice(0, 5).map(function (x) { return projRow(x); }).join('') : '<div class="empty">Nothing waiting on you.</div>') + '</section>' +
+      '<section class="card"><div class="sec-h"><h2>Buy now</h2>' + more(buy.length + later.length, 'buy', 'Full list') + '</div>' + (buy.length ? buy.slice(0, 4).map(function (x) { return projRow(x); }).join('') : '<div class="empty">Nothing to buy yet.</div>') +
+      (later.length ? '<p class="small">Hold off on ' + later.length + ' more, about \u00a3' + projSum(later) + '</p>' : '') + '</section></div>' +
+      '<div class="pj-g">' + G.map(function (g) {
+        var jobs = g.all.filter(function (x) { return !x.buy; }), d = jobs.filter(function (x) { return x.done; }).length, n = jobs.find(function (x) { return !x.done && !x.wait; }) || jobs.find(function (x) { return !x.done; });
+        return '<button class="card pj-c" data-aim="' + esc(g.aim) + '" data-act="proj_open" data-k="project" data-v="' + esc(g.name) + '"><span class="pj-h"><b>' + esc(g.name) + '</b><i>' + d + ' of ' + jobs.length + '</i></span><span class="pj-b"><u style="width:' + (jobs.length ? Math.round(d / jobs.length * 100) : 0) + '%"></u></span><span class="pj-n">' +
+          (n ? esc((projMine(n) ? '' : n.who + ': ') + n.name) : 'All done') + '</span></button>'; }).join('') + '</div>' +
+      (Object.keys(crew).length ? '<div class="pj-w">' + Object.keys(crew).map(function (w) { return '<button class="card" data-act="proj_open" data-k="who" data-v="' + esc(w) + '"><b>' + esc(w) + '</b><span>' + crew[w].length + (crew[w].length === 1 ? ' job' : ' jobs to book together') + '</span></button>'; }).join('') +
+        '<button class="card" data-act="proj_open" data-k="project" data-v="Ideas"><b>Ideas</b><span>' + (ideas ? ideas.all.filter(function (x) { return !x.done; }).length + ' saved' : 'Add one') + '</span></button></div>' : '') + '</div>';
+  }
+  var projSel = null;
+  function projOpen(k, v) {
+    var o = $('ask'); if (o) o.remove(); projSel = { k: k, v: v };
+    var t = k === 'buy' ? 'Shopping list' : k === 'now' ? 'Do next' : v, el = document.createElement('div'); el.className = 'ask-wrap'; el.id = 'ask';
+    el.innerHTML = '<div class="card ask pj-d" role="dialog" aria-label="' + esc(t) + '"><div class="ask-h"><b>' + esc(t) + '</b><button class="ib" data-x aria-label="Close">' + ic('close', 20) + '</button></div>' +
+      (v === 'Ideas' ? '<form class="ask-row"><input id="projq" maxlength="120" autocomplete="off" placeholder="Add an idea" aria-label="Add an idea"><button class="btn pri">Add</button></form>' : '') + '<div id="projlist" class="pj-all"></div></div>';
+    var f = el.querySelector('form'); if (f) f.onsubmit = function (e) { e.preventDefault(); var q = $('projq'), s = q.value.trim(); if (!s) return; q.value = ''; act({ action: 'proj_add', text: s }).then(function (ok) { if (ok) toast('Saved'); else if (!q.value) q.value = s; }); };
+    el.onclick = function (e) { if (e.target === el || e.target.closest('[data-x]')) el.remove(); };
+    document.body.appendChild(el); projFill();
+  }
+  function projFill() {
+    var box = $('projlist'); if (!box || !V.projects || !projSel) return;
+    var k = projSel.k, v = projSel.v, tmp = document.createElement('div'), row = function (f) { return function (x) { return projRow(x, f); }; }, L, buy;
+    var part = function (t, A, f) { return A.length ? '<h3>' + t + '</h3>' + A.map(row(f)).join('') : ''; };
+    if (k === 'buy') tmp.innerHTML = part('Buy now, about \u00a3' + projSum(projBuy()), projBuy(), 'all') + part('Hold off for now, about \u00a3' + projSum(projBuy(true)), projBuy(true), 'all') + part('Bought', V.projects.filter(function (x) { return x.buy && x.done; }), 'all');
+    else if (k === 'now') tmp.innerHTML = projNow().map(row('all')).join('');
+    else if (k === 'who') tmp.innerHTML = V.projects.filter(function (x) { return x.who === v && !x.buy; }).map(row('all')).join('');
+    else { L = V.projects.filter(function (x) { return x.project === v; }); buy = L.filter(function (x) { return x.buy; }); tmp.innerHTML = (L.length > buy.length ? L.filter(function (x) { return !x.buy; }).map(row('one')).join('') : '') + part('To buy', buy, 'one'); }
+    if (!tmp.innerHTML) tmp.innerHTML = '<div class="empty">Nothing here yet.</div>';
+    morphKids(box, tmp);
+  }
+
   /* Security: anyone new or guessing, then what is waiting for an update. "Cannot check" is said plainly, never shown as fine. */
   function safeBad() { return V.safe.new.length || V.safe.pw.recent; }
   function safeSay() {
@@ -1817,7 +1874,7 @@
   }
   /* Someone making a coffee is given half an hour before the screen dims or reloads. */
   function brewing() { return page === 'coffee' && Date.now() - touched < 1800000; }
-  var PAGES = { house3d: pgHouse3d, coffee: pgCoffee, dinner: pgDinner, cameras: pgCameras, timetable: pgTimetable, home: pgHome, devices: pgDevices, media: pgMedia, gaming: pgGaming, calendar: pgCalendar, energy: pgEnergy, weather: pgWeather, health: pgHealth, safe: pgSafe, system: pgSystem };
+  var PAGES = { house3d: pgHouse3d, coffee: pgCoffee, dinner: pgDinner, cameras: pgCameras, timetable: pgTimetable, home: pgHome, devices: pgDevices, media: pgMedia, gaming: pgGaming, calendar: pgCalendar, energy: pgEnergy, weather: pgWeather, health: pgHealth, projects: pgProjects, safe: pgSafe, system: pgSystem };
 
   /* ---------------- drawing and data ---------------- */
   function clockText() { return new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }); }
@@ -1829,6 +1886,7 @@
     if (page === 'coffee' && !V.coffee) page = 'home';
     if (page === 'house3d' && !V.home3d) page = 'home';
     if (page === 'health' && !V.health) page = 'home';
+    if (page === 'projects' && !V.projects) page = 'home';
     if (page === 'safe' && !V.safe) page = 'home';
     if (!PAGES[page] || (page === 'weather' && !V.weather) || (page === 'cameras' && !(V.cameras || []).length)) page = 'home';
     if (document.body.classList.contains('asleep')) { bellBanner(); return; }
@@ -1842,7 +1900,7 @@
     var main = $('main');
     if (main.dataset.page !== page) { main.innerHTML = ''; main.dataset.page = page; }
     if (page === 'timetable' || page === 'coffee' || page === 'house3d') delete main.dataset.full; else main.dataset.full = '1';
-    morphKids(main, tmp); shopFill();
+    morphKids(main, tmp); shopFill(); projFill();
   }
   /* Update the page in place: unchanged pictures, sliders and animations are left alone. */
   function morphKids(a, b) {
@@ -1931,6 +1989,8 @@
     else if (a === 'pics') picsOpen(b.dataset.cam, b.dataset.pic);
     else if (a === 'shop_open') shopOpen();
     else if (a === 'shop_tick') { var dn = b.classList.toggle('done'); b.setAttribute('aria-checked', dn); act({ action: 'shop_tick', uid: b.dataset.u, done: dn }); }
+    else if (a === 'proj_open') projOpen(b.dataset.k, b.dataset.v);
+    else if (a === 'proj_tick') { var pn = b.getAttribute('aria-checked') !== 'true'; b.setAttribute('aria-checked', pn); b.closest('.pj-i').classList.toggle('done', pn); act({ action: 'proj_tick', uid: b.dataset.u, done: pn }); }
     else if (a === 'windows') winSetup();
     else if (a === 'en_span' || a === 'en_fuel') { enSet[a.slice(3)] = b.dataset.v; enPick = null; try { localStorage.setItem('energyspan', JSON.stringify(enSet)); } catch (x) {} draw(); }
     else if (a === 'en_pick') { enPick = enPick === b.dataset.v ? null : b.dataset.v; draw(); }
